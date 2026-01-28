@@ -153,13 +153,15 @@ function generateMyJKKNSections(specs: ProjectSpecs): string {
   const existingModules = ['billing', 'okr', 'academic', 'admissions', 'hostel', 'solutions', 'staff'];
   const mentionedModules: string[] = [];
 
-  // Scan answers for mentions of existing modules
+  // Scan answers for mentions of existing modules (word boundary match to avoid
+  // false positives like "hostile" matching "hostel" or "staffing" matching "staff")
   for (const feature of Object.values(specs.features)) {
     for (const territory of Object.values(feature.territories)) {
       for (const qa of territory.questions) {
         const combined = `${qa.q} ${qa.a}`.toLowerCase();
         for (const mod of existingModules) {
-          if (combined.includes(mod) && !mentionedModules.includes(mod)) {
+          const pattern = new RegExp(`\\b${mod}\\b`);
+          if (pattern.test(combined) && !mentionedModules.includes(mod)) {
             mentionedModules.push(mod);
           }
         }
@@ -723,14 +725,22 @@ export async function* runInterviewAgent(
       })),
     });
 
-    // Store assistant response
+    // Truncate to first tool_use block to prevent multiple pending tool_uses.
+    // The Anthropic API requires a tool_result for every tool_use; if Claude returns
+    // multiple tool_use blocks and we only handle one, the next API call would fail.
+    const firstToolIdx = response.content.findIndex(b => b.type === 'tool_use');
+    const contentToStore = firstToolIdx >= 0
+      ? response.content.slice(0, firstToolIdx + 1)
+      : response.content;
+
+    // Store assistant response (truncated to first tool_use)
     state.messages.push({
       role: 'assistant',
-      content: response.content,
+      content: contentToStore,
     });
 
-    // Process the response
-    for (const block of response.content) {
+    // Process the stored content
+    for (const block of contentToStore) {
       if (block.type === 'text') {
         // Check for capability identification text
         if (block.text.includes('Capability') || block.text.includes('capabilities') || block.text.includes('feature')) {
@@ -801,7 +811,7 @@ export async function* runInterviewAgent(
     }
 
     // Check if the interview is complete (no tool use = done)
-    if (response.stop_reason === 'end_turn' && !response.content.some(b => b.type === 'tool_use')) {
+    if (response.stop_reason === 'end_turn' && !contentToStore.some(b => b.type === 'tool_use')) {
       state.specs.status = 'complete';
       yield {
         type: 'complete',
@@ -949,14 +959,20 @@ export async function* continueInterview(
       })),
     });
 
-    // Store assistant response
+    // Truncate to first tool_use block (same guard as runInterviewAgent)
+    const firstToolIdx = response.content.findIndex(b => b.type === 'tool_use');
+    const contentToStore = firstToolIdx >= 0
+      ? response.content.slice(0, firstToolIdx + 1)
+      : response.content;
+
+    // Store assistant response (truncated to first tool_use)
     state.messages.push({
       role: 'assistant',
-      content: response.content,
+      content: contentToStore,
     });
 
-    // Process the response
-    for (const block of response.content) {
+    // Process the stored content
+    for (const block of contentToStore) {
       if (block.type === 'text') {
         // Check for interview completion signal
         if (block.text.includes('INTERVIEW_COMPLETE')) {
@@ -1020,7 +1036,7 @@ export async function* continueInterview(
     }
 
     // Check if the interview is complete
-    if (response.stop_reason === 'end_turn' && !response.content.some(b => b.type === 'tool_use')) {
+    if (response.stop_reason === 'end_turn' && !contentToStore.some(b => b.type === 'tool_use')) {
       state.specs.status = 'complete';
       yield {
         type: 'complete',
