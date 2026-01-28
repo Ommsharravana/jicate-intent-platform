@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useInterviewStore, submitBrief, confirmCapabilities, submitAnswer, generatePRD } from '@/lib/stores/interview-store';
+import { useInterviewStore, submitBrief, confirmCapabilities, submitAnswer, generatePRD, submitToAgency } from '@/lib/stores/interview-store';
 import { WelcomeScreen } from './WelcomeScreen';
 import { BriefInput } from './BriefInput';
 import { CapabilityReview } from './CapabilityReview';
@@ -251,14 +251,14 @@ export function InterviewFlow({
   };
 
   const handleSubmitToAgency = async () => {
-    // In MVP, just mark as submitted
     setLoading(true);
     try {
-      // TODO: Send notification to agency
+      await submitToAgency(project.slug);
       updateSessionStatus('submitted');
       alert('Submitted! The agency will contact you within 24 hours.');
     } catch (error) {
       console.error('Failed to submit:', error);
+      alert('Failed to submit. Please try again.');
     } finally {
       setLoading(false);
     }

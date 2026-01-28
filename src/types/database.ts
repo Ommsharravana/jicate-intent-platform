@@ -64,6 +64,7 @@ export interface Session {
   agent_state: Record<string, unknown>;
   started_at: string | null;
   completed_at: string | null;
+  submitted_at: string | null;
   last_active_at: string;
   project?: Project;
   capabilities?: Capability[];

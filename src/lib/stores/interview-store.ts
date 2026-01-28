@@ -159,3 +159,16 @@ export async function generatePRD(projectSlug: string) {
 
   return response.json();
 }
+
+export async function submitToAgency(projectSlug: string) {
+  const response = await fetch(`/api/projects/${projectSlug}/session/submit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to submit to agency');
+  }
+
+  return response.json();
+}

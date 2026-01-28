@@ -142,6 +142,7 @@ export function getOrCreateSession(projectId: string): Session {
     agent_state: {},
     started_at: null,
     completed_at: null,
+    submitted_at: null,
     last_active_at: new Date().toISOString(),
   };
 

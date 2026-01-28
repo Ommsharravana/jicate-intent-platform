@@ -193,6 +193,9 @@ function calculateValidationCheckpoints(
   const answeredQuestions = questions.filter(q => q.answered_at);
   const customAnswers = questions.filter(q => q.answer_type === 'custom' || q.custom_text);
 
+  // Check if capabilities have been confirmed (questions exist means they were confirmed)
+  const capabilitiesConfirmed = capabilities.length > 0 && questions.length > 0;
+
   return [
     {
       id: 'brief_reviewed',
@@ -204,7 +207,7 @@ function calculateValidationCheckpoints(
       id: 'capabilities_confirmed',
       label: 'Features confirmed',
       weight: 25,
-      passed: capabilities.length > 0 && capabilities.some(c => c.status !== 'pending'),
+      passed: capabilitiesConfirmed,
     },
     {
       id: 'questions_completed',
@@ -216,13 +219,15 @@ function calculateValidationCheckpoints(
       id: 'custom_answers',
       label: 'Detailed custom answers',
       weight: 15,
-      passed: customAnswers.length >= Math.floor(questions.length * 0.2), // At least 20% custom
+      // Need at least 20% custom answers, but only if there are questions
+      passed: questions.length > 0 && customAnswers.length >= Math.floor(questions.length * 0.2),
     },
     {
       id: 'no_skipped',
       label: 'No skipped questions',
       weight: 10,
-      passed: answeredQuestions.length === questions.length,
+      // Only passes if there are questions AND all are answered
+      passed: questions.length > 0 && answeredQuestions.length === questions.length,
     },
   ];
 }
@@ -231,7 +236,6 @@ function calculateBuildability(
   capabilities: Capability[],
   questions: Question[]
 ): { factors: BuildabilityFactor[]; remainingQuestions: string[] } {
-  const answeredQuestions = questions.filter(q => q.answered_at);
   const remainingQuestions: string[] = [];
 
   // Check user types
