@@ -32,12 +32,12 @@ function ClientLoginContent() {
         // Check if user has a solution_slug in metadata
         const userSolutionSlug = session.user.user_metadata?.solution_slug;
         if (userSolutionSlug) {
-          router.push(`/p/${userSolutionSlug}`);
+          router.push(`/s/${userSolutionSlug}`);
           return;
         }
         // If no solution slug but has a solution param, redirect there
         if (solutionSlug) {
-          router.push(`/p/${solutionSlug}`);
+          router.push(`/s/${solutionSlug}`);
           return;
         }
       }
@@ -67,7 +67,7 @@ function ClientLoginContent() {
         // Get solution slug from user metadata or URL param
         const userSolutionSlug = data.user.user_metadata?.solution_slug || solutionSlug;
         if (userSolutionSlug) {
-          router.push(`/p/${userSolutionSlug}`);
+          router.push(`/s/${userSolutionSlug}`);
         } else {
           setError('No solution associated with this account. Please contact support.');
           setLoading(false);

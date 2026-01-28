@@ -164,7 +164,7 @@ export default function AdminDashboard() {
     template: 'generic',
   });
 
-  const fetchProjects = useCallback(async () => {
+  const fetchSolutions = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -185,8 +185,8 @@ export default function AdminDashboard() {
   }, []);
 
   useEffect(() => {
-    fetchProjects();
-  }, [fetchProjects]);
+    fetchSolutions();
+  }, [fetchSolutions]);
 
   const handleCreate = async () => {
     // Client-side validation
@@ -223,7 +223,7 @@ export default function AdminDashboard() {
           setModalMode(null);
         }
         setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', template: 'generic' });
-        fetchProjects();
+        fetchSolutions();
       } else {
         alert(data.error || 'Failed to create solution');
       }
@@ -255,7 +255,7 @@ export default function AdminDashboard() {
       const data = await res.json();
       if (data.success) {
         setModalMode(null);
-        fetchProjects();
+        fetchSolutions();
       } else {
         alert(data.error || 'Failed to update solution');
       }
@@ -275,7 +275,7 @@ export default function AdminDashboard() {
       if (data.success) {
         setModalMode(null);
         setSelectedSolution(null);
-        fetchProjects();
+        fetchSolutions();
       } else {
         alert(data.error || 'Failed to delete solution');
       }
@@ -295,7 +295,7 @@ export default function AdminDashboard() {
       });
       const data = await res.json();
       if (data.success) {
-        fetchProjects();
+        fetchSolutions();
       } else {
         alert(data.error || 'Failed to reset session');
       }
@@ -430,7 +430,7 @@ export default function AdminDashboard() {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4">
         <div className="text-red-500">{error}</div>
-        <Button onClick={fetchProjects}>Try Again</Button>
+        <Button onClick={fetchSolutions}>Try Again</Button>
       </div>
     );
   }
@@ -512,12 +512,12 @@ export default function AdminDashboard() {
                       <div className="font-medium">{solution.name}</div>
                       <div className="text-sm text-gray-500">
                         <a
-                          href={`/p/${solution.slug}`}
+                          href={`/s/${solution.slug}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-blue-600 hover:underline"
                         >
-                          /p/{solution.slug}
+                          /s/{solution.slug}
                         </a>
                       </div>
                       {solution.template && solution.template !== 'generic' && (
@@ -674,7 +674,7 @@ export default function AdminDashboard() {
                           placeholder="my-awesome-solution"
                         />
                         <p className="text-xs text-gray-500 mt-1">
-                          Interview URL: /p/{formData.slug || 'your-slug'}
+                          Interview URL: /s/{formData.slug || 'your-slug'}
                         </p>
                       </div>
                       <div>

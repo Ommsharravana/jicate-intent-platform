@@ -728,7 +728,7 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
   }
 
   // Build result with sessions and specs
-  const projectsWithSessions: SolutionWithSession[] = solutions.map(solution => {
+  const solutionsWithSessions: SolutionWithSession[] = solutions.map(solution => {
     const session = sessionsBySolutionId.get(solution.id) || null;
 
     // Extract specs info from agent_state if available
@@ -767,7 +767,7 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
     };
   });
 
-  return projectsWithSessions;
+  return solutionsWithSessions;
 }
 
 export async function createSolution(data: {
