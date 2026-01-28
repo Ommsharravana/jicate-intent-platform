@@ -1,0 +1,142 @@
+// Database types for Intent Interview Platform
+
+export type SessionStatus =
+  | 'not_started'
+  | 'brief_submitted'
+  | 'capabilities_confirmed'
+  | 'interviewing'
+  | 'completed'
+  | 'prd_generated'
+  | 'submitted'
+  | 'expired';
+
+export type Territory =
+  | 'true_goal'
+  | 'who_when'
+  | 'current_state'
+  | 'happy_path'
+  | 'sad_path'
+  | 'recovery'
+  | 'edge_cases'
+  | 'permissions'
+  | 'data_needs'
+  | 'connections'
+  | 'success_metrics';
+
+export type AnswerType = 'selected' | 'custom' | 'multi_select';
+
+export interface QuestionOption {
+  label: string;
+  description: string;
+}
+
+export interface Agency {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  primary_color: string;
+  created_at: string;
+}
+
+export interface Project {
+  id: string;
+  agency_id: string;
+  name: string;
+  client_name: string | null;
+  client_email: string | null;
+  slug: string;
+  status: 'active' | 'completed' | 'expired' | 'archived';
+  created_at: string;
+  agency?: Agency;
+}
+
+export interface Session {
+  id: string;
+  project_id: string;
+  status: SessionStatus;
+  brief: string | null;
+  brief_word_count: number | null;
+  current_capability_id: string | null;
+  current_question_index: number;
+  total_questions: number;
+  answered_questions: number;
+  agent_state: Record<string, unknown>;
+  started_at: string | null;
+  completed_at: string | null;
+  last_active_at: string;
+  project?: Project;
+  capabilities?: Capability[];
+  questions?: Question[];
+}
+
+export interface Capability {
+  id: string;
+  session_id: string;
+  name: string;
+  description: string | null;
+  user_type: string | null;
+  order_index: number;
+  status: 'pending' | 'in_progress' | 'completed';
+  question_count: number;
+  answered_count: number;
+}
+
+export interface Question {
+  id: string;
+  session_id: string;
+  capability_id: string;
+  territory: Territory;
+  question_text: string;
+  options: QuestionOption[];
+  answer: string | null;
+  answer_type: AnswerType | null;
+  custom_text: string | null;
+  order_index: number;
+  created_at: string;
+  answered_at: string | null;
+  capability?: Capability;
+}
+
+export interface PRD {
+  id: string;
+  session_id: string;
+  content: string;
+  version: number;
+  generation_time_ms: number | null;
+  generated_at: string;
+  submitted_at: string | null;
+}
+
+// API Response types
+export interface ProjectResponse {
+  project: Project;
+  session: Session | null;
+}
+
+export interface BriefResponse {
+  session_id: string;
+  capabilities: Capability[];
+  estimated_questions: number;
+}
+
+export interface QuestionResponse {
+  question: Question;
+  progress: {
+    capability: string;
+    question_number: number;
+    total_in_capability: number;
+    overall_percent: number;
+  };
+  prev_question_id: string | null;
+}
+
+export interface AnswerResponse {
+  saved: boolean;
+  next_question: Question | null;
+  progress: {
+    overall_percent: number;
+    capability_complete: boolean;
+  };
+  interview_complete: boolean;
+}

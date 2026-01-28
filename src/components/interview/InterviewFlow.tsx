@@ -1,0 +1,279 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useInterviewStore, submitBrief, confirmCapabilities, submitAnswer, generatePRD } from '@/lib/stores/interview-store';
+import { WelcomeScreen } from './WelcomeScreen';
+import { BriefInput } from './BriefInput';
+import { CapabilityReview } from './CapabilityReview';
+import { QuestionCard } from './QuestionCard';
+import { CompletionScreen } from './CompletionScreen';
+import { PRDViewer } from './PRDViewer';
+import type { Session, Project, Capability, Question, PRD } from '@/types/database';
+
+interface AgencyBranding {
+  name: string;
+  logo: string | null;
+  primaryColor: string;
+}
+
+interface InterviewFlowProps {
+  project: Project;
+  initialSession: Session | null;
+  agencyBranding: AgencyBranding;
+}
+
+type Step = 'welcome' | 'brief' | 'capabilities' | 'interviewing' | 'complete' | 'prd';
+
+export function InterviewFlow({
+  project,
+  initialSession,
+  agencyBranding,
+}: InterviewFlowProps) {
+  const {
+    session,
+    currentQuestion,
+    capabilities,
+    progress,
+    isLoading,
+    setProjectSlug,
+    initSession,
+    setCapabilities,
+    setCurrentQuestion,
+    setProgress,
+    setLoading,
+    updateSessionStatus,
+  } = useInterviewStore();
+
+  const [step, setStep] = useState<Step>('welcome');
+  const [prd, setPrd] = useState<PRD | null>(null);
+
+  // Initialize on mount
+  useEffect(() => {
+    setProjectSlug(project.slug);
+    if (initialSession) {
+      initSession(initialSession);
+      // Determine initial step based on session status
+      switch (initialSession.status) {
+        case 'brief_submitted':
+          setStep('capabilities');
+          break;
+        case 'capabilities_confirmed':
+        case 'interviewing':
+          setStep('interviewing');
+          break;
+        case 'completed':
+          setStep('complete');
+          break;
+        case 'prd_generated':
+        case 'submitted':
+          setStep('prd');
+          break;
+        default:
+          setStep('welcome');
+      }
+    }
+  }, [project.slug, initialSession]);
+
+  const handleStart = () => {
+    setStep('brief');
+  };
+
+  const handleBriefSubmit = async (brief: string) => {
+    setLoading(true);
+    try {
+      const result = await submitBrief(project.slug, brief);
+      setCapabilities(result.capabilities);
+      updateSessionStatus('brief_submitted');
+      setStep('capabilities');
+    } catch (error) {
+      console.error('Failed to submit brief:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCapabilitiesConfirm = async (
+    caps: Array<{ id: string; name: string; included: boolean }>
+  ) => {
+    setLoading(true);
+    try {
+      const result = await confirmCapabilities(project.slug, caps);
+      setCapabilities(result.capabilities);
+      setCurrentQuestion(result.first_question);
+      setProgress({
+        overall_percent: 0,
+        capability: result.capabilities[0]?.name || '',
+        total_in_capability: result.capabilities[0]?.question_count || 0,
+        question_number: 1,
+      });
+      updateSessionStatus('interviewing');
+      setStep('interviewing');
+    } catch (error) {
+      console.error('Failed to confirm capabilities:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAnswer = async (
+    answer: string,
+    type: 'selected' | 'custom',
+    customText?: string
+  ) => {
+    if (!currentQuestion) return;
+
+    setLoading(true);
+    try {
+      const result = await submitAnswer(
+        project.slug,
+        currentQuestion.id,
+        answer,
+        type,
+        customText
+      );
+
+      if (result.interview_complete) {
+        updateSessionStatus('completed');
+        setStep('complete');
+      } else {
+        setCurrentQuestion(result.next_question);
+        setProgress({
+          overall_percent: result.progress.overall_percent,
+          capability: result.progress.capability,
+          question_number: result.progress.question_number,
+          total_in_capability: result.progress.total_in_capability,
+        });
+      }
+    } catch (error) {
+      console.error('Failed to submit answer:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGeneratePRD = async () => {
+    setLoading(true);
+    try {
+      const result = await generatePRD(project.slug);
+      setPrd(result.prd);
+      updateSessionStatus('prd_generated');
+      setStep('prd');
+    } catch (error) {
+      console.error('Failed to generate PRD:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmitToAgency = async () => {
+    // In MVP, just mark as submitted
+    setLoading(true);
+    try {
+      // TODO: Send notification to agency
+      updateSessionStatus('submitted');
+      alert('Submitted! The agency will contact you within 24 hours.');
+    } catch (error) {
+      console.error('Failed to submit:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const renderStep = () => {
+    switch (step) {
+      case 'welcome':
+        return (
+          <WelcomeScreen
+            agencyName={agencyBranding.name}
+            agencyLogo={agencyBranding.logo}
+            projectName={project.name}
+            onStart={handleStart}
+          />
+        );
+
+      case 'brief':
+        return (
+          <BriefInput
+            onSubmit={handleBriefSubmit}
+            isLoading={isLoading}
+          />
+        );
+
+      case 'capabilities':
+        return (
+          <CapabilityReview
+            capabilities={capabilities}
+            onConfirm={handleCapabilitiesConfirm}
+            isLoading={isLoading}
+          />
+        );
+
+      case 'interviewing':
+        return currentQuestion ? (
+          <QuestionCard
+            question={currentQuestion}
+            progress={progress}
+            onAnswer={handleAnswer}
+            isLoading={isLoading}
+          />
+        ) : (
+          <div className="text-center">Loading question...</div>
+        );
+
+      case 'complete':
+        return (
+          <CompletionScreen
+            stats={{
+              capabilities: capabilities.length,
+              questions: session?.answered_questions || 0,
+            }}
+            onGeneratePRD={handleGeneratePRD}
+            isLoading={isLoading}
+          />
+        );
+
+      case 'prd':
+        return prd ? (
+          <PRDViewer
+            prd={prd}
+            agencyName={agencyBranding.name}
+            onSubmit={handleSubmitToAgency}
+            isLoading={isLoading}
+          />
+        ) : (
+          <div className="text-center">Loading specification...</div>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div
+      className="min-h-screen flex flex-col bg-gray-50"
+      style={{ '--primary-color': agencyBranding.primaryColor } as React.CSSProperties}
+    >
+      <header className="p-4 flex justify-between items-center border-b bg-white">
+        <div className="flex items-center gap-3">
+          {agencyBranding.logo ? (
+            <img
+              src={agencyBranding.logo}
+              alt={agencyBranding.name}
+              className="h-8 object-contain"
+            />
+          ) : (
+            <span className="font-semibold">{agencyBranding.name}</span>
+          )}
+        </div>
+        <span className="text-sm text-muted-foreground">
+          Powered by IntentCapture
+        </span>
+      </header>
+
+      <main className="flex-1 flex items-center justify-center p-4 py-8">
+        {renderStep()}
+      </main>
+    </div>
+  );
+}

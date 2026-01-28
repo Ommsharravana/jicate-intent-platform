@@ -1,36 +1,112 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Intent Interview Platform
 
-## Getting Started
+AI-Powered Requirements Gathering Platform
 
-First, run the development server:
+Transform fuzzy ideas into precise specifications through intelligent interviews.
+
+## Overview
+
+IntentCapture is an AI-powered interview platform that translates user intent to computer action. It:
+
+1. **Identifies capabilities** from a brief description
+2. **Asks adaptive questions** covering 11 territories per capability
+3. **Generates a complete PRD** ready for development
+
+## Quick Start
 
 ```bash
+# Install dependencies
+npm install
+
+# Start development server
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+
+# Open http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Demo
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Visit `/p/papama` to try the demo interview for pApAmA (Food Token Platform).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Tech Stack
 
-## Learn More
+| Layer | Technology |
+|-------|------------|
+| Frontend | Next.js 15, React, Tailwind CSS |
+| Components | shadcn/ui |
+| State | Zustand |
+| Backend | Next.js API Routes |
+| Database | In-memory (MVP) / Supabase (Production) |
+| AI | Claude Agent SDK (planned) |
 
-To learn more about Next.js, take a look at the following resources:
+## Project Structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+src/
+├── app/
+│   ├── page.tsx              # Landing page
+│   ├── p/[slug]/page.tsx     # Interview page
+│   └── api/                  # API routes
+│       └── projects/[slug]/  # Project APIs
+├── components/
+│   └── interview/            # Interview UI components
+├── lib/
+│   ├── stores/               # Zustand stores
+│   ├── mock-data.ts          # MVP data layer
+│   └── supabase.ts           # Supabase client
+└── types/
+    └── database.ts           # TypeScript types
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Features
 
-## Deploy on Vercel
+### MVP (Current)
+- [x] Welcome screen with agency branding
+- [x] Brief input and capability identification
+- [x] Capability review and confirmation
+- [x] Question card with multiple choice
+- [x] Progress tracking
+- [x] PRD generation
+- [x] Session persistence (in-memory)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Planned
+- [ ] Supabase integration for real persistence
+- [ ] Claude Agent SDK for adaptive questions
+- [ ] Email notifications
+- [ ] Agency dashboard
+- [ ] Team collaboration
+- [ ] Export options (PDF, Notion)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## API Routes
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/projects/[slug]` | GET | Get project details |
+| `/api/projects/[slug]/session/brief` | POST | Submit brief |
+| `/api/projects/[slug]/session/capabilities` | POST | Confirm capabilities |
+| `/api/projects/[slug]/session/questions/answer` | POST | Submit answer |
+| `/api/projects/[slug]/session/prd` | POST | Generate PRD |
+
+## Environment Variables
+
+Copy `.env.example` to `.env.local` and fill in:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+ANTHROPIC_API_KEY=
+```
+
+## Documentation
+
+- PRD: `/Users/omm/Vaults/JKKNKB/JICATE-Solutions/Products/Intent-Interview-Platform/PRD.md`
+- Technical Architecture: `/Users/omm/Vaults/JKKNKB/JICATE-Solutions/Products/Intent-Interview-Platform/Technical-Architecture.md`
+
+## License
+
+JKKN Institutions / JICATE Solutions
+
+---
+
+*"Humans are Principals, AI are Agents"*
