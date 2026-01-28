@@ -4,14 +4,14 @@ import {
   getOrCreateSession,
   updateSession,
   analyzeAndCreateCapabilities,
-} from '@/lib/mock-data';
+} from '@/lib/db';
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = getProjectBySlug(slug);
+  const project = await getProjectBySlug(slug);
 
   if (!project) {
     return NextResponse.json(
@@ -30,10 +30,10 @@ export async function POST(
     );
   }
 
-  const session = getOrCreateSession(project.id);
+  const session = await getOrCreateSession(project.id);
 
   // Update session with brief
-  updateSession(session.id, {
+  await updateSession(session.id, {
     brief,
     brief_word_count: brief.split(/\s+/).length,
     status: 'brief_submitted',
@@ -41,7 +41,7 @@ export async function POST(
   });
 
   // Analyze brief and create capabilities
-  const { capabilities, estimatedQuestions } = analyzeAndCreateCapabilities(
+  const { capabilities, estimatedQuestions } = await analyzeAndCreateCapabilities(
     session.id,
     brief
   );

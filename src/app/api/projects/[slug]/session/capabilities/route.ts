@@ -4,14 +4,14 @@ import {
   getOrCreateSession,
   getCapabilities,
   confirmAndGenerateQuestions,
-} from '@/lib/mock-data';
+} from '@/lib/db';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = getProjectBySlug(slug);
+  const project = await getProjectBySlug(slug);
 
   if (!project) {
     return NextResponse.json(
@@ -20,8 +20,8 @@ export async function GET(
     );
   }
 
-  const session = getOrCreateSession(project.id);
-  const capabilities = getCapabilities(session.id);
+  const session = await getOrCreateSession(project.id);
+  const capabilities = await getCapabilities(session.id);
 
   return NextResponse.json({ capabilities });
 }
@@ -31,7 +31,7 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = getProjectBySlug(slug);
+  const project = await getProjectBySlug(slug);
 
   if (!project) {
     return NextResponse.json(
@@ -50,9 +50,9 @@ export async function POST(
     );
   }
 
-  const session = getOrCreateSession(project.id);
+  const session = await getOrCreateSession(project.id);
 
-  const { capabilities, firstQuestion, totalQuestions } = confirmAndGenerateQuestions(
+  const { capabilities, firstQuestion, totalQuestions } = await confirmAndGenerateQuestions(
     session.id,
     confirmedCaps
   );

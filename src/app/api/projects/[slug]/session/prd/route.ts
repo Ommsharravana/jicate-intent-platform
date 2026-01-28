@@ -4,14 +4,14 @@ import {
   getOrCreateSession,
   generatePRDContent,
   getPRD,
-} from '@/lib/mock-data';
+} from '@/lib/db';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = getProjectBySlug(slug);
+  const project = await getProjectBySlug(slug);
 
   if (!project) {
     return NextResponse.json(
@@ -20,8 +20,8 @@ export async function GET(
     );
   }
 
-  const session = getOrCreateSession(project.id);
-  const prd = getPRD(session.id);
+  const session = await getOrCreateSession(project.id);
+  const prd = await getPRD(session.id);
 
   if (!prd) {
     return NextResponse.json(
@@ -38,7 +38,7 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = getProjectBySlug(slug);
+  const project = await getProjectBySlug(slug);
 
   if (!project) {
     return NextResponse.json(
@@ -47,10 +47,10 @@ export async function POST(
     );
   }
 
-  const session = getOrCreateSession(project.id);
+  const session = await getOrCreateSession(project.id);
 
   try {
-    const prd = generatePRDContent(session.id);
+    const prd = await generatePRDContent(session.id);
     return NextResponse.json({ prd });
   } catch (error) {
     return NextResponse.json(

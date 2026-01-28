@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
-import { getProjectBySlug, getOrCreateSession } from '@/lib/mock-data';
+import { getProjectBySlug, getOrCreateSession } from '@/lib/db';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = getProjectBySlug(slug);
+  const project = await getProjectBySlug(slug);
 
   if (!project) {
     return NextResponse.json(
@@ -15,7 +15,7 @@ export async function GET(
     );
   }
 
-  const session = getOrCreateSession(project.id);
+  const session = await getOrCreateSession(project.id);
 
   return NextResponse.json({
     project,

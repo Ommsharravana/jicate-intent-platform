@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getProjectBySlug, getOrCreateSession } from '@/lib/mock-data';
+import { getProjectBySlug, getOrCreateSession } from '@/lib/db';
 import { InterviewFlow } from '@/components/interview/InterviewFlow';
 
 export default async function InterviewPage({
@@ -8,13 +8,13 @@ export default async function InterviewPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const project = getProjectBySlug(slug);
+  const project = await getProjectBySlug(slug);
 
   if (!project || project.status !== 'active') {
     notFound();
   }
 
-  const session = getOrCreateSession(project.id);
+  const session = await getOrCreateSession(project.id);
 
   return (
     <InterviewFlow

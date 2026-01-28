@@ -5,14 +5,14 @@ import {
   answerQuestion,
   getCapabilities,
   getQuestions,
-} from '@/lib/mock-data';
+} from '@/lib/db';
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = getProjectBySlug(slug);
+  const project = await getProjectBySlug(slug);
 
   if (!project) {
     return NextResponse.json(
@@ -31,10 +31,10 @@ export async function POST(
     );
   }
 
-  const session = getOrCreateSession(project.id);
+  const session = await getOrCreateSession(project.id);
 
   try {
-    const { nextQuestion, progress, complete } = answerQuestion(
+    const { nextQuestion, progress, complete } = await answerQuestion(
       session.id,
       question_id,
       answer,
@@ -42,8 +42,8 @@ export async function POST(
       custom_text
     );
 
-    const capabilities = getCapabilities(session.id);
-    const allQuestions = getQuestions(session.id);
+    const capabilities = await getCapabilities(session.id);
+    const allQuestions = await getQuestions(session.id);
     const currentCap = nextQuestion
       ? capabilities.find(c => c.id === nextQuestion.capability_id)
       : null;
