@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { projectSlug, questionId, answer, customText } = body;
+  const { projectSlug, questionId, answer, customText, confidence } = body;
 
   if (!projectSlug || !questionId || !answer) {
     return NextResponse.json(
@@ -56,8 +56,14 @@ export async function POST(request: Request) {
     );
   }
 
-  // Format the answer for the agent
-  const fullAnswer = customText ? `${answer} - ${customText}` : answer;
+  // Format the answer for the agent with confidence level
+  const confidenceLabels: Record<string, string> = {
+    must_have: 'MUST HAVE',
+    nice_to_have: 'NICE TO HAVE',
+    not_sure: 'NOT SURE',
+  };
+  const confidencePrefix = confidence && confidenceLabels[confidence] ? `[${confidenceLabels[confidence]}] ` : '';
+  const fullAnswer = `${confidencePrefix}${answer}${customText ? ` - ${customText}` : ''}`;
 
   // Continue the interview with the state from the database
   const messages: InterviewMessage[] = [];

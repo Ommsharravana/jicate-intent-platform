@@ -19,6 +19,7 @@ interface Question {
   capability?: string;
   capabilityNumber?: number;
   totalCapabilities?: number;
+  allowMultiSelect?: boolean;
 }
 
 interface InitialSession {
@@ -75,8 +76,9 @@ export function AgentInterviewFlow({
   const [step, setStep] = useState<Step>(getInitialStep);
   const [brief, setBrief] = useState(initialSession?.brief || '');
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null);
-  const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
-  const [customText, setCustomText] = useState('');
+  const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
+  const [confidence, setConfidence] = useState<'must_have' | 'nice_to_have' | 'not_sure'>('must_have');
+  const [detailsText, setDetailsText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [answeredCount, setAnsweredCount] = useState(initialSession?.answeredQuestions || 0);
@@ -200,7 +202,7 @@ export function AgentInterviewFlow({
 
   // Submit an answer and get the next question
   const handleSubmitAnswer = async () => {
-    if (!selectedAnswer || !currentQuestion) return;
+    if (selectedOptions.length === 0 || !currentQuestion) return;
 
     setIsLoading(true);
     setError(null);
@@ -218,8 +220,9 @@ export function AgentInterviewFlow({
         body: JSON.stringify({
           projectSlug,
           questionId: currentQuestion.id,
-          answer: selectedAnswer,
-          customText: customText || undefined,
+          answer: selectedOptions.join(', '),
+          customText: detailsText.trim() || undefined,
+          confidence,
         }),
       });
 
@@ -230,8 +233,9 @@ export function AgentInterviewFlow({
       }
 
       setAnsweredCount(prev => data.answeredCount ?? prev + 1);
-      setSelectedAnswer(null);
-      setCustomText('');
+      setSelectedOptions([]);
+      setConfidence('must_have');
+      setDetailsText('');
 
       // Update client summary after each answer
       if (data.clientSummary) {
@@ -316,7 +320,9 @@ export function AgentInterviewFlow({
 
   // Render the interview step
   if (step === 'interviewing' && currentQuestion) {
-    const showCustomInput = selectedAnswer === 'Something else...';
+    const isMultiSelect = currentQuestion.allowMultiSelect || false;
+    const hasSomethingElse = selectedOptions.includes('Something else...');
+    const canSubmit = selectedOptions.length > 0 && (!hasSomethingElse || detailsText.trim().length > 0);
     const territoryName = TERRITORY_NAMES[currentQuestion.territory] || currentQuestion.territory;
     const hasCapabilityInfo = currentQuestion.capabilityNumber && currentQuestion.totalCapabilities;
 
@@ -361,40 +367,104 @@ export function AgentInterviewFlow({
           </p>
 
           <CardTitle className="mt-4">{currentQuestion.question}</CardTitle>
+          {isMultiSelect && (
+            <p className="text-sm text-muted-foreground mt-1">Select all that apply</p>
+          )}
         </CardHeader>
         <CardContent className="space-y-3">
-          {currentQuestion.options.map((option, idx) => (
-            <button
-              key={idx}
-              onClick={() => setSelectedAnswer(option.label)}
-              disabled={isLoading}
-              className={`w-full p-4 rounded-lg border text-left transition-all ${
-                selectedAnswer === option.label
-                  ? 'border-primary bg-primary/5 ring-2 ring-primary'
-                  : 'border-gray-200 hover:border-primary/50'
-              }`}
-            >
-              <div className="font-medium">{option.label}</div>
-              {option.description && (
-                <div className="text-sm text-muted-foreground mt-1">{option.description}</div>
-              )}
-            </button>
-          ))}
+          {currentQuestion.options.map((option, idx) => {
+            const isSelected = selectedOptions.includes(option.label);
+            return (
+              <button
+                key={idx}
+                onClick={() => {
+                  if (isMultiSelect) {
+                    setSelectedOptions(prev =>
+                      prev.includes(option.label)
+                        ? prev.filter(o => o !== option.label)
+                        : [...prev, option.label]
+                    );
+                  } else {
+                    setSelectedOptions([option.label]);
+                  }
+                }}
+                disabled={isLoading}
+                className={`w-full p-4 rounded-lg border text-left transition-all ${
+                  isSelected
+                    ? 'border-primary bg-primary/5 ring-2 ring-primary'
+                    : 'border-gray-200 hover:border-primary/50'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  {isMultiSelect ? (
+                    <div className={`w-5 h-5 rounded border-2 flex items-center justify-center mt-0.5 flex-shrink-0 ${
+                      isSelected ? 'border-primary bg-primary' : 'border-gray-400'
+                    }`}>
+                      {isSelected && (
+                        <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                        </svg>
+                      )}
+                    </div>
+                  ) : (
+                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center mt-0.5 flex-shrink-0 ${
+                      isSelected ? 'border-primary bg-primary' : 'border-gray-400'
+                    }`}>
+                      {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
+                    </div>
+                  )}
+                  <div>
+                    <div className="font-medium">{option.label}</div>
+                    {option.description && (
+                      <div className="text-sm text-muted-foreground mt-1">{option.description}</div>
+                    )}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
 
-          {showCustomInput && (
+          {/* Confidence Level */}
+          {selectedOptions.length > 0 && (
+            <div className="pt-2">
+              <label className="text-sm font-medium text-gray-600 mb-2 block">How important is this?</label>
+              <div className="flex gap-2">
+                {([
+                  { value: 'must_have' as const, label: 'Must Have', active: 'bg-red-100 text-red-700 border-red-300 ring-red-400' },
+                  { value: 'nice_to_have' as const, label: 'Nice to Have', active: 'bg-yellow-100 text-yellow-700 border-yellow-300 ring-yellow-400' },
+                  { value: 'not_sure' as const, label: 'Not Sure', active: 'bg-gray-100 text-gray-600 border-gray-300 ring-gray-400' },
+                ]).map(opt => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setConfidence(opt.value)}
+                    className={`px-3 py-1.5 rounded-full text-sm border transition-all ${
+                      confidence === opt.value
+                        ? `${opt.active} ring-2 ring-offset-1 font-medium`
+                        : 'bg-white text-gray-400 border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Details - always visible */}
+          <div className="pt-1">
             <Textarea
-              placeholder="Please explain in your own words..."
-              value={customText}
-              onChange={(e) => setCustomText(e.target.value)}
-              className="mt-3"
+              placeholder={hasSomethingElse ? 'Please describe your answer...' : 'Add more context (optional)'}
+              value={detailsText}
+              onChange={(e) => setDetailsText(e.target.value)}
+              className="min-h-[60px]"
               disabled={isLoading}
             />
-          )}
+          </div>
 
           <div className="flex justify-end pt-4">
             <Button
               onClick={handleSubmitAnswer}
-              disabled={isLoading || !selectedAnswer || (showCustomInput && !customText.trim())}
+              disabled={isLoading || !canSubmit}
             >
               {isLoading ? 'Thinking...' : 'Continue'}
             </Button>

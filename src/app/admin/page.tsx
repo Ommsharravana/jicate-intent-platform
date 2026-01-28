@@ -41,7 +41,7 @@ interface Project {
   specs?: ProjectSpecs | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | null;
 
 interface ClientCredentials {
   email: string;
@@ -88,6 +88,49 @@ const TERRITORY_NAMES: Record<string, string> = {
   success: 'Success Criteria'
 };
 
+function generateBuildPrompt(specsMarkdown: string, project: Project): string {
+  const isMyJKKN = project.template?.startsWith('myjkkn-');
+  let prompt = `# Build Prompt: ${project.name}\n\n`;
+  prompt += `Read the following specs.md carefully. It contains complete requirements captured through a deep interview.\n\n`;
+  prompt += `---\n\n`;
+  prompt += specsMarkdown;
+  prompt += `\n---\n\n`;
+  prompt += `## Build Instructions\n\n`;
+
+  if (isMyJKKN) {
+    prompt += `### Platform: MyJKKN (Institutional Management System)\n\n`;
+    prompt += `**Architecture:** Follow 5-Layer pattern strictly:\n`;
+    prompt += `1. **Types** — TypeScript interfaces + Zod validation schemas\n`;
+    prompt += `2. **Database** — Supabase migrations + RLS policies per role\n`;
+    prompt += `3. **Services** — Business logic + CRUD operations\n`;
+    prompt += `4. **Hooks** — React Query useQuery/useMutation hooks\n`;
+    prompt += `5. **Pages** — Next.js routes + components\n\n`;
+    prompt += `**Stack:** Next.js 15, TypeScript strict, Supabase, Tailwind CSS\n`;
+    prompt += `**Auth:** Supabase Auth with Row Level Security\n`;
+    prompt += `**Roles:** MD > Principal > HOD > Senior Learner > Staff > Learner\n`;
+    prompt += `**Quality:** Mobile-first, 2G-compatible, Tamil language support\n`;
+    prompt += `**Terminology:** Learner (not student), Senior Learner (not teacher), Learning Studio (not classroom)\n\n`;
+  } else {
+    prompt += `Build each feature as described in the specs above.\n`;
+    prompt += `Follow the territory answers for implementation details.\n\n`;
+  }
+
+  prompt += `### Priority Order\n\n`;
+  prompt += `1. **MUST HAVE** requirements first (non-negotiable)\n`;
+  prompt += `2. **NICE TO HAVE** requirements second\n`;
+  prompt += `3. **NOT SURE** items — implement basic version, flag for review\n\n`;
+  prompt += `### Quality Checklist\n\n`;
+  prompt += `- [ ] TypeScript strict mode, no \`any\` types\n`;
+  prompt += `- [ ] Error handling for all API calls\n`;
+  prompt += `- [ ] Loading states for async operations\n`;
+  prompt += `- [ ] Mobile-responsive design\n`;
+  prompt += `- [ ] Input validation on all forms\n`;
+  prompt += `- [ ] User-friendly error messages\n`;
+  prompt += `- [ ] Accessibility basics (labels, focus states)\n`;
+
+  return prompt;
+}
+
 export default function AdminDashboard() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [agencies, setAgencies] = useState<Agency[]>([]);
@@ -101,6 +144,8 @@ export default function AdminDashboard() {
   const [clientCredentials, setClientCredentials] = useState<ClientCredentials | null>(null);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
   const [validationLoading, setValidationLoading] = useState(false);
+  const [buildPrompt, setBuildPrompt] = useState<string | null>(null);
+  const [buildCopied, setBuildCopied] = useState(false);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -330,6 +375,28 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleBuildPrompt = async (project: Project) => {
+    setSelectedProject(project);
+    setBuildPrompt(null);
+    setBuildCopied(false);
+    setSpecsLoading(true);
+    setModalMode('build');
+
+    try {
+      const res = await fetch(`/api/admin/projects/${project.id}`);
+      const data = await res.json();
+      if (data.specsMarkdown) {
+        setBuildPrompt(generateBuildPrompt(data.specsMarkdown, project));
+      } else {
+        setBuildPrompt('No specs available. Complete the interview first.');
+      }
+    } catch {
+      setBuildPrompt('Failed to load specs.');
+    } finally {
+      setSpecsLoading(false);
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed':
@@ -502,6 +569,14 @@ export default function AdminDashboard() {
                             >
                               Validate
                             </button>
+                            {project.specs?.status === 'complete' && (
+                              <button
+                                onClick={() => handleBuildPrompt(project)}
+                                className="text-sm text-green-600 hover:underline font-medium"
+                              >
+                                Build
+                              </button>
+                            )}
                           </>
                         )}
                         <button
@@ -920,6 +995,58 @@ export default function AdminDashboard() {
                     setModalMode(null);
                     setValidationResult(null);
                   }}>
+                    Close
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {/* Build Prompt Modal */}
+            {modalMode === 'build' && selectedProject && (
+              <>
+                <div className="flex justify-between items-start mb-4">
+                  <div>
+                    <h2 className="text-xl font-bold">{selectedProject.name}</h2>
+                    <p className="text-sm text-gray-500">Claude Code Build Prompt</p>
+                  </div>
+                  {buildPrompt && !specsLoading && (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        navigator.clipboard.writeText(buildPrompt);
+                        setBuildCopied(true);
+                        setTimeout(() => setBuildCopied(false), 2000);
+                      }}
+                    >
+                      {buildCopied ? 'Copied!' : 'Copy to Clipboard'}
+                    </Button>
+                  )}
+                </div>
+                <p className="text-sm text-gray-600 mb-4">
+                  Copy this prompt and paste it into Claude Code to build the project.
+                </p>
+                <div className="bg-gray-50 rounded-lg p-4 max-h-[60vh] overflow-y-auto">
+                  {specsLoading && (
+                    <div className="text-gray-500 animate-pulse">Generating build prompt...</div>
+                  )}
+                  {buildPrompt && !specsLoading && (
+                    <pre className="whitespace-pre-wrap text-sm font-mono">{buildPrompt}</pre>
+                  )}
+                </div>
+                <div className="flex justify-end mt-4 gap-3">
+                  {buildPrompt && !specsLoading && (
+                    <Button
+                      className="bg-green-600 hover:bg-green-700 text-white"
+                      onClick={() => {
+                        navigator.clipboard.writeText(buildPrompt);
+                        setBuildCopied(true);
+                        setTimeout(() => setBuildCopied(false), 2000);
+                      }}
+                    >
+                      {buildCopied ? 'Copied!' : 'Copy & Build'}
+                    </Button>
+                  )}
+                  <Button variant="outline" onClick={() => setModalMode(null)}>
                     Close
                   </Button>
                 </div>

@@ -479,6 +479,28 @@ Your questions MUST adapt based on previous answers. This is NOT a static questi
 
 The specs.md is being built from your questions. Better questions = better specs = better software.
 
+## Enhanced Answer Capture
+
+### Multi-Select Questions
+Set \`allow_multi_select: true\` when the question benefits from multiple selections:
+- "Which of these features do you need?" → multi-select
+- "What user types will access this?" → multi-select
+- "What platforms should this support?" → multi-select
+
+Keep single-select (default) for mutually exclusive answers:
+- "What is the primary goal?" → single-select
+- "How often will they use this?" → single-select
+
+### Confidence Levels
+Users indicate priority for each answer: MUST HAVE, NICE TO HAVE, or NOT SURE.
+This is captured automatically — use it to:
+- Prioritize features (MUST HAVE first)
+- Flag uncertain areas for follow-up questions
+- Shape the build order in specs
+
+### Additional Details
+Users can add free-text context to any answer. Incorporate details into your understanding and ask smarter follow-ups.
+
 ## Interview Completion
 
 When ALL features have been thoroughly covered (all 11 territories each):
@@ -665,6 +687,10 @@ const askUserQuestionTool: Anthropic.Tool = {
           required: ['label', 'description'],
         },
       },
+      allow_multi_select: {
+        type: 'boolean',
+        description: 'Set to true when users should select multiple options (e.g., "Which features do you need?"). Default false for single-select.',
+      },
     },
     required: ['question', 'capability', 'territory', 'options'],
   },
@@ -767,6 +793,7 @@ export async function* runInterviewAgent(
           capability_number?: number;
           total_capabilities?: number;
           options: Array<{ label: string; description: string }>;
+          allow_multi_select?: boolean;
         };
 
         // Store the tool use ID for resuming
@@ -800,11 +827,13 @@ export async function* runInterviewAgent(
             capability: input.capability,
             capabilityNumber: input.capability_number,
             totalCapabilities: input.total_capabilities,
+            allowMultiSelect: input.allow_multi_select || false,
             state, // Include state for storage
           } as InterviewQuestion & {
             state: AgentState;
             capabilityNumber?: number;
             totalCapabilities?: number;
+            allowMultiSelect?: boolean;
           },
         };
       }
@@ -993,6 +1022,7 @@ export async function* continueInterview(
           capability_number?: number;
           total_capabilities?: number;
           options: Array<{ label: string; description: string }>;
+          allow_multi_select?: boolean;
         };
 
         state.pendingToolUseId = block.id;
@@ -1025,11 +1055,13 @@ export async function* continueInterview(
             capability: input.capability,
             capabilityNumber: input.capability_number,
             totalCapabilities: input.total_capabilities,
+            allowMultiSelect: input.allow_multi_select || false,
             state, // Include updated state
           } as InterviewQuestion & {
             state: AgentState;
             capabilityNumber?: number;
             totalCapabilities?: number;
+            allowMultiSelect?: boolean;
           },
         };
       }
