@@ -89,12 +89,12 @@ export async function getProjectBySlug(slug: string): Promise<Project | null> {
 // =====================================================
 
 export async function getOrCreateSession(projectId: string, visitorId?: string): Promise<Session> {
-  // Try to find existing session
+  // For MVP: One session per project (ignore visitor ID for now)
+  // Try to find any existing session for this project
   const { data: existing } = await supabase
     .from('intent_sessions')
     .select('*')
     .eq('project_id', projectId)
-    .eq('visitor_id', visitorId || '')
     .order('created_at', { ascending: false })
     .limit(1)
     .single();

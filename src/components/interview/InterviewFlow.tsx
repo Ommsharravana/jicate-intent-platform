@@ -38,6 +38,18 @@ async function fetchIntentScore(slug: string): Promise<IntentScore | null> {
   }
 }
 
+// Fetch next question and progress for resume
+async function fetchNextQuestion(slug: string) {
+  try {
+    const response = await fetch(`/api/projects/${slug}/session/questions/next`);
+    if (!response.ok) return null;
+    return response.json();
+  } catch (error) {
+    console.error('Failed to fetch next question:', error);
+    return null;
+  }
+}
+
 export function InterviewFlow({
   project,
   initialSession,
@@ -75,6 +87,21 @@ export function InterviewFlow({
         case 'capabilities_confirmed':
         case 'interviewing':
           setStep('interviewing');
+          // Fetch next question when resuming interview
+          fetchNextQuestion(project.slug).then((data) => {
+            if (data) {
+              if (data.interview_complete) {
+                // All questions answered, go to completion
+                updateSessionStatus('completed');
+                fetchIntentScore(project.slug).then(setIntentScore);
+                setStep('complete');
+              } else if (data.next_question) {
+                setCurrentQuestion(data.next_question);
+                setCapabilities(data.capabilities);
+                setProgress(data.progress);
+              }
+            }
+          });
           break;
         case 'completed':
           setStep('complete');
