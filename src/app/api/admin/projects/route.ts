@@ -1,7 +1,7 @@
 // Admin API - List and Create Projects
 import { NextResponse } from 'next/server';
 import { getAllProjects, createProject, getAllAgencies } from '@/lib/db';
-import { createClientUser } from '@/lib/client-auth';
+import { createClientUser, deleteClientUser } from '@/lib/client-auth';
 
 // GET /api/admin/projects - List all projects
 export async function GET() {
@@ -82,6 +82,8 @@ export async function POST(request: Request) {
     });
 
     if (!project) {
+      // Clean up orphaned auth user since project creation failed
+      await deleteClientUser(clientAccount.userId);
       return NextResponse.json(
         { error: 'Failed to create project. Slug may already exist.' },
         { status: 400 }

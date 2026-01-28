@@ -39,26 +39,7 @@ export async function createClientUser(
   const password = generatePassword();
 
   try {
-    // Check if user already exists
-    const { data: existingUsers } = await adminClient.auth.admin.listUsers();
-    const existingUser = existingUsers?.users?.find(u => u.email === email);
-
-    if (existingUser) {
-      // User exists - update their password and return
-      const { error: updateError } = await adminClient.auth.admin.updateUserById(
-        existingUser.id,
-        { password }
-      );
-
-      if (updateError) {
-        console.error('Failed to update client password:', updateError);
-        return null;
-      }
-
-      return { userId: existingUser.id, password };
-    }
-
-    // Create new user
+    // Try to create the user first (avoids listUsers() pagination limits)
     const { data, error } = await adminClient.auth.admin.createUser({
       email,
       password,
@@ -69,12 +50,58 @@ export async function createClientUser(
       },
     });
 
-    if (error || !data.user) {
-      console.error('Failed to create client user:', error);
-      return null;
+    if (data?.user) {
+      return { userId: data.user.id, password };
     }
 
-    return { userId: data.user.id, password };
+    // If user already exists, find and update their password
+    if (error && error.message?.includes('already been registered')) {
+      // Fetch users filtered by email to find the existing one
+      const { data: listData } = await adminClient.auth.admin.listUsers({
+        perPage: 1,
+        page: 1,
+      });
+
+      // listUsers doesn't support email filter, so search through pages
+      let existingUser = listData?.users?.find(u => u.email === email);
+
+      if (!existingUser) {
+        // Search additional pages if needed
+        let page = 2;
+        while (!existingUser && page <= 20) {
+          const { data: pageData } = await adminClient.auth.admin.listUsers({
+            perPage: 50,
+            page,
+          });
+          if (!pageData?.users?.length) break;
+          existingUser = pageData.users.find(u => u.email === email);
+          page++;
+        }
+      }
+
+      if (existingUser) {
+        const { error: updateError } = await adminClient.auth.admin.updateUserById(
+          existingUser.id,
+          {
+            password,
+            user_metadata: {
+              role: 'client',
+              project_slug: projectSlug,
+            },
+          }
+        );
+
+        if (updateError) {
+          console.error('Failed to update client password:', updateError);
+          return null;
+        }
+
+        return { userId: existingUser.id, password };
+      }
+    }
+
+    console.error('Failed to create client user:', error);
+    return null;
   } catch (error) {
     console.error('Error creating client user:', error);
     return null;

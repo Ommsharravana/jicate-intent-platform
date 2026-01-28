@@ -6,17 +6,16 @@ import type { Session, Capability, Question, Territory } from '@/types/database'
 // Territory weights for capture completeness
 const TERRITORY_WEIGHTS: Record<Territory, number> = {
   true_goal: 15,
-  who_when: 15,
+  who_when: 10,
+  current_state: 5,
   happy_path: 20,
-  sad_path: 15,
-  permissions: 10,
-  data_needs: 10,
-  success_metrics: 15,
-  // Additional territories (if used)
-  current_state: 0,
-  recovery: 0,
-  edge_cases: 0,
-  connections: 0,
+  sad_path: 10,
+  recovery: 5,
+  edge_cases: 5,
+  who_can_do_what: 10,
+  what_they_see: 5,
+  connections: 5,
+  success: 10,
 };
 
 // Note: Checkpoint and factor definitions are inline in their respective functions
@@ -76,10 +75,10 @@ const TERRITORY_LABELS: Record<Territory, string> = {
   sad_path: 'Error Handling',
   recovery: 'Recovery',
   edge_cases: 'Edge Cases',
-  permissions: 'Permissions',
-  data_needs: 'Data Needs',
+  who_can_do_what: 'Permissions',
+  what_they_see: 'UI/Data Display',
   connections: 'Connections',
-  success_metrics: 'Success Metrics',
+  success: 'Success Criteria',
 };
 
 export function calculateIntentScore(
@@ -254,7 +253,7 @@ function calculateBuildability(
   }
 
   // Check permissions
-  const permQuestions = questions.filter(q => q.territory === 'permissions');
+  const permQuestions = questions.filter(q => q.territory === 'who_can_do_what');
   const permAnswered = permQuestions.filter(q => q.answered_at);
   const permScore = permQuestions.length > 0
     ? (permAnswered.length / permQuestions.length) * 100
@@ -263,8 +262,8 @@ function calculateBuildability(
     remainingQuestions.push('Who can access each feature?');
   }
 
-  // Check success metrics (using true_goal as proxy since success_metrics might not be used)
-  const goalQuestions = questions.filter(q => q.territory === 'true_goal' || q.territory === 'success_metrics');
+  // Check success criteria
+  const goalQuestions = questions.filter(q => q.territory === 'true_goal' || q.territory === 'success');
   const goalAnswered = goalQuestions.filter(q => q.answered_at);
   const successScore = goalQuestions.length > 0
     ? (goalAnswered.length / goalQuestions.length) * 100

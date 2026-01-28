@@ -18,10 +18,10 @@ export type Territory =
   | 'sad_path'
   | 'recovery'
   | 'edge_cases'
-  | 'permissions'
-  | 'data_needs'
+  | 'who_can_do_what'
+  | 'what_they_see'
   | 'connections'
-  | 'success_metrics';
+  | 'success';
 
 export type AnswerType = 'selected' | 'custom' | 'multi_select';
 

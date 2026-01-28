@@ -55,7 +55,7 @@ const territoryQuestions: Record<string, (capName: string) => { question: string
       { label: 'Something else...', description: 'Let me explain' },
     ],
   }],
-  permissions: (cap) => [{
+  who_can_do_what: (cap) => [{
     question: `Who should be allowed to use "${cap}"?`,
     options: [
       { label: 'Anyone', description: 'No restrictions needed' },

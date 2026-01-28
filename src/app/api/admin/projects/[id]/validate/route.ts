@@ -98,7 +98,7 @@ export function calculateTerritoryCoverage(specs: ProjectSpecs): {
   for (const [featureName, coverage] of Object.entries(byFeature)) {
     if (coverage.missing.length > 0) {
       const criticalMissing = coverage.missing.filter(t =>
-        ['true_goal', 'happy_path', 'sad_path', 'permissions', 'success'].includes(t)
+        ['true_goal', 'happy_path', 'sad_path', 'who_can_do_what', 'success'].includes(t)
       );
       if (criticalMissing.length > 0) {
         gaps.push(`${featureName}: Missing ${criticalMissing.map(t => TERRITORY_NAMES[t]).join(', ')}`);
@@ -192,7 +192,7 @@ export async function POST(
     specsSummary += `Total Questions: ${specs.totalQuestions}\n`;
     specsSummary += `Features: ${Object.keys(specs.features).length}\n\n`;
 
-    for (const [featureKey, feature] of Object.entries(specs.features)) {
+    for (const [, feature] of Object.entries(specs.features)) {
       specsSummary += `## Feature: ${feature.name}\n`;
       for (const [territory, data] of Object.entries(feature.territories)) {
         if (data.questions?.length > 0) {

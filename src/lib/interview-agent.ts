@@ -496,7 +496,7 @@ function inferTerritory(question: string): string {
     return 'sad_path';
   }
   if (q.includes('access') || q.includes('permission') || q.includes('allowed') || q.includes('restrict')) {
-    return 'permissions';
+    return 'who_can_do_what';
   }
 
   return 'general';

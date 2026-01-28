@@ -28,9 +28,15 @@ export default async function InterviewPage({
           return cookieStore.getAll();
         },
         setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            cookieStore.set(name, value, options);
-          });
+          try {
+            cookiesToSet.forEach(({ name, value, options }) => {
+              cookieStore.set(name, value, options);
+            });
+          } catch {
+            // setAll is called during token refresh; setting cookies in
+            // Server Components is not supported. Middleware handles the
+            // refresh on subsequent requests.
+          }
         },
       },
     }
