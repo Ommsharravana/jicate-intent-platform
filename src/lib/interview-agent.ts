@@ -65,6 +65,8 @@ export interface AgentState {
   currentFeature: string | null;
   currentTerritory: string | null;
   lastQuestion: string | null;
+  totalInputTokens: number;
+  totalOutputTokens: number;
 }
 
 // Convert specs to markdown format
@@ -719,6 +721,8 @@ export async function* runInterviewAgent(
     currentFeature: null,
     currentTerritory: null,
     lastQuestion: null,
+    totalInputTokens: 0,
+    totalOutputTokens: 0,
   };
 
   // Build the initial prompt
@@ -750,6 +754,10 @@ export async function* runInterviewAgent(
         content: m.content,
       })),
     });
+
+    // Accumulate API token usage for cost tracking
+    state.totalInputTokens += response.usage.input_tokens;
+    state.totalOutputTokens += response.usage.output_tokens;
 
     // Truncate to first tool_use block to prevent multiple pending tool_uses.
     // The Anthropic API requires a tool_result for every tool_use; if Claude returns
@@ -987,6 +995,10 @@ export async function* continueInterview(
         content: m.content,
       })),
     });
+
+    // Accumulate API token usage for cost tracking
+    state.totalInputTokens += response.usage.input_tokens;
+    state.totalOutputTokens += response.usage.output_tokens;
 
     // Truncate to first tool_use block (same guard as runInterviewAgent)
     const firstToolIdx = response.content.findIndex(b => b.type === 'tool_use');

@@ -27,6 +27,12 @@ interface Session {
   completed_at: string | null;
 }
 
+interface ApiCost {
+  inputTokens: number;
+  outputTokens: number;
+  totalCost: number;
+}
+
 interface Solution {
   id: string;
   name: string;
@@ -39,6 +45,7 @@ interface Solution {
   agency?: Agency;
   session?: Session | null;
   specs?: SolutionSpecs | null;
+  apiCost?: ApiCost | null;
 }
 
 type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | null;
@@ -487,6 +494,7 @@ export default function AdminDashboard() {
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Client</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Status</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Progress</th>
+                  <th className="text-right py-3 px-4 font-medium text-gray-600">API Cost</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Actions</th>
                 </tr>
               </thead>
@@ -547,6 +555,18 @@ export default function AdminDashboard() {
                           </div>
                           <div className="text-xs text-gray-500">
                             {solution.specs.featuresCount} features
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-gray-400">-</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {solution.apiCost ? (
+                        <div className="text-sm">
+                          <span className="font-medium">${solution.apiCost.totalCost.toFixed(2)}</span>
+                          <div className="text-xs text-gray-400">
+                            {(solution.apiCost.inputTokens / 1000).toFixed(0)}k in / {(solution.apiCost.outputTokens / 1000).toFixed(0)}k out
                           </div>
                         </div>
                       ) : (

@@ -676,6 +676,11 @@ export interface SolutionWithSession extends Solution {
     status: string;
     featuresCount: number;
   } | null;
+  apiCost?: {
+    inputTokens: number;
+    outputTokens: number;
+    totalCost: number; // USD
+  } | null;
 }
 
 export async function getAllSolutions(): Promise<SolutionWithSession[]> {
@@ -728,13 +733,28 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
 
     // Extract specs info from agent_state if available
     let specs = null;
+    let apiCost = null;
     if (session?.agent_state) {
-      const agentState = session.agent_state as { specs?: { totalQuestions?: number; status?: string; features?: Record<string, unknown> } };
+      const agentState = session.agent_state as {
+        specs?: { totalQuestions?: number; status?: string; features?: Record<string, unknown> };
+        totalInputTokens?: number;
+        totalOutputTokens?: number;
+      };
       if (agentState.specs) {
         specs = {
           totalQuestions: agentState.specs.totalQuestions || 0,
           status: agentState.specs.status || 'unknown',
           featuresCount: Object.keys(agentState.specs.features || {}).length,
+        };
+      }
+      // Calculate API cost from token usage (Sonnet 4 pricing: $3/M input, $15/M output)
+      const inputTokens = agentState.totalInputTokens || 0;
+      const outputTokens = agentState.totalOutputTokens || 0;
+      if (inputTokens > 0 || outputTokens > 0) {
+        apiCost = {
+          inputTokens,
+          outputTokens,
+          totalCost: (inputTokens * 3 / 1_000_000) + (outputTokens * 15 / 1_000_000),
         };
       }
     }
@@ -743,6 +763,7 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
       ...solution,
       session,
       specs,
+      apiCost,
     };
   });
 
