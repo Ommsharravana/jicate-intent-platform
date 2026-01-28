@@ -1,7 +1,7 @@
 // Database service layer using Supabase
 
 import { createServerClient } from './supabase';
-import type { Project, Session, Capability, Question, PRD, QuestionOption } from '@/types/database';
+import type { Project, Session, Capability, Question, PRD, QuestionOption, Agency } from '@/types/database';
 
 // Create client per-request to ensure fresh connection in serverless environment
 function getSupabase() {
@@ -90,6 +90,7 @@ export async function getProjectBySlug(slug: string): Promise<Project | null> {
     slug: data.slug,
     client_name: data.client_name,
     client_email: data.client_email,
+    client_user_id: data.client_user_id || null,
     status: data.status,
     created_at: data.created_at,
     agency: data.agency,
@@ -114,25 +115,85 @@ export async function getSessionByProjectId(projectId: string): Promise<Session 
   return data as Session;
 }
 
-export async function getOrCreateSession(projectId: string, visitorId?: string): Promise<Session> {
+// Get session by project and user - for returning users
+export async function getSessionByProjectAndUser(projectId: string, userId: string): Promise<Session | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('intent_sessions')
+    .select('*')
+    .eq('project_id', projectId)
+    .eq('visitor_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single();
+
+  if (error || !data) return null;
+  return data as Session;
+}
+
+export async function getOrCreateSession(projectId: string, userId?: string): Promise<Session & { session_token: string }> {
+  // If user ID provided, look for their existing session first (for returning users)
+  if (userId) {
+    const userSession = await getSessionByProjectAndUser(projectId, userId);
+    if (userSession) {
+      // Return existing user session with its token
+      return userSession as Session & { session_token: string };
+    }
+  }
+
+  // Fallback to any existing session for the project (legacy behavior)
   const existing = await getSessionByProjectId(projectId);
   if (existing) {
-    return existing;
+    // Return existing session with its token
+    return existing as Session & { session_token: string };
   }
 
   const supabase = getSupabase();
+  const sessionToken = crypto.randomUUID();
+
   const { data: newSession, error } = await supabase
     .from('intent_sessions')
     .insert({
       project_id: projectId,
-      visitor_id: visitorId || `visitor-${Date.now()}`,
+      visitor_id: userId || `visitor-${Date.now()}`,
       status: 'not_started',
+      session_token: sessionToken,
     })
     .select()
     .single();
 
   if (error) throw new Error(`Failed to create session: ${error.message}`);
-  return newSession as Session;
+  return newSession as Session & { session_token: string };
+}
+
+// Validate session token for authenticated requests
+export async function validateSessionToken(sessionId: string, token: string): Promise<Session | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('intent_sessions')
+    .select('*')
+    .eq('id', sessionId)
+    .eq('session_token', token)
+    .single();
+
+  if (error || !data) return null;
+  return data as Session;
+}
+
+// Get session by project ID with token validation
+export async function getSessionByProjectIdWithToken(projectId: string, token: string): Promise<Session | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('intent_sessions')
+    .select('*')
+    .eq('project_id', projectId)
+    .eq('session_token', token)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single();
+
+  if (error || !data) return null;
+  return data as Session;
 }
 
 export async function updateSession(sessionId: string, updates: Partial<Session>): Promise<Session | null> {
@@ -591,4 +652,244 @@ export async function getPRD(sessionId: string): Promise<PRD | null> {
 
   if (error) return null;
   return data as PRD;
+}
+
+// =====================================================
+// ADMIN FUNCTIONS
+// =====================================================
+
+export interface ProjectWithSession extends Project {
+  session?: Session | null;
+  specs?: {
+    totalQuestions: number;
+    status: string;
+    featuresCount: number;
+  } | null;
+}
+
+export async function getAllProjects(): Promise<ProjectWithSession[]> {
+  const supabase = getSupabase();
+
+  // Fetch projects with their agencies
+  const { data: projects, error } = await supabase
+    .from('intent_projects')
+    .select(`
+      *,
+      agency:intent_agencies(*)
+    `)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('Failed to get projects:', error);
+    return [];
+  }
+
+  if (projects.length === 0) {
+    return [];
+  }
+
+  // Fetch all sessions for these projects in ONE query (fixes N+1)
+  const projectIds = projects.map(p => p.id);
+  const { data: sessions, error: sessionsError } = await supabase
+    .from('intent_sessions')
+    .select('*')
+    .in('project_id', projectIds)
+    .order('created_at', { ascending: false });
+
+  if (sessionsError) {
+    console.error('Failed to get sessions:', sessionsError);
+  }
+
+  // Create a map of project_id -> most recent session
+  const sessionsByProjectId = new Map<string, Session>();
+  if (sessions) {
+    for (const session of sessions) {
+      // Only keep the most recent session per project (already sorted desc)
+      if (!sessionsByProjectId.has(session.project_id)) {
+        sessionsByProjectId.set(session.project_id, session as Session);
+      }
+    }
+  }
+
+  // Build result with sessions and specs
+  const projectsWithSessions: ProjectWithSession[] = projects.map(project => {
+    const session = sessionsByProjectId.get(project.id) || null;
+
+    // Extract specs info from agent_state if available
+    let specs = null;
+    if (session?.agent_state) {
+      const agentState = session.agent_state as { specs?: { totalQuestions?: number; status?: string; features?: Record<string, unknown> } };
+      if (agentState.specs) {
+        specs = {
+          totalQuestions: agentState.specs.totalQuestions || 0,
+          status: agentState.specs.status || 'unknown',
+          featuresCount: Object.keys(agentState.specs.features || {}).length,
+        };
+      }
+    }
+
+    return {
+      ...project,
+      session,
+      specs,
+    };
+  });
+
+  return projectsWithSessions;
+}
+
+export async function createProject(data: {
+  name: string;
+  slug: string;
+  client_name?: string;
+  client_email?: string;
+  agency_id: string;
+  client_user_id?: string;
+}): Promise<Project | null> {
+  const supabase = getSupabase();
+
+  const { data: project, error } = await supabase
+    .from('intent_projects')
+    .insert({
+      name: data.name,
+      slug: data.slug,
+      client_name: data.client_name || null,
+      client_email: data.client_email || null,
+      agency_id: data.agency_id,
+      client_user_id: data.client_user_id || null,
+      status: 'active',
+    })
+    .select(`
+      *,
+      agency:intent_agencies(*)
+    `)
+    .single();
+
+  if (error) {
+    console.error('Failed to create project:', error);
+    return null;
+  }
+
+  return project as Project;
+}
+
+export async function updateProject(
+  projectId: string,
+  updates: Partial<Pick<Project, 'name' | 'client_name' | 'client_email' | 'status'>>
+): Promise<Project | null> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('intent_projects')
+    .update(updates)
+    .eq('id', projectId)
+    .select(`
+      *,
+      agency:intent_agencies(*)
+    `)
+    .single();
+
+  if (error) {
+    console.error('Failed to update project:', error);
+    return null;
+  }
+
+  return data as Project;
+}
+
+export async function deleteProject(projectId: string): Promise<boolean> {
+  const supabase = getSupabase();
+
+  // Delete related sessions first (cascade should handle this, but being explicit)
+  // If this fails, abort the entire operation to avoid orphaned data
+  const { error: sessionError } = await supabase
+    .from('intent_sessions')
+    .delete()
+    .eq('project_id', projectId);
+
+  if (sessionError) {
+    console.error('Failed to delete sessions:', sessionError);
+    return false; // Abort - don't leave orphaned data
+  }
+
+  // Delete the project
+  const { error } = await supabase
+    .from('intent_projects')
+    .delete()
+    .eq('id', projectId);
+
+  if (error) {
+    console.error('Failed to delete project:', error);
+    return false;
+  }
+
+  return true;
+}
+
+export async function getProjectById(projectId: string): Promise<ProjectWithSession | null> {
+  const supabase = getSupabase();
+
+  const { data: project, error } = await supabase
+    .from('intent_projects')
+    .select(`
+      *,
+      agency:intent_agencies(*)
+    `)
+    .eq('id', projectId)
+    .single();
+
+  if (error || !project) return null;
+
+  const session = await getSessionByProjectId(project.id);
+
+  let specs = null;
+  if (session?.agent_state) {
+    const agentState = session.agent_state as { specs?: { totalQuestions?: number; status?: string; features?: Record<string, unknown> } };
+    if (agentState.specs) {
+      specs = {
+        totalQuestions: agentState.specs.totalQuestions || 0,
+        status: agentState.specs.status || 'unknown',
+        featuresCount: Object.keys(agentState.specs.features || {}).length,
+      };
+    }
+  }
+
+  return {
+    ...project,
+    session,
+    specs,
+  };
+}
+
+export async function getAllAgencies(): Promise<Agency[]> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('intent_agencies')
+    .select('*')
+    .order('name');
+
+  if (error) {
+    console.error('Failed to get agencies:', error);
+    return [];
+  }
+
+  return data as Agency[];
+}
+
+export async function resetProjectSession(projectId: string): Promise<boolean> {
+  const supabase = getSupabase();
+
+  // Delete existing session
+  const { error } = await supabase
+    .from('intent_sessions')
+    .delete()
+    .eq('project_id', projectId);
+
+  if (error) {
+    console.error('Failed to reset session:', error);
+    return false;
+  }
+
+  return true;
 }

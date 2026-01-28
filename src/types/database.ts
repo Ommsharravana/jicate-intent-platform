@@ -45,6 +45,7 @@ export interface Project {
   name: string;
   client_name: string | null;
   client_email: string | null;
+  client_user_id: string | null;
   slug: string;
   status: 'active' | 'completed' | 'expired' | 'archived';
   created_at: string;

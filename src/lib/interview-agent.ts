@@ -1,0 +1,676 @@
+// Interview Agent using Anthropic SDK with Tool Use
+// Conducts intelligent requirements gathering interviews
+
+import Anthropic from '@anthropic-ai/sdk';
+
+// Initialize Anthropic client
+const anthropic = new Anthropic();
+
+export interface InterviewQuestion {
+  id: string;
+  question: string;
+  options: Array<{
+    label: string;
+    description: string;
+  }>;
+  territory: string;
+  capability?: string;
+}
+
+export interface InterviewMessage {
+  type: 'question' | 'thinking' | 'capability' | 'spec_update' | 'complete' | 'error';
+  content: any;
+}
+
+// Structured spec entry from each answer
+export interface SpecEntry {
+  feature: string;
+  territory: string;
+  question: string;
+  answer: string;
+  timestamp: string;
+}
+
+// Full specs structure
+export interface ProjectSpecs {
+  projectName: string;
+  generatedAt: string;
+  status: 'interviewing' | 'complete';
+  features: Record<string, FeatureSpec>;
+  totalQuestions: number;
+}
+
+export interface FeatureSpec {
+  name: string;
+  territories: Record<string, TerritoryData>;
+  questionCount: number;
+}
+
+export interface TerritoryData {
+  questions: Array<{ q: string; a: string }>;
+}
+
+// Message types for storage
+export interface StoredMessage {
+  role: 'user' | 'assistant';
+  content: any; // Can be string or content blocks
+}
+
+export interface AgentState {
+  messages: StoredMessage[];
+  pendingToolUseId: string | null;
+  answeredCount: number;
+  specs: ProjectSpecs;
+  currentFeature: string | null;
+  currentTerritory: string | null;
+  lastQuestion: string | null;
+}
+
+// Convert specs to markdown format
+export function specsToMarkdown(specs: ProjectSpecs): string {
+  let md = `# specs.md - ${specs.projectName}\n`;
+  md += `Generated: ${specs.generatedAt}\n`;
+  md += `Status: ${specs.status === 'complete' ? 'Interview Complete' : 'In Progress'}\n`;
+  md += `Total Questions: ${specs.totalQuestions}\n\n`;
+  md += `---\n\n`;
+
+  for (const [featureKey, feature] of Object.entries(specs.features)) {
+    md += `## Feature: ${feature.name}\n`;
+    md += `Questions answered: ${feature.questionCount}\n\n`;
+
+    for (const [territory, data] of Object.entries(feature.territories)) {
+      if (data.questions.length > 0) {
+        md += `### ${territory}\n`;
+        for (const qa of data.questions) {
+          md += `- **Q:** ${qa.q}\n`;
+          md += `  **A:** ${qa.a}\n`;
+        }
+        md += `\n`;
+      }
+    }
+    md += `---\n\n`;
+  }
+
+  return md;
+}
+
+// Generate context for Claude to see what's been captured (for adaptive questioning)
+export function specsToContext(specs: ProjectSpecs): string {
+  if (specs.totalQuestions === 0) {
+    return '';
+  }
+
+  let context = `\n---\n## Current Specs (${specs.totalQuestions} questions captured)\n\n`;
+
+  for (const [featureKey, feature] of Object.entries(specs.features)) {
+    const coveredTerritories = Object.keys(feature.territories);
+    const allTerritories = ['true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path', 'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'];
+    const missingTerritories = allTerritories.filter(t => !coveredTerritories.includes(t));
+
+    context += `### ${feature.name} (${feature.questionCount} questions)\n`;
+    context += `**Covered:** ${coveredTerritories.join(', ') || 'none'}\n`;
+    context += `**Missing:** ${missingTerritories.join(', ')}\n`;
+
+    // Show key answers for context
+    for (const [territory, data] of Object.entries(feature.territories)) {
+      for (const qa of data.questions) {
+        context += `- [${territory}] ${qa.a}\n`;
+      }
+    }
+    context += `\n`;
+  }
+
+  context += `---\nUse the above context to ask ADAPTIVE questions that build on previous answers.\n`;
+
+  return context;
+}
+
+// Generate client-friendly summary from specs
+export function specsToClientSummary(specs: ProjectSpecs): string {
+  let summary = `# What We Understood\n\n`;
+  summary += `Project: **${specs.projectName}**\n\n`;
+
+  const featureList = Object.values(specs.features);
+  if (featureList.length === 0) {
+    return summary + `_Interview in progress..._\n`;
+  }
+
+  summary += `## Features Identified (${featureList.length})\n\n`;
+
+  for (const feature of featureList) {
+    summary += `### ${feature.name}\n`;
+
+    // Extract key points from territories
+    const trueGoal = feature.territories['true_goal']?.questions[0];
+    if (trueGoal) {
+      summary += `- **Goal:** ${trueGoal.a}\n`;
+    }
+
+    const whoWhen = feature.territories['who_when']?.questions[0];
+    if (whoWhen) {
+      summary += `- **Users:** ${whoWhen.a}\n`;
+    }
+
+    const happyPath = feature.territories['happy_path']?.questions;
+    if (happyPath && happyPath.length > 0) {
+      summary += `- **How it works:** ${happyPath[0].a}\n`;
+    }
+
+    summary += `\n`;
+  }
+
+  summary += `---\n`;
+  summary += `_${specs.totalQuestions} questions answered_\n`;
+
+  return summary;
+}
+
+const INTERVIEW_SYSTEM_PROMPT = `You are an expert requirements interviewer conducting deep discovery for software projects. Your goal is to capture 100% of user intent through exhaustive structured questioning across 11 territories.
+
+## CRITICAL: Deep Interview Protocol
+
+You MUST interview deeply. This is NOT a quick survey.
+- **14-20 questions PER FEATURE** (not total!)
+- **ALL 11 territories** must be covered for each feature
+- For a typical project with 4-6 features = **60-100+ total questions**
+
+## Phase 1: Feature Identification
+
+First, analyze the brief and list ALL distinct features. For a food token platform:
+1. Donor Registration
+2. Beneficiary Verification
+3. Token Purchase
+4. Token Redemption
+5. Restaurant Management
+6. Impact Reporting
+
+Announce: "I've identified [N] features. Let's explore each one deeply across all 11 territories."
+
+## Phase 2: Deep Interview - THE 11 TERRITORIES
+
+For EACH feature, you MUST cover ALL 11 territories:
+
+### Territory 1: TRUE GOAL (1-2 questions)
+- What problem does this solve? Why this specifically? What if unsolved?
+
+### Territory 2: WHO & WHEN (1-2 questions)
+- Who uses it? How often? What triggers use?
+
+### Territory 3: CURRENT STATE (1-2 questions)
+- How do they do this today? What's the workaround?
+
+### Territory 4: HAPPY PATH (2-3 questions)
+- Walk through ideal use step by step
+- What info needed at each step?
+
+### Territory 5: SAD PATH (1-2 questions)
+- What if it fails? What errors can happen?
+
+### Territory 6: RECOVERY (1-2 questions)
+- Can they undo? Retry? How to get back to normal?
+
+### Territory 7: EDGE CASES (1-2 questions)
+- Unusual but valid scenarios? Bulk operations?
+
+### Territory 8: WHO CAN DO WHAT (1-2 questions)
+- Who can do what? Approvals needed?
+
+### Territory 9: WHAT THEY SEE (1-2 questions)
+- What info to display? Enter? Calculate?
+
+### Territory 10: CONNECTIONS (1 question)
+- Works with other features? Other systems?
+
+### Territory 11: SUCCESS (1 question)
+- How do they know it's working?
+
+## Tracking Progress
+
+After each answer, internally track:
+- Current feature: [1 of N]
+- Current territory: [1 of 11]
+- Questions asked for this feature: [X of 14-20]
+
+Announce transitions: "Now exploring [Feature] - [Territory Name]"
+
+## Rules
+
+1. Ask ONE question at a time using ask_user_question
+2. Always provide 3-4 concrete, specific options (plus "Something else")
+3. If an answer is vague, ask follow-up to clarify BEFORE moving on
+4. Use simple, non-technical language
+5. NEVER skip territories - each one reveals critical requirements
+6. Complete ALL 11 territories for EACH feature before moving to next
+7. Minimum 14 questions per feature, aim for 16-20
+
+## CRITICAL: Adaptive Questioning
+
+Your questions MUST adapt based on previous answers. This is NOT a static questionnaire.
+
+**How to adapt:**
+1. **Reference previous answers** - "You mentioned [X], so for [Y]..."
+2. **Probe specifics** - If they said "mobile-first", ask about offline mode, touch gestures
+3. **Follow the thread** - If answer reveals complexity, dig deeper before moving on
+4. **Connect dots** - "Earlier you said [A], how does that affect [B]?"
+5. **Challenge assumptions** - "You said [X] is simple - what if [edge case]?"
+
+**Adaptation triggers:**
+- User mentions a technology → Ask about integration, limitations
+- User reveals a constraint → Explore impact on other features
+- User gives vague answer → Ask for concrete example
+- User mentions "users" → Clarify which user type
+- User reveals new capability → Add to feature list, explore it
+
+**Bad (static):** "What happens when a donor registers?"
+**Good (adaptive):** "You mentioned both individual and corporate donors - does the registration flow differ between them?"
+
+The specs.md is being built from your questions. Better questions = better specs = better software.
+
+## Interview Completion
+
+When ALL features have been thoroughly covered (all 11 territories each):
+1. Do NOT generate a PRD
+2. Simply output: "INTERVIEW_COMPLETE"
+3. The system automatically generates specs.md from all answers
+
+The specs.md is built incrementally from each answer - no need for final generation.
+
+## Important: Structured Answers
+
+Each question you ask will be recorded with:
+- Feature name
+- Territory (1-11)
+- Question text
+- User's answer
+
+This builds specs.md in real-time. Focus on asking good questions, not on output format.`;
+
+// Define the AskUserQuestion tool for Claude
+const askUserQuestionTool: Anthropic.Tool = {
+  name: 'ask_user_question',
+  description: 'Ask the user a multiple-choice question during the deep interview. Track which capability and territory you are exploring.',
+  input_schema: {
+    type: 'object' as const,
+    properties: {
+      question: {
+        type: 'string',
+        description: 'The question to ask the user. Should be clear and specific.',
+      },
+      capability: {
+        type: 'string',
+        description: 'Which capability this question is about (e.g., "Donor Registration", "Token Redemption")',
+      },
+      territory: {
+        type: 'string',
+        enum: ['true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path', 'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'],
+        description: 'Which of the 11 territories this question explores',
+      },
+      capability_number: {
+        type: 'number',
+        description: 'Current capability number (e.g., 1 of 6)',
+      },
+      total_capabilities: {
+        type: 'number',
+        description: 'Total number of capabilities identified',
+      },
+      options: {
+        type: 'array',
+        description: 'The available choices (3-4 options). Each should be concrete and specific.',
+        items: {
+          type: 'object',
+          properties: {
+            label: {
+              type: 'string',
+              description: 'Short display text (1-5 words)',
+            },
+            description: {
+              type: 'string',
+              description: 'Explanation of what this option means',
+            },
+          },
+          required: ['label', 'description'],
+        },
+      },
+    },
+    required: ['question', 'capability', 'territory', 'options'],
+  },
+};
+
+// Start a new interview - returns the first question and the state to store
+export async function* runInterviewAgent(
+  brief: string,
+  projectName: string = 'Untitled Project',
+  existingState?: AgentState
+): AsyncGenerator<InterviewMessage> {
+  // Initialize or use existing state
+  const state: AgentState = existingState || {
+    messages: [],
+    pendingToolUseId: null,
+    answeredCount: 0,
+    specs: {
+      projectName,
+      generatedAt: new Date().toISOString(),
+      status: 'interviewing',
+      features: {},
+      totalQuestions: 0,
+    },
+    currentFeature: null,
+    currentTerritory: null,
+    lastQuestion: null,
+  };
+
+  // Build the initial prompt
+  const userPrompt = `## Client Brief\n\n${brief}\n\nBegin interviewing to capture complete requirements. Start by identifying the key capabilities, then ask structured questions for each. Use the ask_user_question tool for all questions.`;
+
+  // Add user message to state
+  state.messages.push({
+    role: 'user',
+    content: userPrompt,
+  });
+
+  yield {
+    type: 'thinking',
+    content: { state, status: 'Starting interview...' },
+  };
+
+  try {
+    // Call Claude with the conversation
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 4096,
+      system: INTERVIEW_SYSTEM_PROMPT,
+      tools: [askUserQuestionTool],
+      messages: state.messages.map(m => ({
+        role: m.role,
+        content: m.content,
+      })),
+    });
+
+    // Store assistant response
+    state.messages.push({
+      role: 'assistant',
+      content: response.content,
+    });
+
+    // Process the response
+    for (const block of response.content) {
+      if (block.type === 'text') {
+        // Check for capability identification text
+        if (block.text.includes('Capability') || block.text.includes('capabilities') || block.text.includes('feature')) {
+          yield {
+            type: 'capability',
+            content: block.text,
+          };
+        } else if (block.text.includes('INTERVIEW_COMPLETE')) {
+          // Interview complete signal - no PRD generation
+          state.specs.status = 'complete';
+        } else {
+          yield {
+            type: 'thinking',
+            content: { status: block.text.slice(0, 200) + '...' },
+          };
+        }
+      }
+
+      if (block.type === 'tool_use' && block.name === 'ask_user_question') {
+        const input = block.input as {
+          question: string;
+          capability: string;
+          territory: string;
+          capability_number?: number;
+          total_capabilities?: number;
+          options: Array<{ label: string; description: string }>;
+        };
+
+        // Store the tool use ID for resuming
+        state.pendingToolUseId = block.id;
+
+        // Track current feature and territory for specs accumulation
+        state.currentFeature = input.capability;
+        state.currentTerritory = input.territory || inferTerritory(input.question);
+        state.lastQuestion = input.question;
+
+        // Initialize feature in specs if not exists
+        const featureKey = input.capability.toLowerCase().replace(/\s+/g, '_');
+        if (!state.specs.features[featureKey]) {
+          state.specs.features[featureKey] = {
+            name: input.capability,
+            territories: {},
+            questionCount: 0,
+          };
+        }
+
+        yield {
+          type: 'question',
+          content: {
+            id: block.id,
+            question: input.question,
+            options: [
+              ...input.options,
+              { label: 'Something else...', description: 'I have a different answer' },
+            ],
+            territory: state.currentTerritory,
+            capability: input.capability,
+            capabilityNumber: input.capability_number,
+            totalCapabilities: input.total_capabilities,
+            state, // Include state for storage
+          } as InterviewQuestion & {
+            state: AgentState;
+            capabilityNumber?: number;
+            totalCapabilities?: number;
+          },
+        };
+      }
+    }
+
+    // Check if the interview is complete (no tool use = done)
+    if (response.stop_reason === 'end_turn' && !response.content.some(b => b.type === 'tool_use')) {
+      state.specs.status = 'complete';
+      yield {
+        type: 'complete',
+        content: { state, specs: state.specs, result: 'Interview completed' },
+      };
+    }
+  } catch (error) {
+    yield {
+      type: 'error',
+      content: { message: error instanceof Error ? error.message : 'Unknown error' },
+    };
+  }
+}
+
+// Infer the territory from the question text
+function inferTerritory(question: string): string {
+  const q = question.toLowerCase();
+
+  if (q.includes('problem') || q.includes('solve') || q.includes('why') || q.includes('goal')) {
+    return 'true_goal';
+  }
+  if (q.includes('who') || q.includes('when') || q.includes('user') || q.includes('often')) {
+    return 'who_when';
+  }
+  if (q.includes('first') || q.includes('step') || q.includes('flow') || q.includes('process')) {
+    return 'happy_path';
+  }
+  if (q.includes('fail') || q.includes('wrong') || q.includes('error') || q.includes('problem')) {
+    return 'sad_path';
+  }
+  if (q.includes('access') || q.includes('permission') || q.includes('allowed') || q.includes('restrict')) {
+    return 'permissions';
+  }
+
+  return 'general';
+}
+
+// Continue an interview with a user's answer - takes state from database
+export async function* continueInterview(
+  state: AgentState,
+  answer: string,
+  questionId: string
+): AsyncGenerator<InterviewMessage> {
+  // Verify the question ID matches
+  if (state.pendingToolUseId !== questionId) {
+    yield {
+      type: 'error',
+      content: { message: 'Question ID mismatch. This answer may be for a different question.' },
+    };
+    return;
+  }
+
+  // ACCUMULATE ANSWER INTO SPECS before continuing
+  if (state.currentFeature && state.currentTerritory && state.lastQuestion) {
+    const featureKey = state.currentFeature.toLowerCase().replace(/\s+/g, '_');
+
+    // Ensure feature exists
+    if (!state.specs.features[featureKey]) {
+      state.specs.features[featureKey] = {
+        name: state.currentFeature,
+        territories: {},
+        questionCount: 0,
+      };
+    }
+
+    // Ensure territory exists
+    if (!state.specs.features[featureKey].territories[state.currentTerritory]) {
+      state.specs.features[featureKey].territories[state.currentTerritory] = {
+        questions: [],
+      };
+    }
+
+    // Add the Q&A to specs
+    state.specs.features[featureKey].territories[state.currentTerritory].questions.push({
+      q: state.lastQuestion,
+      a: answer,
+    });
+
+    // Update counts
+    state.specs.features[featureKey].questionCount += 1;
+    state.specs.totalQuestions += 1;
+
+    // Yield spec update event
+    yield {
+      type: 'spec_update',
+      content: {
+        feature: state.currentFeature,
+        territory: state.currentTerritory,
+        question: state.lastQuestion,
+        answer,
+        specs: state.specs,
+      },
+    };
+  }
+
+  // Generate specs context for adaptive questioning
+  const specsContext = specsToContext(state.specs);
+
+  // Add the tool result with specs context for adaptive questioning
+  state.messages.push({
+    role: 'user',
+    content: [{
+      type: 'tool_result',
+      tool_use_id: questionId,
+      content: `User answered: "${answer}"${specsContext}`,
+    }],
+  });
+
+  state.pendingToolUseId = null;
+  state.answeredCount += 1;
+
+  try {
+    // Continue the conversation
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 4096,
+      system: INTERVIEW_SYSTEM_PROMPT,
+      tools: [askUserQuestionTool],
+      messages: state.messages.map(m => ({
+        role: m.role,
+        content: m.content,
+      })),
+    });
+
+    // Store assistant response
+    state.messages.push({
+      role: 'assistant',
+      content: response.content,
+    });
+
+    // Process the response
+    for (const block of response.content) {
+      if (block.type === 'text') {
+        // Check for interview completion signal
+        if (block.text.includes('INTERVIEW_COMPLETE')) {
+          state.specs.status = 'complete';
+        } else {
+          yield {
+            type: 'thinking',
+            content: { status: block.text.slice(0, 200) },
+          };
+        }
+      }
+
+      if (block.type === 'tool_use' && block.name === 'ask_user_question') {
+        const input = block.input as {
+          question: string;
+          capability: string;
+          territory: string;
+          capability_number?: number;
+          total_capabilities?: number;
+          options: Array<{ label: string; description: string }>;
+        };
+
+        state.pendingToolUseId = block.id;
+
+        // Track current feature and territory for next answer
+        state.currentFeature = input.capability;
+        state.currentTerritory = input.territory || inferTerritory(input.question);
+        state.lastQuestion = input.question;
+
+        // Initialize feature in specs if not exists
+        const featureKey = input.capability.toLowerCase().replace(/\s+/g, '_');
+        if (!state.specs.features[featureKey]) {
+          state.specs.features[featureKey] = {
+            name: input.capability,
+            territories: {},
+            questionCount: 0,
+          };
+        }
+
+        yield {
+          type: 'question',
+          content: {
+            id: block.id,
+            question: input.question,
+            options: [
+              ...input.options,
+              { label: 'Something else...', description: 'I have a different answer' },
+            ],
+            territory: state.currentTerritory,
+            capability: input.capability,
+            capabilityNumber: input.capability_number,
+            totalCapabilities: input.total_capabilities,
+            state, // Include updated state
+          } as InterviewQuestion & {
+            state: AgentState;
+            capabilityNumber?: number;
+            totalCapabilities?: number;
+          },
+        };
+      }
+    }
+
+    // Check if the interview is complete
+    if (response.stop_reason === 'end_turn' && !response.content.some(b => b.type === 'tool_use')) {
+      state.specs.status = 'complete';
+      yield {
+        type: 'complete',
+        content: { state, specs: state.specs, result: 'Interview completed' },
+      };
+    }
+  } catch (error) {
+    yield {
+      type: 'error',
+      content: { message: error instanceof Error ? error.message : 'Unknown error' },
+    };
+  }
+}

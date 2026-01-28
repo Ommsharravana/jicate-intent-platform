@@ -1,0 +1,688 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+
+interface Agency {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+interface ProjectSpecs {
+  totalQuestions: number;
+  status: string;
+  featuresCount: number;
+}
+
+interface Session {
+  id: string;
+  status: string;
+  brief: string | null;
+  answered_questions: number;
+  total_questions: number;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+interface Project {
+  id: string;
+  name: string;
+  slug: string;
+  client_name: string | null;
+  client_email: string | null;
+  status: string;
+  created_at: string;
+  agency?: Agency;
+  session?: Session | null;
+  specs?: ProjectSpecs | null;
+}
+
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | null;
+
+interface ClientCredentials {
+  email: string;
+  password: string;
+  loginUrl: string;
+}
+
+export default function AdminDashboard() {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [agencies, setAgencies] = useState<Agency[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [modalMode, setModalMode] = useState<ModalMode>(null);
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [specsContent, setSpecsContent] = useState<string | null>(null);
+  const [specsLoading, setSpecsLoading] = useState(false);
+  const [specsError, setSpecsError] = useState<string | null>(null);
+  const [clientCredentials, setClientCredentials] = useState<ClientCredentials | null>(null);
+
+  // Form state
+  const [formData, setFormData] = useState({
+    name: '',
+    slug: '',
+    client_name: '',
+    client_email: '',
+    agency_id: '',
+  });
+
+  const fetchProjects = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const res = await fetch('/api/admin/projects');
+      const data = await res.json();
+      if (data.success) {
+        setProjects(data.projects);
+        setAgencies(data.agencies);
+      } else {
+        setError(data.error || 'Failed to fetch projects');
+      }
+    } catch (err) {
+      console.error('Failed to fetch projects:', err);
+      setError('Failed to connect to server. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchProjects();
+  }, [fetchProjects]);
+
+  const handleCreate = async () => {
+    // Client-side validation
+    if (!formData.name.trim()) {
+      alert('Project name is required');
+      return;
+    }
+    if (!formData.slug.trim()) {
+      alert('URL slug is required');
+      return;
+    }
+    if (!formData.agency_id) {
+      alert('Please select an agency');
+      return;
+    }
+    if (!formData.client_email.trim()) {
+      alert('Client email is required for interview access');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/admin/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      });
+      const data = await res.json();
+      if (data.success) {
+        // Show credentials modal if client account was created
+        if (data.clientCredentials) {
+          setClientCredentials(data.clientCredentials);
+          setModalMode('credentials');
+        } else {
+          setModalMode(null);
+        }
+        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '' });
+        fetchProjects();
+      } else {
+        alert(data.error || 'Failed to create project');
+      }
+    } catch (err) {
+      console.error('Failed to create project:', err);
+      alert('Failed to connect to server. Please try again.');
+    }
+  };
+
+  const handleUpdate = async () => {
+    if (!selectedProject) return;
+
+    // Client-side validation
+    if (!formData.name.trim()) {
+      alert('Project name is required');
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/admin/projects/${selectedProject.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: formData.name,
+          client_name: formData.client_name,
+          client_email: formData.client_email,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setModalMode(null);
+        fetchProjects();
+      } else {
+        alert(data.error || 'Failed to update project');
+      }
+    } catch (err) {
+      console.error('Failed to update project:', err);
+      alert('Failed to connect to server. Please try again.');
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selectedProject) return;
+    try {
+      const res = await fetch(`/api/admin/projects/${selectedProject.id}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (data.success) {
+        setModalMode(null);
+        setSelectedProject(null);
+        fetchProjects();
+      } else {
+        alert(data.error || 'Failed to delete project');
+      }
+    } catch (err) {
+      console.error('Failed to delete project:', err);
+      alert('Failed to connect to server. Please try again.');
+    }
+  };
+
+  const handleResetSession = async (projectId: string) => {
+    if (!confirm('Reset this interview? All progress will be lost.')) return;
+    try {
+      const res = await fetch(`/api/admin/projects/${projectId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reset' }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        fetchProjects();
+      } else {
+        alert(data.error || 'Failed to reset session');
+      }
+    } catch (err) {
+      console.error('Failed to reset session:', err);
+      alert('Failed to connect to server. Please try again.');
+    }
+  };
+
+  const handleViewSpecs = async (project: Project) => {
+    setSelectedProject(project);
+    setSpecsContent(null);
+    setSpecsError(null);
+    setSpecsLoading(true);
+    setModalMode('view');
+
+    try {
+      const res = await fetch(`/api/admin/projects/${project.id}`);
+      const data = await res.json();
+      if (!data.success) {
+        setSpecsError(data.error || 'Failed to load project data.');
+      } else if (data.specsMarkdown) {
+        setSpecsContent(data.specsMarkdown);
+      } else {
+        setSpecsError('No specs available for this project.');
+      }
+    } catch (err) {
+      console.error('Failed to fetch specs:', err);
+      setSpecsError('Failed to load specs. Please try again.');
+    } finally {
+      setSpecsLoading(false);
+    }
+  };
+
+  const openEditModal = (project: Project) => {
+    setSelectedProject(project);
+    setFormData({
+      name: project.name,
+      slug: project.slug,
+      client_name: project.client_name || '',
+      client_email: project.client_email || '',
+      agency_id: project.agency?.id || '',
+    });
+    setModalMode('edit');
+  };
+
+  const openCreateModal = () => {
+    setSelectedProject(null);
+    setFormData({
+      name: '',
+      slug: '',
+      client_name: '',
+      client_email: '',
+      agency_id: agencies[0]?.id || '',
+    });
+    setModalMode('create');
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'completed':
+      case 'prd_generated':
+        return 'bg-green-100 text-green-800';
+      case 'interviewing':
+        return 'bg-blue-100 text-blue-800';
+      case 'not_started':
+        return 'bg-gray-100 text-gray-800';
+      default:
+        return 'bg-yellow-100 text-yellow-800';
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-gray-500">Loading...</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 gap-4">
+        <div className="text-red-500">{error}</div>
+        <Button onClick={fetchProjects}>Try Again</Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Projects</h1>
+          <p className="text-sm text-gray-500">{projects.length} total projects</p>
+        </div>
+        <Button onClick={openCreateModal}>+ New Project</Button>
+      </div>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-2xl font-bold">{projects.length}</div>
+            <div className="text-sm text-gray-500">Total Projects</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-2xl font-bold text-blue-600">
+              {projects.filter(p => p.session?.status === 'interviewing').length}
+            </div>
+            <div className="text-sm text-gray-500">In Progress</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-2xl font-bold text-green-600">
+              {projects.filter(p => p.specs?.status === 'complete').length}
+            </div>
+            <div className="text-sm text-gray-500">Completed</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-2xl font-bold text-gray-600">
+              {projects.reduce((sum, p) => sum + (p.specs?.totalQuestions || 0), 0)}
+            </div>
+            <div className="text-sm text-gray-500">Total Questions</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Projects Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle>All Projects</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b">
+                  <th className="text-left py-3 px-4 font-medium text-gray-600">Project</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-600">Client</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-600">Status</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-600">Progress</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-600">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projects.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-gray-500">
+                      No projects yet. Click &quot;+ New Project&quot; to create your first project.
+                    </td>
+                  </tr>
+                )}
+                {projects.map(project => (
+                  <tr key={project.id} className="border-b hover:bg-gray-50">
+                    <td className="py-3 px-4">
+                      <div className="font-medium">{project.name}</div>
+                      <div className="text-sm text-gray-500">
+                        <a
+                          href={`/p/${project.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:underline"
+                        >
+                          /p/{project.slug}
+                        </a>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div>{project.client_name || '-'}</div>
+                      <div className="text-sm text-gray-500">{project.client_email || ''}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(project.session?.status || 'not_started')}`}>
+                        {project.session?.status || 'Not Started'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4">
+                      {project.specs ? (
+                        <div>
+                          <div className="text-sm font-medium">
+                            {project.specs.totalQuestions} questions
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            {project.specs.featuresCount} features
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-gray-400">-</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex gap-2">
+                        {project.specs && project.specs.totalQuestions > 0 && (
+                          <button
+                            onClick={() => handleViewSpecs(project)}
+                            className="text-sm text-blue-600 hover:underline"
+                          >
+                            View Specs
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openEditModal(project)}
+                          className="text-sm text-gray-600 hover:underline"
+                        >
+                          Edit
+                        </button>
+                        {project.session && (
+                          <button
+                            onClick={() => handleResetSession(project.id)}
+                            className="text-sm text-orange-600 hover:underline"
+                          >
+                            Reset
+                          </button>
+                        )}
+                        <button
+                          onClick={() => {
+                            setSelectedProject(project);
+                            setModalMode('delete');
+                          }}
+                          className="text-sm text-red-600 hover:underline"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Modal */}
+      {modalMode && (
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+          onClick={() => setModalMode(null)}
+        >
+          <div
+            className="bg-white rounded-lg p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Create/Edit Modal */}
+            {(modalMode === 'create' || modalMode === 'edit') && (
+              <>
+                <h2 className="text-xl font-bold mb-4">
+                  {modalMode === 'create' ? 'Create New Project' : 'Edit Project'}
+                </h2>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Project Name *
+                    </label>
+                    <Input
+                      value={formData.name}
+                      onChange={e => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="My Awesome Project"
+                    />
+                  </div>
+                  {modalMode === 'create' && (
+                    <>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          URL Slug * (lowercase, no spaces)
+                        </label>
+                        <Input
+                          value={formData.slug}
+                          onChange={e => setFormData({
+                            ...formData,
+                            slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'),
+                          })}
+                          placeholder="my-awesome-project"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                          Interview URL: /p/{formData.slug || 'your-slug'}
+                        </p>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Agency *
+                        </label>
+                        <select
+                          value={formData.agency_id}
+                          onChange={e => setFormData({ ...formData, agency_id: e.target.value })}
+                          className="w-full border rounded-md px-3 py-2"
+                        >
+                          <option value="">Select Agency</option>
+                          {agencies.map(agency => (
+                            <option key={agency.id} value={agency.id}>
+                              {agency.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  )}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Client Name
+                    </label>
+                    <Input
+                      value={formData.client_name}
+                      onChange={e => setFormData({ ...formData, client_name: e.target.value })}
+                      placeholder="John Doe"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Client Email * {modalMode === 'create' && <span className="text-gray-400 font-normal">(for interview login)</span>}
+                    </label>
+                    <Input
+                      type="email"
+                      value={formData.client_email}
+                      onChange={e => setFormData({ ...formData, client_email: e.target.value })}
+                      placeholder="john@example.com"
+                      required={modalMode === 'create'}
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-3 mt-6">
+                  <Button variant="outline" onClick={() => setModalMode(null)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={modalMode === 'create' ? handleCreate : handleUpdate}>
+                    {modalMode === 'create' ? 'Create Project' : 'Save Changes'}
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {/* View Specs Modal */}
+            {modalMode === 'view' && selectedProject && (
+              <>
+                <div className="flex justify-between items-start mb-4">
+                  <div>
+                    <h2 className="text-xl font-bold">{selectedProject.name}</h2>
+                    <p className="text-sm text-gray-500">specs.md</p>
+                  </div>
+                  {specsContent && (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        const blob = new Blob([specsContent], { type: 'text/markdown' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `specs-${selectedProject.slug}.md`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                    >
+                      Download
+                    </Button>
+                  )}
+                </div>
+                <div className="bg-gray-50 rounded-lg p-4 max-h-[60vh] overflow-y-auto">
+                  {specsLoading && (
+                    <div className="text-gray-500 animate-pulse">Loading specs...</div>
+                  )}
+                  {specsError && (
+                    <div className="text-red-500">{specsError}</div>
+                  )}
+                  {specsContent && !specsLoading && (
+                    <pre className="whitespace-pre-wrap text-sm font-mono">{specsContent}</pre>
+                  )}
+                </div>
+                <div className="flex justify-end mt-4">
+                  <Button onClick={() => setModalMode(null)}>Close</Button>
+                </div>
+              </>
+            )}
+
+            {/* Delete Confirmation Modal */}
+            {modalMode === 'delete' && selectedProject && (
+              <>
+                <h2 className="text-xl font-bold text-red-600 mb-4">Delete Project</h2>
+                <p className="text-gray-600 mb-4">
+                  Are you sure you want to delete <strong>{selectedProject.name}</strong>?
+                  This will permanently remove:
+                </p>
+                <ul className="list-disc list-inside text-gray-600 mb-4">
+                  <li>The project configuration</li>
+                  <li>All interview sessions and progress</li>
+                  <li>All collected specs and data</li>
+                </ul>
+                <p className="text-red-600 font-medium mb-4">This action cannot be undone.</p>
+                <div className="flex justify-end gap-3">
+                  <Button variant="outline" onClick={() => setModalMode(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    className="bg-red-600 hover:bg-red-700"
+                    onClick={handleDelete}
+                  >
+                    Delete Project
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {/* Client Credentials Modal */}
+            {modalMode === 'credentials' && clientCredentials && (
+              <>
+                <h2 className="text-xl font-bold text-green-600 mb-4">Project Created Successfully!</h2>
+                <p className="text-gray-600 mb-4">
+                  Share these credentials with your client so they can complete the interview at their convenience.
+                </p>
+                <div className="bg-gray-50 rounded-lg p-4 space-y-3 mb-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500">Email</label>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm">
+                        {clientCredentials.email}
+                      </code>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigator.clipboard.writeText(clientCredentials.email)}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500">Password</label>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm font-mono">
+                        {clientCredentials.password}
+                      </code>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigator.clipboard.writeText(clientCredentials.password)}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500">Login URL</label>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm break-all">
+                        {typeof window !== 'undefined' ? window.location.origin : ''}{clientCredentials.loginUrl}
+                      </code>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigator.clipboard.writeText(
+                          (typeof window !== 'undefined' ? window.location.origin : '') + clientCredentials.loginUrl
+                        )}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
+                  <p className="text-sm text-yellow-800">
+                    <strong>Important:</strong> Save these credentials now. The password will not be shown again.
+                  </p>
+                </div>
+                <div className="flex justify-end">
+                  <Button onClick={() => {
+                    setModalMode(null);
+                    setClientCredentials(null);
+                  }}>
+                    Done
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

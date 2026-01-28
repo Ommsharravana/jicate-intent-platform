@@ -1,6 +1,9 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
+import { createServerClient } from '@supabase/ssr';
 import { getProjectBySlug, getOrCreateSession } from '@/lib/db';
-import { InterviewFlow } from '@/components/interview/InterviewFlow';
+import { AgentInterviewFlow } from '@/components/interview/AgentInterviewFlow';
+import { LogoutButton } from '@/components/interview/LogoutButton';
 
 export default async function InterviewPage({
   params,
@@ -14,17 +17,75 @@ export default async function InterviewPage({
     notFound();
   }
 
-  const session = await getOrCreateSession(project.id);
+  // Check client authentication
+  const cookieStore = await cookies();
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            cookieStore.set(name, value, options);
+          });
+        },
+      },
+    }
+  );
+
+  const { data: { user } } = await supabase.auth.getUser();
+
+  // If no user or user's project doesn't match, redirect to login
+  if (!user) {
+    redirect(`/interview/login?project=${slug}`);
+  }
+
+  // Verify user is authorized for this project
+  const userProjectSlug = user.user_metadata?.project_slug;
+  const userRole = user.user_metadata?.role;
+
+  // Allow admins or users with matching project slug
+  if (userRole !== 'admin' && userProjectSlug !== slug) {
+    redirect(`/interview/login?project=${slug}`);
+  }
+
+  // Create session for tracking (pass user ID for persistence)
+  const session = await getOrCreateSession(project.id, user.id);
 
   return (
-    <InterviewFlow
-      project={project}
-      initialSession={session}
-      agencyBranding={{
-        name: project.agency?.name || 'Agency',
-        logo: project.agency?.logo_url || null,
-        primaryColor: project.agency?.primary_color || '#0b6d41',
-      }}
-    />
+    <main className="min-h-screen bg-gray-50 py-12 px-4">
+      <div className="max-w-4xl mx-auto">
+        <header className="text-center mb-8">
+          <div className="flex justify-end mb-4">
+            <LogoutButton />
+          </div>
+          <h1 className="text-3xl font-bold text-gray-900">{project.name}</h1>
+          <p className="text-gray-600 mt-2">
+            {project.agency?.name || 'Agency'} • AI-Powered Requirements Interview
+          </p>
+          {session.status !== 'not_started' && session.answered_questions > 0 && (
+            <p className="text-sm text-green-600 mt-2">
+              Welcome back! Continuing from question {session.answered_questions + 1}
+            </p>
+          )}
+        </header>
+
+        <AgentInterviewFlow
+          projectSlug={slug}
+          projectName={project.name}
+          agencyName={project.agency?.name || 'Agency'}
+          initialSession={{
+            status: session.status,
+            brief: session.brief,
+            answeredQuestions: session.answered_questions,
+            sessionToken: session.session_token,
+          }}
+        />
+      </div>
+    </main>
   );
 }
+

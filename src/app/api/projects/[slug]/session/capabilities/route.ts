@@ -67,6 +67,24 @@ export async function POST(
     );
   }
 
+  // Validate each capability element has required structure
+  const isValidCapability = (cap: unknown): cap is { id: string; name: string; included: boolean } => {
+    return (
+      typeof cap === 'object' &&
+      cap !== null &&
+      typeof (cap as Record<string, unknown>).id === 'string' &&
+      typeof (cap as Record<string, unknown>).name === 'string' &&
+      typeof (cap as Record<string, unknown>).included === 'boolean'
+    );
+  };
+
+  if (!confirmedCaps.every(isValidCapability)) {
+    return NextResponse.json(
+      { error: 'Invalid capability format - each must have id, name, and included' },
+      { status: 400 }
+    );
+  }
+
   // Session must exist - capabilities can only be confirmed after brief submission
   const session = await getSessionByProjectId(project.id);
 

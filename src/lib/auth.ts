@@ -1,0 +1,242 @@
+import { createServerClient as createSupabaseServerClient } from '@supabase/ssr';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import type { User, Session, AuthError } from '@supabase/supabase-js';
+
+// Environment validation
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  throw new Error('Missing Supabase environment variables');
+}
+
+/**
+ * Creates a Supabase client configured for server-side usage with cookie handling.
+ * Must be called within a Server Component or Server Action context.
+ */
+export async function createAuthClient() {
+  const cookieStore = await cookies();
+
+  return createSupabaseServerClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            cookieStore.set(name, value, options);
+          });
+        } catch {
+          // Called from Server Component - cookies are read-only
+          // This is expected when the client is used in a Server Component
+        }
+      },
+    },
+  });
+}
+
+/**
+ * Result type for authentication operations
+ */
+export interface AuthResult<T = void> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+/**
+ * Session data returned by getServerSession
+ */
+export interface ServerSession {
+  user: User;
+  session: Session;
+}
+
+/**
+ * Gets the current user session from Supabase on the server.
+ * Returns null if no session exists or if there's an error.
+ *
+ * @returns The current session with user data, or null
+ */
+export async function getServerSession(): Promise<ServerSession | null> {
+  try {
+    const supabase = await createAuthClient();
+
+    const { data: { session }, error } = await supabase.auth.getSession();
+
+    if (error) {
+      console.error('Error getting session:', error.message);
+      return null;
+    }
+
+    if (!session || !session.user) {
+      return null;
+    }
+
+    return {
+      user: session.user,
+      session,
+    };
+  } catch (error) {
+    console.error('Unexpected error in getServerSession:', error);
+    return null;
+  }
+}
+
+/**
+ * Requires an authenticated admin user.
+ * Redirects to /admin/login if not authenticated.
+ *
+ * Use this in Server Components or Server Actions that require authentication.
+ *
+ * @throws Redirects to login page if not authenticated
+ * @returns The authenticated session
+ */
+export async function requireAdmin(): Promise<ServerSession> {
+  const session = await getServerSession();
+
+  if (!session) {
+    redirect('/admin/login');
+  }
+
+  // You can add additional admin role checks here if needed
+  // For example, check a custom claim or a user metadata field:
+  // if (session.user.user_metadata?.role !== 'admin') {
+  //   redirect('/admin/login?error=unauthorized');
+  // }
+
+  return session;
+}
+
+/**
+ * Signs in a user with email and password.
+ *
+ * @param email - The user's email address
+ * @param password - The user's password
+ * @returns AuthResult indicating success or failure with error message
+ */
+export async function signIn(
+  email: string,
+  password: string
+): Promise<AuthResult<ServerSession>> {
+  try {
+    // Validate inputs
+    if (!email || typeof email !== 'string') {
+      return { success: false, error: 'Email is required' };
+    }
+
+    if (!password || typeof password !== 'string') {
+      return { success: false, error: 'Password is required' };
+    }
+
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (!trimmedEmail.includes('@')) {
+      return { success: false, error: 'Invalid email format' };
+    }
+
+    const supabase = await createAuthClient();
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: trimmedEmail,
+      password,
+    });
+
+    if (error) {
+      return {
+        success: false,
+        error: mapAuthError(error),
+      };
+    }
+
+    if (!data.session || !data.user) {
+      return { success: false, error: 'Authentication failed' };
+    }
+
+    return {
+      success: true,
+      data: {
+        user: data.user,
+        session: data.session,
+      },
+    };
+  } catch (error) {
+    console.error('Unexpected error in signIn:', error);
+    return {
+      success: false,
+      error: 'An unexpected error occurred. Please try again.',
+    };
+  }
+}
+
+/**
+ * Signs out the current user.
+ *
+ * @returns AuthResult indicating success or failure
+ */
+export async function signOut(): Promise<AuthResult> {
+  try {
+    const supabase = await createAuthClient();
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      console.error('Sign out error:', error.message);
+      return {
+        success: false,
+        error: 'Failed to sign out. Please try again.',
+      };
+    }
+
+    return { success: true };
+  } catch (error) {
+    console.error('Unexpected error in signOut:', error);
+    return {
+      success: false,
+      error: 'An unexpected error occurred. Please try again.',
+    };
+  }
+}
+
+/**
+ * Maps Supabase auth errors to user-friendly messages
+ */
+function mapAuthError(error: AuthError): string {
+  const errorMessages: Record<string, string> = {
+    'Invalid login credentials': 'Invalid email or password',
+    'Email not confirmed': 'Please confirm your email address before signing in',
+    'User not found': 'No account found with this email',
+    'Invalid email or password': 'Invalid email or password',
+    'Too many requests': 'Too many login attempts. Please wait a few minutes.',
+    'User already registered': 'An account with this email already exists',
+  };
+
+  // Check for known error messages
+  for (const [key, message] of Object.entries(errorMessages)) {
+    if (error.message.includes(key)) {
+      return message;
+    }
+  }
+
+  // Return sanitized error message (don't expose internal details)
+  if (error.message.includes('rate limit')) {
+    return 'Too many attempts. Please wait a moment and try again.';
+  }
+
+  if (error.status === 400) {
+    return 'Invalid credentials. Please check your email and password.';
+  }
+
+  if (error.status === 422) {
+    return 'Invalid email format.';
+  }
+
+  if (error.status && error.status >= 500) {
+    return 'Server error. Please try again later.';
+  }
+
+  // Default fallback
+  return 'Authentication failed. Please try again.';
+}

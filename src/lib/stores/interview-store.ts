@@ -54,6 +54,10 @@ export const useInterviewStore = create<InterviewState>()(
       initSession: (session) => set({
         session,
         capabilities: session.capabilities || [],
+        // Reset related state to prevent stale data from previous session
+        currentQuestion: null,
+        progress: initialProgress,
+        error: null,
       }),
 
       setCurrentQuestion: (question) => set({ currentQuestion: question }),
@@ -90,6 +94,16 @@ export const useInterviewStore = create<InterviewState>()(
   )
 );
 
+// Helper to extract error message from response
+async function getErrorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const data = await response.json();
+    return data.error || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 // API helper functions
 export async function submitBrief(projectSlug: string, brief: string) {
   const response = await fetch(`/api/projects/${projectSlug}/session/brief`, {
@@ -99,7 +113,8 @@ export async function submitBrief(projectSlug: string, brief: string) {
   });
 
   if (!response.ok) {
-    throw new Error('Failed to submit brief');
+    const message = await getErrorMessage(response, 'Failed to submit brief');
+    throw new Error(message);
   }
 
   return response.json();
@@ -116,7 +131,8 @@ export async function confirmCapabilities(
   });
 
   if (!response.ok) {
-    throw new Error('Failed to confirm capabilities');
+    const message = await getErrorMessage(response, 'Failed to confirm capabilities');
+    throw new Error(message);
   }
 
   return response.json();
@@ -141,7 +157,8 @@ export async function submitAnswer(
   });
 
   if (!response.ok) {
-    throw new Error('Failed to submit answer');
+    const message = await getErrorMessage(response, 'Failed to submit answer');
+    throw new Error(message);
   }
 
   return response.json();
@@ -154,7 +171,8 @@ export async function generatePRD(projectSlug: string) {
   });
 
   if (!response.ok) {
-    throw new Error('Failed to generate PRD');
+    const message = await getErrorMessage(response, 'Failed to generate PRD');
+    throw new Error(message);
   }
 
   return response.json();
@@ -167,7 +185,8 @@ export async function submitToAgency(projectSlug: string) {
   });
 
   if (!response.ok) {
-    throw new Error('Failed to submit to agency');
+    const message = await getErrorMessage(response, 'Failed to submit to agency');
+    throw new Error(message);
   }
 
   return response.json();
