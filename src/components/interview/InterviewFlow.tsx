@@ -50,6 +50,32 @@ async function fetchNextQuestion(slug: string) {
   }
 }
 
+// Fetch capabilities for resume
+async function fetchCapabilities(slug: string) {
+  try {
+    const response = await fetch(`/api/projects/${slug}/session/capabilities`);
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data.capabilities;
+  } catch (error) {
+    console.error('Failed to fetch capabilities:', error);
+    return null;
+  }
+}
+
+// Fetch PRD for resume
+async function fetchPRD(slug: string) {
+  try {
+    const response = await fetch(`/api/projects/${slug}/session/prd`);
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data.prd;
+  } catch (error) {
+    console.error('Failed to fetch PRD:', error);
+    return null;
+  }
+}
+
 export function InterviewFlow({
   project,
   initialSession,
@@ -83,6 +109,10 @@ export function InterviewFlow({
       switch (initialSession.status) {
         case 'brief_submitted':
           setStep('capabilities');
+          // Fetch capabilities when resuming at this step
+          fetchCapabilities(project.slug).then((caps) => {
+            if (caps) setCapabilities(caps);
+          });
           break;
         case 'capabilities_confirmed':
         case 'interviewing':
@@ -105,13 +135,19 @@ export function InterviewFlow({
           break;
         case 'completed':
           setStep('complete');
-          // Fetch intent score for completed sessions
+          // Fetch intent score and capabilities for completed sessions
           fetchIntentScore(project.slug).then(setIntentScore);
+          fetchCapabilities(project.slug).then((caps) => {
+            if (caps) setCapabilities(caps);
+          });
           break;
         case 'prd_generated':
         case 'submitted':
           setStep('prd');
-          // Fetch intent score for PRD view
+          // Fetch PRD and intent score for PRD view
+          fetchPRD(project.slug).then((prdData) => {
+            if (prdData) setPrd(prdData);
+          });
           fetchIntentScore(project.slug).then(setIntentScore);
           break;
         default:

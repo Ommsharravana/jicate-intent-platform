@@ -104,18 +104,24 @@ export function calculateIntentScore(
 ): IntentScore {
   // ===== LEVEL 1: CAPTURE COMPLETENESS =====
   const territories = calculateTerritoryScores(questions);
-  const captureScore = territories.reduce((sum, t) => sum + (t.score * t.weight), 0) /
-    territories.reduce((sum, t) => sum + t.weight, 0);
+  const totalTerritoryWeight = territories.reduce((sum, t) => sum + t.weight, 0);
+  const captureScore = totalTerritoryWeight > 0
+    ? territories.reduce((sum, t) => sum + (t.score * t.weight), 0) / totalTerritoryWeight
+    : 0;
 
   // ===== LEVEL 2: VALIDATION QUALITY =====
   const checkpoints = calculateValidationCheckpoints(session, capabilities, questions);
-  const validationScore = checkpoints.reduce((sum, c) => sum + (c.passed ? c.weight : 0), 0) /
-    checkpoints.reduce((sum, c) => sum + c.weight, 0) * 100;
+  const totalCheckpointWeight = checkpoints.reduce((sum, c) => sum + c.weight, 0);
+  const validationScore = totalCheckpointWeight > 0
+    ? (checkpoints.reduce((sum, c) => sum + (c.passed ? c.weight : 0), 0) / totalCheckpointWeight) * 100
+    : 0;
 
   // ===== LEVEL 3: BUILDABILITY =====
   const { factors, remainingQuestions } = calculateBuildability(capabilities, questions);
-  const buildabilityScore = factors.reduce((sum, f) => sum + (f.score * f.weight), 0) /
-    factors.reduce((sum, f) => sum + f.weight, 0);
+  const totalFactorWeight = factors.reduce((sum, f) => sum + f.weight, 0);
+  const buildabilityScore = totalFactorWeight > 0
+    ? factors.reduce((sum, f) => sum + (f.score * f.weight), 0) / totalFactorWeight
+    : 0;
 
   // ===== OVERALL SCORE =====
   // Weighted: Capture 40%, Validation 30%, Buildability 30%
