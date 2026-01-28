@@ -34,6 +34,7 @@ export interface SpecEntry {
 // Full specs structure
 export interface ProjectSpecs {
   projectName: string;
+  template: string;
   generatedAt: string;
   status: 'interviewing' | 'complete';
   features: Record<string, FeatureSpec>;
@@ -68,11 +69,24 @@ export interface AgentState {
 
 // Convert specs to markdown format
 export function specsToMarkdown(specs: ProjectSpecs): string {
+  const isMyJKKN = specs.template?.startsWith('myjkkn-');
+
   let md = `# specs.md - ${specs.projectName}\n`;
   md += `Generated: ${specs.generatedAt}\n`;
   md += `Status: ${specs.status === 'complete' ? 'Interview Complete' : 'In Progress'}\n`;
+  md += `Template: ${specs.template || 'generic'}\n`;
   md += `Total Questions: ${specs.totalQuestions}\n\n`;
   md += `---\n\n`;
+
+  // MyJKKN header section
+  if (isMyJKKN) {
+    md += `## Platform Context\n\n`;
+    md += `- **Platform:** MyJKKN (Institutional Management System)\n`;
+    md += `- **Type:** ${formatTemplateName(specs.template)}\n`;
+    md += `- **Architecture:** 5-Layer (Types → Database → Services → Hooks → Pages)\n`;
+    md += `- **Stack:** Next.js 15 + TypeScript + Supabase + Tailwind CSS\n\n`;
+    md += `---\n\n`;
+  }
 
   for (const [featureKey, feature] of Object.entries(specs.features)) {
     md += `## Feature: ${feature.name}\n`;
@@ -80,7 +94,7 @@ export function specsToMarkdown(specs: ProjectSpecs): string {
 
     for (const [territory, data] of Object.entries(feature.territories)) {
       if (data.questions.length > 0) {
-        md += `### ${territory}\n`;
+        md += `### ${formatTerritoryName(territory)}\n`;
         for (const qa of data.questions) {
           md += `- **Q:** ${qa.q}\n`;
           md += `  **A:** ${qa.a}\n`;
@@ -90,6 +104,163 @@ export function specsToMarkdown(specs: ProjectSpecs): string {
     }
     md += `---\n\n`;
   }
+
+  // MyJKKN-specific output sections
+  if (isMyJKKN && specs.status === 'complete') {
+    md += generateMyJKKNSections(specs);
+  }
+
+  return md;
+}
+
+// Format territory keys into readable names
+function formatTerritoryName(territory: string): string {
+  const names: Record<string, string> = {
+    true_goal: 'True Goal',
+    who_when: 'Who & When',
+    current_state: 'Current State',
+    happy_path: 'Happy Path',
+    sad_path: 'Sad Path / Error Handling',
+    recovery: 'Recovery',
+    edge_cases: 'Edge Cases',
+    who_can_do_what: 'Permissions & Roles',
+    what_they_see: 'UI / Data Display',
+    connections: 'Connections & Integrations',
+    success: 'Success Criteria',
+  };
+  return names[territory] || territory;
+}
+
+// Format template name for display
+function formatTemplateName(template: string): string {
+  const names: Record<string, string> = {
+    'generic': 'Generic Project',
+    'myjkkn-module': 'MyJKKN Module',
+    'myjkkn-standalone': 'MyJKKN Standalone App',
+    'myjkkn-child-app': 'MyJKKN Child App',
+  };
+  return names[template] || template;
+}
+
+// Generate MyJKKN-specific output sections from interview answers
+function generateMyJKKNSections(specs: ProjectSpecs): string {
+  let md = '';
+
+  // --- Schema Dependency Report ---
+  md += `## Schema Dependency Report\n\n`;
+  md += `### Existing Tables Needed\n\n`;
+
+  const existingModules = ['billing', 'okr', 'academic', 'admissions', 'hostel', 'solutions', 'staff'];
+  const mentionedModules: string[] = [];
+
+  // Scan answers for mentions of existing modules
+  for (const feature of Object.values(specs.features)) {
+    for (const territory of Object.values(feature.territories)) {
+      for (const qa of territory.questions) {
+        const combined = `${qa.q} ${qa.a}`.toLowerCase();
+        for (const mod of existingModules) {
+          if (combined.includes(mod) && !mentionedModules.includes(mod)) {
+            mentionedModules.push(mod);
+          }
+        }
+      }
+    }
+  }
+
+  if (mentionedModules.length > 0) {
+    md += `| Module | Dependency Type | Tables Likely Needed |\n`;
+    md += `|--------|----------------|---------------------|\n`;
+    const moduleTableMap: Record<string, string> = {
+      billing: 'invoices, payments, fee_structures',
+      okr: 'objectives, key_results, check_ins',
+      academic: 'courses, timetables, learning_pathways, enrollments',
+      admissions: 'leads, applications, enrollment_status',
+      hostel: 'rooms, allocations, mess_attendance',
+      solutions: 'engagements, phases, builders',
+      staff: 'employees, attendance, leave_records',
+    };
+    for (const mod of mentionedModules) {
+      md += `| ${mod.charAt(0).toUpperCase() + mod.slice(1)} | Read/Reference | ${moduleTableMap[mod] || 'TBD'} |\n`;
+    }
+  } else {
+    md += `No existing module dependencies detected. This module appears self-contained.\n`;
+  }
+
+  md += `\n### New Tables Required\n\n`;
+  md += `_To be determined during database schema design based on features above._\n\n`;
+
+  // --- 5-Layer Build Checklist ---
+  md += `---\n\n`;
+  md += `## 5-Layer Build Checklist\n\n`;
+
+  const featureNames = Object.values(specs.features).map(f => f.name);
+  md += `### Layer 1: Types (TypeScript Definitions)\n`;
+  for (const name of featureNames) {
+    md += `- [ ] Define types for ${name}\n`;
+  }
+  md += `- [ ] Define enums for statuses, roles, categories\n`;
+  md += `- [ ] Define Zod validation schemas\n\n`;
+
+  md += `### Layer 2: Database (Supabase Migrations)\n`;
+  for (const name of featureNames) {
+    md += `- [ ] Create tables for ${name}\n`;
+  }
+  md += `- [ ] Add RLS policies per role (MD, Principal, HOD, Senior Learner, Staff, Learner)\n`;
+  md += `- [ ] Add indexes for common queries\n`;
+  md += `- [ ] Write DOWN migration for rollback\n\n`;
+
+  md += `### Layer 3: Services (Business Logic)\n`;
+  for (const name of featureNames) {
+    md += `- [ ] CRUD operations for ${name}\n`;
+  }
+  md += `- [ ] Permission checks per role\n`;
+  md += `- [ ] Validation and business rules\n\n`;
+
+  md += `### Layer 4: Hooks (React Query)\n`;
+  for (const name of featureNames) {
+    md += `- [ ] useQuery hooks for ${name}\n`;
+    md += `- [ ] useMutation hooks for ${name}\n`;
+  }
+  md += `- [ ] Error handling and loading states\n\n`;
+
+  md += `### Layer 5: Pages (Next.js Routes)\n`;
+  for (const name of featureNames) {
+    md += `- [ ] List page for ${name}\n`;
+    md += `- [ ] Detail/edit page for ${name}\n`;
+  }
+  md += `- [ ] Dashboard widgets\n`;
+  md += `- [ ] Mobile-responsive layouts\n\n`;
+
+  // --- Module Integration Map ---
+  md += `---\n\n`;
+  md += `## Module Integration Map\n\n`;
+
+  if (mentionedModules.length > 0) {
+    md += `\`\`\`\n`;
+    md += `┌─────────────────────────┐\n`;
+    md += `│  ${specs.projectName.padEnd(23)} │\n`;
+    md += `│  (NEW MODULE)           │\n`;
+    md += `└───────────┬─────────────┘\n`;
+    md += `            │\n`;
+    for (let i = 0; i < mentionedModules.length; i++) {
+      const mod = mentionedModules[i];
+      const isLast = i === mentionedModules.length - 1;
+      md += `            ${isLast ? '└' : '├'}── ${mod.charAt(0).toUpperCase() + mod.slice(1)} Module\n`;
+    }
+    md += `\`\`\`\n\n`;
+  } else {
+    md += `This module has no detected integrations with existing MyJKKN modules.\n\n`;
+  }
+
+  // --- Role Access Matrix ---
+  md += `---\n\n`;
+  md += `## Role Access Matrix\n\n`;
+  md += `| Feature | MD | Principal | HOD | Senior Learner | Staff | Learner |\n`;
+  md += `|---------|----|-----------|----|----------------|-------|---------|\n`;
+  for (const feature of Object.values(specs.features)) {
+    md += `| ${feature.name} | TBD | TBD | TBD | TBD | TBD | TBD |\n`;
+  }
+  md += `\n_Fill in based on Permissions & Roles territory answers above._\n\n`;
 
   return md;
 }
@@ -127,8 +298,14 @@ export function specsToContext(specs: ProjectSpecs): string {
 
 // Generate client-friendly summary from specs
 export function specsToClientSummary(specs: ProjectSpecs): string {
+  const isMyJKKN = specs.template?.startsWith('myjkkn-');
+
   let summary = `# What We Understood\n\n`;
-  summary += `Project: **${specs.projectName}**\n\n`;
+  summary += `Project: **${specs.projectName}**\n`;
+  if (isMyJKKN) {
+    summary += `Type: **${formatTemplateName(specs.template)}**\n`;
+  }
+  summary += `\n`;
 
   const featureList = Object.values(specs.features);
   if (featureList.length === 0) {
@@ -156,6 +333,37 @@ export function specsToClientSummary(specs: ProjectSpecs): string {
       summary += `- **How it works:** ${happyPath[0].a}\n`;
     }
 
+    // MyJKKN-specific: show permissions and connections
+    if (isMyJKKN) {
+      const permissions = feature.territories['who_can_do_what']?.questions[0];
+      if (permissions) {
+        summary += `- **Access:** ${permissions.a}\n`;
+      }
+
+      const connections = feature.territories['connections']?.questions[0];
+      if (connections) {
+        summary += `- **Integrates with:** ${connections.a}\n`;
+      }
+    }
+
+    summary += `\n`;
+  }
+
+  // MyJKKN-specific: build readiness summary
+  if (isMyJKKN && specs.status === 'complete') {
+    summary += `## Build Readiness\n\n`;
+    summary += `- **Architecture:** 5-Layer (Types → Database → Services → Hooks → Pages)\n`;
+    summary += `- **Features to build:** ${featureList.length}\n`;
+
+    // Count covered territories
+    let totalCovered = 0;
+    let totalPossible = 0;
+    for (const feature of featureList) {
+      totalPossible += 11;
+      totalCovered += Object.keys(feature.territories).length;
+    }
+    const coveragePercent = totalPossible > 0 ? Math.round((totalCovered / totalPossible) * 100) : 0;
+    summary += `- **Territory coverage:** ${coveragePercent}% (${totalCovered}/${totalPossible} territories covered)\n`;
     summary += `\n`;
   }
 
@@ -285,6 +493,127 @@ Each question you ask will be recorded with:
 
 This builds specs.md in real-time. Focus on asking good questions, not on output format.`;
 
+// =====================================================
+// TEMPLATE SYSTEM PROMPTS
+// =====================================================
+
+// MyJKKN shared context injected for all myjkkn-* templates
+const MYJKKN_SHARED_CONTEXT = `
+## MyJKKN Platform Context
+
+You are interviewing for a module/app that will be built on the **MyJKKN platform** — an institutional management system for JKKN Institutions (9 colleges + 2 schools in Tamil Nadu, India).
+
+### JKKN Terminology (USE THESE — not traditional terms)
+| Traditional Term | JKKN Term |
+|------------------|-----------|
+| Student | **Learner** |
+| Teacher / Faculty / Professor | **Senior Learner** or **Learning Senior Learner** |
+| Classroom | **Learning Studio** |
+| Teaching | **Learning Facilitation** |
+| Course Outcomes | **Learning Outcomes** |
+| Syllabus | **Learning Pathway** |
+| Grades | **Learning Assessments** |
+| Students/Alumni/Staff (collective) | **JKKNers** |
+
+### Role Hierarchy (from highest to lowest authority)
+1. **MD (Managing Director)** — S. Ommsharravana, overall institutional authority
+2. **Principal** — Head of each institution (9 institutions)
+3. **HOD (Head of Department)** — Department-level authority
+4. **Senior Learner** — Faculty equivalent, facilitates learning
+5. **Staff** — Administrative and support staff
+6. **Learner** — Student equivalent
+
+### Existing MyJKKN Modules (already built)
+- **Billing** — Fee management, invoicing, payment tracking
+- **OKR Management** — Objectives & Key Results with weekly check-ins
+- **Academic Management** — Courses, timetables, learning pathways
+- **Admissions** — Lead tracking, application processing, enrollment
+- **Hostel Management** — Room allocation, mess, attendance
+- **Solutions Management** — Client project tracking (JICATE)
+- **Staff Management** — HR, attendance, leave management
+
+### Tech Stack
+- **Frontend:** Next.js 15, TypeScript, Tailwind CSS
+- **Backend:** Supabase (PostgreSQL + Auth + RLS)
+- **Architecture:** 5-Layer (Types → Database → Services → Hooks → Pages)
+- **Deployment:** Vercel
+
+### Quality Rules (MUST capture requirements for these)
+- Mobile-first design (learners use phones)
+- Works on slow internet (2G compatible)
+- Data stays on JKKN servers (privacy)
+- Tamil language support where user-facing
+`;
+
+// Template-specific additions
+const MYJKKN_MODULE_CONTEXT = `
+### Module-Specific Interview Rules
+
+This is a **new module** being added to the existing MyJKKN platform.
+
+**You MUST also discover during the interview:**
+1. **Schema Dependencies** — Which existing tables does this module need? (e.g., needs learners table, needs billing table)
+2. **Integration Points** — How does this module connect to existing modules? (e.g., triggers billing, updates OKR)
+3. **Role-Based Access** — Which roles can do what in this module? (MD, Principal, HOD, Senior Learner, Staff, Learner)
+4. **Dashboard Widgets** — What should appear on each role's dashboard from this module?
+5. **Notification Triggers** — What events should send notifications? Via what channel? (WhatsApp, Google Chat, email, push)
+
+**Add these as extra questions in relevant territories:**
+- In WHO_CAN_DO_WHAT territory: Ask about EACH role's permissions specifically
+- In CONNECTIONS territory: Ask about integration with EACH existing module that might be relevant
+- In WHAT_THEY_SEE territory: Ask about dashboard widgets per role
+- In SUCCESS territory: Ask about metrics that should be tracked and reported
+`;
+
+const MYJKKN_STANDALONE_CONTEXT = `
+### Standalone App Interview Rules
+
+This is a **standalone application** — separate from MyJKKN but may share authentication and some data.
+
+**You MUST also discover during the interview:**
+1. **Authentication** — Does this use MyJKKN login or separate auth?
+2. **Data Sharing** — What data does this app read/write from MyJKKN?
+3. **Deployment** — Same Vercel project or separate?
+4. **Branding** — JKKN branded or custom brand?
+5. **Target Users** — Internal (JKKNers only) or external (public)?
+`;
+
+const MYJKKN_CHILD_APP_CONTEXT = `
+### Child App Interview Rules
+
+This is a **child application** — runs under the MyJKKN umbrella, shares auth, database, and infrastructure.
+
+**You MUST also discover during the interview:**
+1. **Parent Routes** — Where does this app live in MyJKKN's navigation?
+2. **Shared Components** — Which existing UI components should be reused?
+3. **Database Strategy** — New tables only, or extending existing tables?
+4. **Permission Inheritance** — Does it use MyJKKN's existing RBAC or needs custom permissions?
+5. **Cross-Module Navigation** — How do users get to/from this app within MyJKKN?
+`;
+
+// Build the full system prompt based on template
+function buildSystemPrompt(template: string): string {
+  let prompt = INTERVIEW_SYSTEM_PROMPT;
+
+  if (template.startsWith('myjkkn-')) {
+    prompt += '\n\n' + MYJKKN_SHARED_CONTEXT;
+
+    switch (template) {
+      case 'myjkkn-module':
+        prompt += '\n\n' + MYJKKN_MODULE_CONTEXT;
+        break;
+      case 'myjkkn-standalone':
+        prompt += '\n\n' + MYJKKN_STANDALONE_CONTEXT;
+        break;
+      case 'myjkkn-child-app':
+        prompt += '\n\n' + MYJKKN_CHILD_APP_CONTEXT;
+        break;
+    }
+  }
+
+  return prompt;
+}
+
 // Define the AskUserQuestion tool for Claude
 const askUserQuestionTool: Anthropic.Tool = {
   name: 'ask_user_question',
@@ -340,7 +669,8 @@ const askUserQuestionTool: Anthropic.Tool = {
 export async function* runInterviewAgent(
   brief: string,
   projectName: string = 'Untitled Project',
-  existingState?: AgentState
+  existingState?: AgentState,
+  template: string = 'generic'
 ): AsyncGenerator<InterviewMessage> {
   // Initialize or use existing state
   const state: AgentState = existingState || {
@@ -349,6 +679,7 @@ export async function* runInterviewAgent(
     answeredCount: 0,
     specs: {
       projectName,
+      template,
       generatedAt: new Date().toISOString(),
       status: 'interviewing',
       features: {},
@@ -374,11 +705,14 @@ export async function* runInterviewAgent(
   };
 
   try {
+    // Build system prompt — base + template-specific additions
+    const systemPrompt = buildSystemPrompt(template);
+
     // Call Claude with the conversation
     const response = await anthropic.messages.create({
       model: 'claude-sonnet-4-20250514',
       max_tokens: 4096,
-      system: INTERVIEW_SYSTEM_PROMPT,
+      system: systemPrompt,
       tools: [askUserQuestionTool],
       messages: state.messages.map(m => ({
         role: m.role,
@@ -525,7 +859,8 @@ function inferTerritory(question: string): string {
 export async function* continueInterview(
   state: AgentState,
   answer: string,
-  questionId: string
+  questionId: string,
+  template: string = 'generic'
 ): AsyncGenerator<InterviewMessage> {
   // Verify the question ID matches
   if (state.pendingToolUseId !== questionId) {
@@ -596,11 +931,14 @@ export async function* continueInterview(
   state.answeredCount += 1;
 
   try {
+    // Build system prompt — base + template-specific additions
+    const systemPrompt = buildSystemPrompt(template);
+
     // Continue the conversation
     const response = await anthropic.messages.create({
       model: 'claude-sonnet-4-20250514',
       max_tokens: 4096,
-      system: INTERVIEW_SYSTEM_PROMPT,
+      system: systemPrompt,
       tools: [askUserQuestionTool],
       messages: state.messages.map(m => ({
         role: m.role,

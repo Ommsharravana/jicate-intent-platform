@@ -1,7 +1,7 @@
 // Database service layer using Supabase
 
 import { createServerClient } from './supabase';
-import type { Project, Session, Capability, Question, PRD, QuestionOption, Agency } from '@/types/database';
+import type { Project, Session, Capability, Question, PRD, QuestionOption, Agency, ProjectTemplate } from '@/types/database';
 
 // Create client per-request to ensure fresh connection in serverless environment
 function getSupabase() {
@@ -91,6 +91,7 @@ export async function getProjectBySlug(slug: string): Promise<Project | null> {
     client_name: data.client_name,
     client_email: data.client_email,
     client_user_id: data.client_user_id || null,
+    template: data.template || 'generic',
     status: data.status,
     created_at: data.created_at,
     agency: data.agency,
@@ -755,6 +756,7 @@ export async function createProject(data: {
   client_email?: string;
   agency_id: string;
   client_user_id?: string;
+  template?: ProjectTemplate;
 }): Promise<Project | null> {
   const supabase = getSupabase();
 
@@ -767,6 +769,7 @@ export async function createProject(data: {
       client_email: data.client_email || null,
       agency_id: data.agency_id,
       client_user_id: data.client_user_id || null,
+      template: data.template || 'generic',
       status: 'active',
     })
     .select(`

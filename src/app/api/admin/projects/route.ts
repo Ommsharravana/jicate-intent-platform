@@ -28,11 +28,20 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { name, slug, client_name, client_email, agency_id } = body;
+    const { name, slug, client_name, client_email, agency_id, template } = body;
 
     if (!name || !slug || !agency_id) {
       return NextResponse.json(
         { error: 'name, slug, and agency_id are required' },
+        { status: 400 }
+      );
+    }
+
+    // Validate template if provided
+    const validTemplates = ['generic', 'myjkkn-module', 'myjkkn-standalone', 'myjkkn-child-app'];
+    if (template && !validTemplates.includes(template)) {
+      return NextResponse.json(
+        { error: `Invalid template. Must be one of: ${validTemplates.join(', ')}` },
         { status: 400 }
       );
     }
@@ -79,6 +88,7 @@ export async function POST(request: Request) {
       client_email,
       agency_id,
       client_user_id: clientAccount.userId,
+      template: template || 'generic',
     });
 
     if (!project) {

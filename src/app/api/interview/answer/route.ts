@@ -64,7 +64,7 @@ export async function POST(request: Request) {
   let updatedState: AgentState | null = null;
 
   try {
-    for await (const message of continueInterview(agentState, fullAnswer, questionId)) {
+    for await (const message of continueInterview(agentState, fullAnswer, questionId, project.template || 'generic')) {
       messages.push(message);
 
       // Capture updated state

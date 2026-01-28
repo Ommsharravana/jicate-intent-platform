@@ -74,8 +74,8 @@ export async function POST(request: Request) {
   let agentState: AgentState | null = null;
 
   try {
-    // Pass project name for specs tracking
-    for await (const message of runInterviewAgent(brief.trim(), project.name || 'Untitled Project')) {
+    // Pass project name and template for specs tracking and custom prompts
+    for await (const message of runInterviewAgent(brief.trim(), project.name || 'Untitled Project', undefined, project.template || 'generic')) {
       messages.push(message);
 
       // Capture the agent state from any message that includes it

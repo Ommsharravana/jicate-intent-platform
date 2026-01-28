@@ -23,6 +23,12 @@ export type Territory =
   | 'connections'
   | 'success';
 
+export type ProjectTemplate =
+  | 'generic'
+  | 'myjkkn-module'
+  | 'myjkkn-standalone'
+  | 'myjkkn-child-app';
+
 export type AnswerType = 'selected' | 'custom' | 'multi_select';
 
 export interface QuestionOption {
@@ -47,6 +53,7 @@ export interface Project {
   client_email: string | null;
   client_user_id: string | null;
   slug: string;
+  template: ProjectTemplate;
   status: 'active' | 'completed' | 'expired' | 'archived';
   created_at: string;
   agency?: Agency;

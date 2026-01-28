@@ -34,6 +34,7 @@ interface Project {
   client_name: string | null;
   client_email: string | null;
   status: string;
+  template?: string;
   created_at: string;
   agency?: Agency;
   session?: Session | null;
@@ -108,6 +109,7 @@ export default function AdminDashboard() {
     client_name: '',
     client_email: '',
     agency_id: '',
+    template: 'generic',
   });
 
   const fetchProjects = useCallback(async () => {
@@ -168,7 +170,7 @@ export default function AdminDashboard() {
         } else {
           setModalMode(null);
         }
-        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '' });
+        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', template: 'generic' });
         fetchProjects();
       } else {
         alert(data.error || 'Failed to create project');
@@ -284,6 +286,7 @@ export default function AdminDashboard() {
       client_name: project.client_name || '',
       client_email: project.client_email || '',
       agency_id: project.agency?.id || '',
+      template: project.template || 'generic',
     });
     setModalMode('edit');
   };
@@ -296,6 +299,7 @@ export default function AdminDashboard() {
       client_name: '',
       client_email: '',
       agency_id: agencies[0]?.id || '',
+      template: 'generic',
     });
     setModalMode('create');
   };
@@ -441,6 +445,13 @@ export default function AdminDashboard() {
                           /p/{project.slug}
                         </a>
                       </div>
+                      {project.template && project.template !== 'generic' && (
+                        <span className="inline-block px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs rounded mt-1">
+                          {project.template === 'myjkkn-module' ? 'Module' :
+                           project.template === 'myjkkn-standalone' ? 'Standalone' :
+                           project.template === 'myjkkn-child-app' ? 'Child App' : project.template}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <div>{project.client_name || '-'}</div>
@@ -587,6 +598,27 @@ export default function AdminDashboard() {
                             </option>
                           ))}
                         </select>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Project Template
+                        </label>
+                        <select
+                          value={formData.template}
+                          onChange={e => setFormData({ ...formData, template: e.target.value })}
+                          className="w-full border rounded-md px-3 py-2"
+                        >
+                          <option value="generic">Generic Project</option>
+                          <option value="myjkkn-module">MyJKKN Module</option>
+                          <option value="myjkkn-standalone">MyJKKN Standalone App</option>
+                          <option value="myjkkn-child-app">MyJKKN Child App</option>
+                        </select>
+                        <p className="text-xs text-gray-500 mt-1">
+                          {formData.template === 'generic' && 'Standard interview for any project'}
+                          {formData.template === 'myjkkn-module' && 'Interview tailored for MyJKKN platform modules with 5-layer architecture'}
+                          {formData.template === 'myjkkn-standalone' && 'Interview for standalone apps that may share MyJKKN data'}
+                          {formData.template === 'myjkkn-child-app' && 'Interview for child apps within the MyJKKN umbrella'}
+                        </p>
                       </div>
                     </>
                   )}
