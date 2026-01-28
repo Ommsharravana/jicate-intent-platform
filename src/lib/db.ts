@@ -67,7 +67,7 @@ const territoryQuestions: Record<string, (capName: string) => { question: string
 };
 
 // =====================================================
-// PROJECT FUNCTIONS
+// SOLUTION FUNCTIONS
 // =====================================================
 
 export async function getSolutionBySlug(slug: string): Promise<Solution | null> {
@@ -717,19 +717,19 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
   }
 
   // Create a map of solution_id -> most recent session
-  const sessionsByProjectId = new Map<string, Session>();
+  const sessionsBySolutionId = new Map<string, Session>();
   if (sessions) {
     for (const session of sessions) {
       // Only keep the most recent session per solution (already sorted desc)
-      if (!sessionsByProjectId.has(session.solution_id)) {
-        sessionsByProjectId.set(session.solution_id, session as Session);
+      if (!sessionsBySolutionId.has(session.solution_id)) {
+        sessionsBySolutionId.set(session.solution_id, session as Session);
       }
     }
   }
 
   // Build result with sessions and specs
   const projectsWithSessions: SolutionWithSession[] = solutions.map(solution => {
-    const session = sessionsByProjectId.get(solution.id) || null;
+    const session = sessionsBySolutionId.get(solution.id) || null;
 
     // Extract specs info from agent_state if available
     let specs = null;
