@@ -1,10 +1,21 @@
 // Database service layer using Supabase
-// Replaces mock-data.ts for production
 
 import { createServerClient } from './supabase';
 import type { Project, Session, Capability, Question, PRD, QuestionOption } from '@/types/database';
 
-const supabase = createServerClient();
+// Create client per-request to ensure fresh connection in serverless environment
+function getSupabase() {
+  return createServerClient();
+}
+
+// Sanitize user input to prevent XSS
+function sanitizeText(text: string): string {
+  return text
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;');
+}
 
 // Territory-based question templates
 const territoryQuestions: Record<string, (capName: string) => { question: string; options: QuestionOption[] }[]> = {
@@ -60,6 +71,7 @@ const territoryQuestions: Record<string, (capName: string) => { question: string
 // =====================================================
 
 export async function getProjectBySlug(slug: string): Promise<Project | null> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .from('intent_projects')
     .select(`
@@ -89,7 +101,7 @@ export async function getProjectBySlug(slug: string): Promise<Project | null> {
 // =====================================================
 
 export async function getSessionByProjectId(projectId: string): Promise<Session | null> {
-  // Get existing session for project (does NOT create if missing)
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .from('intent_sessions')
     .select('*')
@@ -103,14 +115,12 @@ export async function getSessionByProjectId(projectId: string): Promise<Session 
 }
 
 export async function getOrCreateSession(projectId: string, visitorId?: string): Promise<Session> {
-  // For MVP: One session per project (ignore visitor ID for now)
-  // Try to find any existing session for this project
   const existing = await getSessionByProjectId(projectId);
   if (existing) {
     return existing;
   }
 
-  // Create new session
+  const supabase = getSupabase();
   const { data: newSession, error } = await supabase
     .from('intent_sessions')
     .insert({
@@ -121,11 +131,12 @@ export async function getOrCreateSession(projectId: string, visitorId?: string):
     .select()
     .single();
 
-  if (error) throw error;
+  if (error) throw new Error(`Failed to create session: ${error.message}`);
   return newSession as Session;
 }
 
 export async function updateSession(sessionId: string, updates: Partial<Session>): Promise<Session | null> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .from('intent_sessions')
     .update({ ...updates, last_active_at: new Date().toISOString() })
@@ -133,7 +144,10 @@ export async function updateSession(sessionId: string, updates: Partial<Session>
     .select()
     .single();
 
-  if (error) return null;
+  if (error) {
+    console.error('Failed to update session:', error);
+    return null;
+  }
   return data as Session;
 }
 
@@ -145,6 +159,17 @@ export async function analyzeAndCreateCapabilities(
   sessionId: string,
   brief: string
 ): Promise<{ capabilities: Capability[]; estimatedQuestions: number }> {
+  const supabase = getSupabase();
+
+  // Check if capabilities already exist for this session
+  const existingCaps = await getCapabilities(sessionId);
+  if (existingCaps.length > 0) {
+    return {
+      capabilities: existingCaps,
+      estimatedQuestions: existingCaps.length * 5,
+    };
+  }
+
   // Simple capability extraction based on keywords
   const capabilityTemplates = [
     { name: 'User Registration', keywords: ['sign up', 'register', 'account', 'user'], userType: 'End User', description: 'Allow users to create accounts' },
@@ -170,7 +195,7 @@ export async function analyzeAndCreateCapabilities(
     answered_count: number;
   }> = [];
 
-  capabilityTemplates.forEach((template, index) => {
+  capabilityTemplates.forEach((template) => {
     if (template.keywords.some(kw => briefLower.includes(kw))) {
       detectedCapabilities.push({
         session_id: sessionId,
@@ -206,13 +231,12 @@ export async function analyzeAndCreateCapabilities(
     });
   }
 
-  // Insert capabilities
   const { data: capabilities, error } = await supabase
     .from('intent_capabilities')
     .insert(detectedCapabilities)
     .select();
 
-  if (error) throw error;
+  if (error) throw new Error(`Failed to create capabilities: ${error.message}`);
 
   return {
     capabilities: capabilities as Capability[],
@@ -221,13 +245,17 @@ export async function analyzeAndCreateCapabilities(
 }
 
 export async function getCapabilities(sessionId: string): Promise<Capability[]> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .from('intent_capabilities')
     .select('*')
     .eq('session_id', sessionId)
     .order('order_index');
 
-  if (error) return [];
+  if (error) {
+    console.error('Failed to get capabilities:', error);
+    return [];
+  }
   return data as Capability[];
 }
 
@@ -279,6 +307,8 @@ export async function confirmAndGenerateQuestions(
   sessionId: string,
   confirmedCaps: Array<{ id: string; name: string; included: boolean }>
 ): Promise<{ capabilities: Capability[]; firstQuestion: Question | null; totalQuestions: number }> {
+  const supabase = getSupabase();
+
   // Get current capabilities
   const caps = await getCapabilities(sessionId);
   const includedCaps = caps.filter(cap =>
@@ -291,10 +321,14 @@ export async function confirmAndGenerateQuestions(
     .map(c => c.id);
 
   if (excludedIds.length > 0) {
-    await supabase
+    const { error: deleteError } = await supabase
       .from('intent_capabilities')
       .delete()
       .in('id', excludedIds);
+
+    if (deleteError) {
+      console.error('Failed to delete excluded capabilities:', deleteError);
+    }
   }
 
   // Generate questions for each capability
@@ -326,7 +360,7 @@ export async function confirmAndGenerateQuestions(
     .insert(allQuestions)
     .select();
 
-  if (error) throw error;
+  if (error) throw new Error(`Failed to create questions: ${error.message}`);
 
   // Update session
   await updateSession(sessionId, {
@@ -348,13 +382,17 @@ export async function confirmAndGenerateQuestions(
 }
 
 export async function getQuestions(sessionId: string): Promise<Question[]> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .from('intent_questions')
     .select('*')
     .eq('session_id', sessionId)
     .order('order_index');
 
-  if (error) return [];
+  if (error) {
+    console.error('Failed to get questions:', error);
+    return [];
+  }
   return data as Question[];
 }
 
@@ -365,45 +403,57 @@ export async function answerQuestion(
   answerType: string,
   customText?: string
 ): Promise<{ nextQuestion: Question | null; progress: number; complete: boolean }> {
+  const supabase = getSupabase();
+
+  // Sanitize user input
+  const sanitizedAnswer = sanitizeText(answer);
+  const sanitizedCustomText = customText ? sanitizeText(customText) : null;
+
   // Update the question
   const { data: answeredQ, error: answerError } = await supabase
     .from('intent_questions')
     .update({
-      answer,
+      answer: sanitizedAnswer,
       answer_type: answerType,
-      custom_text: customText || null,
+      custom_text: sanitizedCustomText,
       answered_at: new Date().toISOString(),
     })
     .eq('id', questionId)
     .select()
     .single();
 
-  if (answerError) throw answerError;
+  if (answerError) throw new Error(`Failed to save answer: ${answerError.message}`);
 
-  // Update capability answered_count
-  // Get current count and increment
-  const { data: cap } = await supabase
-    .from('intent_capabilities')
-    .select('answered_count, question_count')
-    .eq('id', answeredQ.capability_id)
-    .single();
+  // Use atomic increment for capability answered_count to prevent race conditions
+  const { error: rpcError } = await supabase.rpc('increment_answered_count', {
+    cap_id: answeredQ.capability_id
+  });
 
-  if (cap) {
-    const newCount = (cap.answered_count || 0) + 1;
-    await supabase
+  // Fallback if RPC doesn't exist
+  if (rpcError && rpcError.message.includes('function')) {
+    const { data: cap } = await supabase
       .from('intent_capabilities')
-      .update({
-        answered_count: newCount,
-        status: newCount >= cap.question_count ? 'completed' : 'in_progress',
-      })
-      .eq('id', answeredQ.capability_id);
+      .select('answered_count, question_count')
+      .eq('id', answeredQ.capability_id)
+      .single();
+
+    if (cap) {
+      const newCount = (cap.answered_count || 0) + 1;
+      await supabase
+        .from('intent_capabilities')
+        .update({
+          answered_count: newCount,
+          status: newCount >= cap.question_count ? 'completed' : 'in_progress',
+        })
+        .eq('id', answeredQ.capability_id);
+    }
   }
 
   // Get all questions for progress calculation
   const questions = await getQuestions(sessionId);
   const answered = questions.filter(q => q.answered_at).length;
   const total = questions.length;
-  const progress = Math.round((answered / total) * 100);
+  const progress = total > 0 ? Math.round((answered / total) * 100) : 0;
 
   // Update session progress
   const nextUnansweredIndex = questions.findIndex(q => !q.answered_at);
@@ -435,12 +485,23 @@ export async function answerQuestion(
 // =====================================================
 
 export async function generatePRDContent(sessionId: string): Promise<PRD> {
+  const supabase = getSupabase();
+  const startTime = Date.now();
+
+  // Check if PRD already exists
+  const existingPrd = await getPRD(sessionId);
+  if (existingPrd) {
+    return existingPrd;
+  }
+
   // Get session data
-  const { data: session } = await supabase
+  const { data: session, error: sessionError } = await supabase
     .from('intent_sessions')
     .select('*, project:intent_projects(*)')
     .eq('id', sessionId)
     .single();
+
+  if (sessionError) throw new Error(`Failed to get session: ${sessionError.message}`);
 
   const capabilities = await getCapabilities(sessionId);
   const questions = await getQuestions(sessionId);
@@ -490,6 +551,8 @@ This document was generated from ${questions.filter(q => q.answered_at).length} 
 *Generated by IntentCapture - AI-Powered Requirements Gathering*
 `;
 
+  const generationTime = Date.now() - startTime;
+
   // Insert PRD
   const { data: prd, error } = await supabase
     .from('intent_prds')
@@ -497,12 +560,12 @@ This document was generated from ${questions.filter(q => q.answered_at).length} 
       session_id: sessionId,
       content: prdContent,
       version: 1,
-      generation_time_ms: 1000,
+      generation_time_ms: generationTime,
     })
     .select()
     .single();
 
-  if (error) throw error;
+  if (error) throw new Error(`Failed to create PRD: ${error.message}`);
 
   // Update session status
   await updateSession(sessionId, { status: 'prd_generated' });
@@ -511,6 +574,7 @@ This document was generated from ${questions.filter(q => q.answered_at).length} 
 }
 
 export async function getPRD(sessionId: string): Promise<PRD | null> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .from('intent_prds')
     .select('*')
