@@ -9,6 +9,7 @@ import { QuestionCard } from './QuestionCard';
 import { CompletionScreen } from './CompletionScreen';
 import { PRDViewer } from './PRDViewer';
 import type { Session, Project, Capability, Question, PRD } from '@/types/database';
+import type { IntentScore } from '@/lib/intent-score';
 
 interface AgencyBranding {
   name: string;
@@ -23,6 +24,19 @@ interface InterviewFlowProps {
 }
 
 type Step = 'welcome' | 'brief' | 'capabilities' | 'interviewing' | 'complete' | 'prd';
+
+// Fetch intent score from API
+async function fetchIntentScore(slug: string): Promise<IntentScore | null> {
+  try {
+    const response = await fetch(`/api/projects/${slug}/session/score`);
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data.score;
+  } catch (error) {
+    console.error('Failed to fetch intent score:', error);
+    return null;
+  }
+}
 
 export function InterviewFlow({
   project,
@@ -46,6 +60,7 @@ export function InterviewFlow({
 
   const [step, setStep] = useState<Step>('welcome');
   const [prd, setPrd] = useState<PRD | null>(null);
+  const [intentScore, setIntentScore] = useState<IntentScore | null>(null);
 
   // Initialize on mount
   useEffect(() => {
@@ -63,10 +78,14 @@ export function InterviewFlow({
           break;
         case 'completed':
           setStep('complete');
+          // Fetch intent score for completed sessions
+          fetchIntentScore(project.slug).then(setIntentScore);
           break;
         case 'prd_generated':
         case 'submitted':
           setStep('prd');
+          // Fetch intent score for PRD view
+          fetchIntentScore(project.slug).then(setIntentScore);
           break;
         default:
           setStep('welcome');
@@ -134,6 +153,9 @@ export function InterviewFlow({
 
       if (result.interview_complete) {
         updateSessionStatus('completed');
+        // Fetch intent score when interview completes
+        const score = await fetchIntentScore(project.slug);
+        setIntentScore(score);
         setStep('complete');
       } else {
         setCurrentQuestion(result.next_question);
@@ -227,6 +249,7 @@ export function InterviewFlow({
               capabilities: capabilities.length,
               questions: session?.answered_questions || 0,
             }}
+            intentScore={intentScore}
             onGeneratePRD={handleGeneratePRD}
             isLoading={isLoading}
           />
@@ -237,6 +260,7 @@ export function InterviewFlow({
           <PRDViewer
             prd={prd}
             agencyName={agencyBranding.name}
+            intentScore={intentScore}
             onSubmit={handleSubmitToAgency}
             isLoading={isLoading}
           />

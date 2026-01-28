@@ -176,7 +176,7 @@ CREATE INDEX IF NOT EXISTS idx_intent_questions_capability ON intent_questions(c
 -- =====================================================
 INSERT INTO intent_agencies (id, name, slug, primary_color)
 VALUES (
-  'a0000000-0000-0000-0000-000000000001',
+  'a0000001-0000-0000-0000-000000000001',
   'JICATE Solutions',
   'jicate',
   '#0b6d41'
@@ -184,8 +184,8 @@ VALUES (
 
 INSERT INTO intent_projects (id, agency_id, name, slug, client_name, client_email, status)
 VALUES (
-  'p0000000-0000-0000-0000-000000000001',
-  'a0000000-0000-0000-0000-000000000001',
+  'b0000001-0000-0000-0000-000000000001',
+  'a0000001-0000-0000-0000-000000000001',
   'pApAmA - Food Token Platform',
   'papama',
   'Ramesh Bafna',
