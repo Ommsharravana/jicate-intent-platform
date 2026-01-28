@@ -76,7 +76,7 @@ export async function POST(
   // Analyze brief and create capabilities
   const { capabilities, estimatedQuestions } = await analyzeAndCreateCapabilities(
     session.id,
-    brief
+    trimmedBrief
   );
 
   return NextResponse.json({

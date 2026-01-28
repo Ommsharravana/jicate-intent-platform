@@ -21,12 +21,30 @@ export async function POST(
     );
   }
 
-  const body = await request.json();
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: 'Invalid JSON body' },
+      { status: 400 }
+    );
+  }
+
   const { question_id, answer, answer_type, custom_text } = body;
 
   if (!question_id || !answer || !answer_type) {
     return NextResponse.json(
       { error: 'Missing required fields' },
+      { status: 400 }
+    );
+  }
+
+  // Validate answer_type
+  const validAnswerTypes = ['selected', 'custom', 'multi_select'];
+  if (!validAnswerTypes.includes(answer_type)) {
+    return NextResponse.json(
+      { error: 'Invalid answer_type' },
       { status: 400 }
     );
   }
@@ -37,6 +55,24 @@ export async function POST(
   if (!session) {
     return NextResponse.json(
       { error: 'Session not found - start interview first' },
+      { status: 404 }
+    );
+  }
+
+  // Validate session state
+  if (session.status !== 'interviewing') {
+    return NextResponse.json(
+      { error: 'Cannot answer questions - interview not in progress' },
+      { status: 400 }
+    );
+  }
+
+  // Verify question belongs to this session
+  const questions = await getQuestions(session.id);
+  const questionExists = questions.some(q => q.id === question_id);
+  if (!questionExists) {
+    return NextResponse.json(
+      { error: 'Question not found in this session' },
       { status: 404 }
     );
   }

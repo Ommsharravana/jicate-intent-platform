@@ -65,10 +65,20 @@ export async function POST(
     );
   }
 
+  // Validate session state - only allow PRD generation for completed interviews
+  const allowedStates = ['completed', 'prd_generated'];
+  if (!allowedStates.includes(session.status)) {
+    return NextResponse.json(
+      { error: 'Cannot generate PRD - interview must be completed first' },
+      { status: 400 }
+    );
+  }
+
   try {
     const prd = await generatePRDContent(session.id);
     return NextResponse.json({ prd });
   } catch (error) {
+    console.error('PRD generation error:', error);
     return NextResponse.json(
       { error: 'Failed to generate PRD' },
       { status: 500 }

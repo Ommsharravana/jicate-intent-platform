@@ -309,6 +309,17 @@ export async function confirmAndGenerateQuestions(
 ): Promise<{ capabilities: Capability[]; firstQuestion: Question | null; totalQuestions: number }> {
   const supabase = getSupabase();
 
+  // Check if questions already exist (idempotency)
+  const existingQuestions = await getQuestions(sessionId);
+  if (existingQuestions.length > 0) {
+    const caps = await getCapabilities(sessionId);
+    return {
+      capabilities: caps,
+      firstQuestion: existingQuestions.find(q => !q.answered_at) || existingQuestions[0],
+      totalQuestions: existingQuestions.length,
+    };
+  }
+
   // Get current capabilities
   const caps = await getCapabilities(sessionId);
   const includedCaps = caps.filter(cap =>
@@ -409,7 +420,7 @@ export async function answerQuestion(
   const sanitizedAnswer = sanitizeText(answer);
   const sanitizedCustomText = customText ? sanitizeText(customText) : null;
 
-  // Update the question
+  // Update the question - include session_id in WHERE clause for security
   const { data: answeredQ, error: answerError } = await supabase
     .from('intent_questions')
     .update({
@@ -419,34 +430,29 @@ export async function answerQuestion(
       answered_at: new Date().toISOString(),
     })
     .eq('id', questionId)
+    .eq('session_id', sessionId)  // Verify question belongs to session
     .select()
     .single();
 
   if (answerError) throw new Error(`Failed to save answer: ${answerError.message}`);
 
-  // Use atomic increment for capability answered_count to prevent race conditions
-  const { error: rpcError } = await supabase.rpc('increment_answered_count', {
-    cap_id: answeredQ.capability_id
-  });
+  // Update capability answered_count
+  // Note: This is not atomic but acceptable for single-user sessions
+  const { data: cap } = await supabase
+    .from('intent_capabilities')
+    .select('answered_count, question_count')
+    .eq('id', answeredQ.capability_id)
+    .single();
 
-  // Fallback if RPC doesn't exist
-  if (rpcError && rpcError.message.includes('function')) {
-    const { data: cap } = await supabase
+  if (cap) {
+    const newCount = (cap.answered_count || 0) + 1;
+    await supabase
       .from('intent_capabilities')
-      .select('answered_count, question_count')
-      .eq('id', answeredQ.capability_id)
-      .single();
-
-    if (cap) {
-      const newCount = (cap.answered_count || 0) + 1;
-      await supabase
-        .from('intent_capabilities')
-        .update({
-          answered_count: newCount,
-          status: newCount >= cap.question_count ? 'completed' : 'in_progress',
-        })
-        .eq('id', answeredQ.capability_id);
-    }
+      .update({
+        answered_count: newCount,
+        status: newCount >= cap.question_count ? 'completed' : 'in_progress',
+      })
+      .eq('id', answeredQ.capability_id);
   }
 
   // Get all questions for progress calculation

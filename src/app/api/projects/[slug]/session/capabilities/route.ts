@@ -48,7 +48,16 @@ export async function POST(
     );
   }
 
-  const body = await request.json();
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: 'Invalid JSON body' },
+      { status: 400 }
+    );
+  }
+
   const { capabilities: confirmedCaps } = body;
 
   if (!confirmedCaps || !Array.isArray(confirmedCaps)) {
@@ -65,6 +74,14 @@ export async function POST(
     return NextResponse.json(
       { error: 'Session not found - submit brief first' },
       { status: 404 }
+    );
+  }
+
+  // Validate session state
+  if (session.status !== 'brief_submitted') {
+    return NextResponse.json(
+      { error: 'Cannot confirm capabilities - brief must be submitted first' },
+      { status: 400 }
     );
   }
 
