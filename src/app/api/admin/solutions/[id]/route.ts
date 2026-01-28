@@ -1,10 +1,10 @@
-// Admin API - Single Project CRUD
+// Admin API - Single Solution CRUD
 import { NextResponse } from 'next/server';
-import { getProjectById, updateProject, deleteProject, resetProjectSession } from '@/lib/db';
+import { getSolutionById, updateSolution, deleteSolution, resetSolutionSession } from '@/lib/db';
 import { specsToMarkdown, specsToClientSummary, AgentState } from '@/lib/interview-agent';
 import { deleteClientUser } from '@/lib/client-auth';
 
-// GET /api/admin/projects/[id] - Get project details
+// GET /api/admin/solutions/[id] - Get solution details
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -12,11 +12,11 @@ export async function GET(
   const { id } = await params;
 
   try {
-    const project = await getProjectById(id);
+    const solution = await getSolutionById(id);
 
-    if (!project) {
+    if (!solution) {
       return NextResponse.json(
-        { error: 'Project not found' },
+        { error: 'Solution not found' },
         { status: 404 }
       );
     }
@@ -25,8 +25,8 @@ export async function GET(
     let specsMarkdown = null;
     let clientSummary = null;
 
-    if (project.session?.agent_state) {
-      const agentState = project.session.agent_state as unknown as AgentState;
+    if (solution.session?.agent_state) {
+      const agentState = solution.session.agent_state as unknown as AgentState;
       if (agentState.specs) {
         specsMarkdown = specsToMarkdown(agentState.specs);
         clientSummary = specsToClientSummary(agentState.specs);
@@ -35,20 +35,20 @@ export async function GET(
 
     return NextResponse.json({
       success: true,
-      project,
+      solution,
       specsMarkdown,
       clientSummary,
     });
   } catch (error) {
-    console.error('Failed to fetch project:', error);
+    console.error('Failed to fetch solution:', error);
     return NextResponse.json(
-      { error: 'Failed to fetch project' },
+      { error: 'Failed to fetch solution' },
       { status: 500 }
     );
   }
 }
 
-// PATCH /api/admin/projects/[id] - Update project
+// PATCH /api/admin/solutions/[id] - Update solution
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -72,29 +72,29 @@ export async function PATCH(
       );
     }
 
-    const project = await updateProject(id, updates);
+    const solution = await updateSolution(id, updates);
 
-    if (!project) {
+    if (!solution) {
       return NextResponse.json(
-        { error: 'Failed to update project' },
+        { error: 'Failed to update solution' },
         { status: 400 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      project,
+      solution,
     });
   } catch (error) {
-    console.error('Failed to update project:', error);
+    console.error('Failed to update solution:', error);
     return NextResponse.json(
-      { error: 'Failed to update project' },
+      { error: 'Failed to update solution' },
       { status: 500 }
     );
   }
 }
 
-// DELETE /api/admin/projects/[id] - Delete project
+// DELETE /api/admin/solutions/[id] - Delete solution
 export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -102,43 +102,43 @@ export async function DELETE(
   const { id } = await params;
 
   try {
-    // Get project first to find the client_user_id for auth cleanup
-    const project = await getProjectById(id);
-    if (!project) {
+    // Get solution first to find the client_user_id for auth cleanup
+    const solution = await getSolutionById(id);
+    if (!solution) {
       return NextResponse.json(
-        { error: 'Project not found' },
+        { error: 'Solution not found' },
         { status: 404 }
       );
     }
 
-    const success = await deleteProject(id);
+    const success = await deleteSolution(id);
 
     if (!success) {
       return NextResponse.json(
-        { error: 'Failed to delete project' },
+        { error: 'Failed to delete solution' },
         { status: 400 }
       );
     }
 
     // Clean up the Supabase auth user to avoid orphaned accounts
-    if (project.client_user_id) {
-      await deleteClientUser(project.client_user_id);
+    if (solution.client_user_id) {
+      await deleteClientUser(solution.client_user_id);
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Project deleted',
+      message: 'Solution deleted',
     });
   } catch (error) {
-    console.error('Failed to delete project:', error);
+    console.error('Failed to delete solution:', error);
     return NextResponse.json(
-      { error: 'Failed to delete project' },
+      { error: 'Failed to delete solution' },
       { status: 500 }
     );
   }
 }
 
-// POST /api/admin/projects/[id] - Reset project session
+// POST /api/admin/solutions/[id] - Reset solution session
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -149,7 +149,7 @@ export async function POST(
     const body = await request.json();
 
     if (body.action === 'reset') {
-      const success = await resetProjectSession(id);
+      const success = await resetSolutionSession(id);
 
       if (!success) {
         return NextResponse.json(

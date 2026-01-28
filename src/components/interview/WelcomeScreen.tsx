@@ -6,14 +6,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 interface WelcomeScreenProps {
   agencyName: string;
   agencyLogo?: string | null;
-  projectName: string;
+  solutionName: string;
   onStart: () => void;
 }
 
 export function WelcomeScreen({
   agencyName,
   agencyLogo,
-  projectName,
+  solutionName,
   onStart,
 }: WelcomeScreenProps) {
   return (
@@ -26,9 +26,9 @@ export function WelcomeScreen({
             className="h-12 mx-auto mb-4 object-contain"
           />
         )}
-        <CardTitle className="text-2xl">Welcome to your Project Interview</CardTitle>
+        <CardTitle className="text-2xl">Welcome to your Solution Interview</CardTitle>
         <CardDescription className="text-base mt-2">
-          {projectName}
+          {solutionName}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">

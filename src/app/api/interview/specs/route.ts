@@ -1,7 +1,7 @@
-// Get specs for a project interview
+// Get specs for a solution interview
 import { NextResponse } from 'next/server';
 import { AgentState, specsToMarkdown, specsToClientSummary } from '@/lib/interview-agent';
-import { getSessionByProjectIdWithToken, getProjectBySlug } from '@/lib/db';
+import { getSessionBySolutionIdWithToken, getSolutionBySlug } from '@/lib/db';
 
 // Extract Bearer token from Authorization header
 function extractBearerToken(request: Request): string | null {
@@ -12,12 +12,12 @@ function extractBearerToken(request: Request): string | null {
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const projectSlug = searchParams.get('projectSlug');
+  const solutionSlug = searchParams.get('solutionSlug');
   const format = searchParams.get('format') || 'json'; // json, markdown, summary
 
-  if (!projectSlug) {
+  if (!solutionSlug) {
     return NextResponse.json(
-      { error: 'projectSlug is required' },
+      { error: 'solutionSlug is required' },
       { status: 400 }
     );
   }
@@ -31,13 +31,13 @@ export async function GET(request: Request) {
     );
   }
 
-  // Get project and session with token validation
-  const project = await getProjectBySlug(projectSlug);
-  if (!project) {
-    return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  // Get solution and session with token validation
+  const solution = await getSolutionBySlug(solutionSlug);
+  if (!solution) {
+    return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
   }
 
-  const session = await getSessionByProjectIdWithToken(project.id, sessionToken);
+  const session = await getSessionBySolutionIdWithToken(solution.id, sessionToken);
   if (!session) {
     return NextResponse.json({ error: 'Invalid session or token' }, { status: 401 });
   }
@@ -59,7 +59,7 @@ export async function GET(request: Request) {
     return new NextResponse(markdown, {
       headers: {
         'Content-Type': 'text/markdown',
-        'Content-Disposition': `attachment; filename="specs-${projectSlug}.md"`,
+        'Content-Disposition': `attachment; filename="specs-${solutionSlug}.md"`,
       },
     });
   }

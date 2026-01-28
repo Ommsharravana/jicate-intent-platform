@@ -11,7 +11,7 @@ interface Progress {
 
 interface InterviewState {
   // State
-  projectSlug: string | null;
+  solutionSlug: string | null;
   session: Session | null;
   currentQuestion: Question | null;
   capabilities: Capability[];
@@ -20,7 +20,7 @@ interface InterviewState {
   error: string | null;
 
   // Actions
-  setProjectSlug: (slug: string) => void;
+  setSolutionSlug: (slug: string) => void;
   initSession: (session: Session) => void;
   setCurrentQuestion: (question: Question | null) => void;
   setCapabilities: (capabilities: Capability[]) => void;
@@ -41,7 +41,7 @@ const initialProgress: Progress = {
 export const useInterviewStore = create<InterviewState>()(
   persist(
     (set, get) => ({
-      projectSlug: null,
+      solutionSlug: null,
       session: null,
       currentQuestion: null,
       capabilities: [],
@@ -49,7 +49,7 @@ export const useInterviewStore = create<InterviewState>()(
       isLoading: false,
       error: null,
 
-      setProjectSlug: (slug) => set({ projectSlug: slug }),
+      setSolutionSlug: (slug) => set({ solutionSlug: slug }),
 
       initSession: (session) => set({
         session,
@@ -75,7 +75,7 @@ export const useInterviewStore = create<InterviewState>()(
       })),
 
       reset: () => set({
-        projectSlug: null,
+        solutionSlug: null,
         session: null,
         currentQuestion: null,
         capabilities: [],
@@ -87,7 +87,7 @@ export const useInterviewStore = create<InterviewState>()(
     {
       name: 'interview-storage',
       partialize: (state) => ({
-        projectSlug: state.projectSlug,
+        solutionSlug: state.solutionSlug,
         session: state.session,
       }),
     }
@@ -105,8 +105,8 @@ async function getErrorMessage(response: Response, fallback: string): Promise<st
 }
 
 // API helper functions
-export async function submitBrief(projectSlug: string, brief: string) {
-  const response = await fetch(`/api/projects/${projectSlug}/session/brief`, {
+export async function submitBrief(solutionSlug: string, brief: string) {
+  const response = await fetch(`/api/solutions/${solutionSlug}/session/brief`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ brief }),
@@ -121,10 +121,10 @@ export async function submitBrief(projectSlug: string, brief: string) {
 }
 
 export async function confirmCapabilities(
-  projectSlug: string,
+  solutionSlug: string,
   capabilities: Array<{ id?: string; name: string; included: boolean }>
 ) {
-  const response = await fetch(`/api/projects/${projectSlug}/session/capabilities`, {
+  const response = await fetch(`/api/solutions/${solutionSlug}/session/capabilities`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ capabilities }),
@@ -139,13 +139,13 @@ export async function confirmCapabilities(
 }
 
 export async function submitAnswer(
-  projectSlug: string,
+  solutionSlug: string,
   questionId: string,
   answer: string,
   answerType: string,
   customText?: string
 ) {
-  const response = await fetch(`/api/projects/${projectSlug}/session/questions/answer`, {
+  const response = await fetch(`/api/solutions/${solutionSlug}/session/questions/answer`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -164,8 +164,8 @@ export async function submitAnswer(
   return response.json();
 }
 
-export async function generatePRD(projectSlug: string) {
-  const response = await fetch(`/api/projects/${projectSlug}/session/prd`, {
+export async function generatePRD(solutionSlug: string) {
+  const response = await fetch(`/api/solutions/${solutionSlug}/session/prd`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
@@ -178,8 +178,8 @@ export async function generatePRD(projectSlug: string) {
   return response.json();
 }
 
-export async function submitToAgency(projectSlug: string) {
-  const response = await fetch(`/api/projects/${projectSlug}/session/submit`, {
+export async function submitToAgency(solutionSlug: string) {
+  const response = await fetch(`/api/solutions/${solutionSlug}/session/submit`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });

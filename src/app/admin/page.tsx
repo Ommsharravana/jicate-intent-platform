@@ -11,7 +11,7 @@ interface Agency {
   slug: string;
 }
 
-interface ProjectSpecs {
+interface SolutionSpecs {
   totalQuestions: number;
   status: string;
   featuresCount: number;
@@ -27,7 +27,7 @@ interface Session {
   completed_at: string | null;
 }
 
-interface Project {
+interface Solution {
   id: string;
   name: string;
   slug: string;
@@ -38,7 +38,7 @@ interface Project {
   created_at: string;
   agency?: Agency;
   session?: Session | null;
-  specs?: ProjectSpecs | null;
+  specs?: SolutionSpecs | null;
 }
 
 type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | null;
@@ -88,9 +88,9 @@ const TERRITORY_NAMES: Record<string, string> = {
   success: 'Success Criteria'
 };
 
-function generateBuildPrompt(specsMarkdown: string, project: Project): string {
-  const isMyJKKN = project.template?.startsWith('myjkkn-');
-  let prompt = `# Build Prompt: ${project.name}\n\n`;
+function generateBuildPrompt(specsMarkdown: string, solution: Solution): string {
+  const isMyJKKN = solution.template?.startsWith('myjkkn-');
+  let prompt = `# Build Prompt: ${solution.name}\n\n`;
   prompt += `Read the following specs.md carefully. It contains complete requirements captured through a deep interview.\n\n`;
   prompt += `---\n\n`;
   prompt += specsMarkdown;
@@ -132,12 +132,12 @@ function generateBuildPrompt(specsMarkdown: string, project: Project): string {
 }
 
 export default function AdminDashboard() {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [solutions, setSolutions] = useState<Solution[]>([]);
   const [agencies, setAgencies] = useState<Agency[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalMode, setModalMode] = useState<ModalMode>(null);
-  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [selectedSolution, setSelectedSolution] = useState<Solution | null>(null);
   const [specsContent, setSpecsContent] = useState<string | null>(null);
   const [specsLoading, setSpecsLoading] = useState(false);
   const [specsError, setSpecsError] = useState<string | null>(null);
@@ -161,16 +161,16 @@ export default function AdminDashboard() {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch('/api/admin/projects');
+      const res = await fetch('/api/admin/solutions');
       const data = await res.json();
       if (data.success) {
-        setProjects(data.projects);
+        setSolutions(data.solutions);
         setAgencies(data.agencies);
       } else {
-        setError(data.error || 'Failed to fetch projects');
+        setError(data.error || 'Failed to fetch solutions');
       }
     } catch (err) {
-      console.error('Failed to fetch projects:', err);
+      console.error('Failed to fetch solutions:', err);
       setError('Failed to connect to server. Please try again.');
     } finally {
       setLoading(false);
@@ -184,7 +184,7 @@ export default function AdminDashboard() {
   const handleCreate = async () => {
     // Client-side validation
     if (!formData.name.trim()) {
-      alert('Project name is required');
+      alert('Solution name is required');
       return;
     }
     if (!formData.slug.trim()) {
@@ -201,7 +201,7 @@ export default function AdminDashboard() {
     }
 
     try {
-      const res = await fetch('/api/admin/projects', {
+      const res = await fetch('/api/admin/solutions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
@@ -218,25 +218,25 @@ export default function AdminDashboard() {
         setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', template: 'generic' });
         fetchProjects();
       } else {
-        alert(data.error || 'Failed to create project');
+        alert(data.error || 'Failed to create solution');
       }
     } catch (err) {
-      console.error('Failed to create project:', err);
+      console.error('Failed to create solution:', err);
       alert('Failed to connect to server. Please try again.');
     }
   };
 
   const handleUpdate = async () => {
-    if (!selectedProject) return;
+    if (!selectedSolution) return;
 
     // Client-side validation
     if (!formData.name.trim()) {
-      alert('Project name is required');
+      alert('Solution name is required');
       return;
     }
 
     try {
-      const res = await fetch(`/api/admin/projects/${selectedProject.id}`, {
+      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -250,38 +250,38 @@ export default function AdminDashboard() {
         setModalMode(null);
         fetchProjects();
       } else {
-        alert(data.error || 'Failed to update project');
+        alert(data.error || 'Failed to update solution');
       }
     } catch (err) {
-      console.error('Failed to update project:', err);
+      console.error('Failed to update solution:', err);
       alert('Failed to connect to server. Please try again.');
     }
   };
 
   const handleDelete = async () => {
-    if (!selectedProject) return;
+    if (!selectedSolution) return;
     try {
-      const res = await fetch(`/api/admin/projects/${selectedProject.id}`, {
+      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}`, {
         method: 'DELETE',
       });
       const data = await res.json();
       if (data.success) {
         setModalMode(null);
-        setSelectedProject(null);
+        setSelectedSolution(null);
         fetchProjects();
       } else {
-        alert(data.error || 'Failed to delete project');
+        alert(data.error || 'Failed to delete solution');
       }
     } catch (err) {
-      console.error('Failed to delete project:', err);
+      console.error('Failed to delete solution:', err);
       alert('Failed to connect to server. Please try again.');
     }
   };
 
-  const handleResetSession = async (projectId: string) => {
+  const handleResetSession = async (solutionId: string) => {
     if (!confirm('Reset this interview? All progress will be lost.')) return;
     try {
-      const res = await fetch(`/api/admin/projects/${projectId}`, {
+      const res = await fetch(`/api/admin/solutions/${solutionId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'reset' }),
@@ -298,22 +298,22 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleViewSpecs = async (project: Project) => {
-    setSelectedProject(project);
+  const handleViewSpecs = async (solution: Solution) => {
+    setSelectedSolution(solution);
     setSpecsContent(null);
     setSpecsError(null);
     setSpecsLoading(true);
     setModalMode('view');
 
     try {
-      const res = await fetch(`/api/admin/projects/${project.id}`);
+      const res = await fetch(`/api/admin/solutions/${solution.id}`);
       const data = await res.json();
       if (!data.success) {
-        setSpecsError(data.error || 'Failed to load project data.');
+        setSpecsError(data.error || 'Failed to load solution data.');
       } else if (data.specsMarkdown) {
         setSpecsContent(data.specsMarkdown);
       } else {
-        setSpecsError('No specs available for this project.');
+        setSpecsError('No specs available for this solution.');
       }
     } catch (err) {
       console.error('Failed to fetch specs:', err);
@@ -323,21 +323,21 @@ export default function AdminDashboard() {
     }
   };
 
-  const openEditModal = (project: Project) => {
-    setSelectedProject(project);
+  const openEditModal = (solution: Solution) => {
+    setSelectedSolution(solution);
     setFormData({
-      name: project.name,
-      slug: project.slug,
-      client_name: project.client_name || '',
-      client_email: project.client_email || '',
-      agency_id: project.agency?.id || '',
-      template: project.template || 'generic',
+      name: solution.name,
+      slug: solution.slug,
+      client_name: solution.client_name || '',
+      client_email: solution.client_email || '',
+      agency_id: solution.agency?.id || '',
+      template: solution.template || 'generic',
     });
     setModalMode('edit');
   };
 
   const openCreateModal = () => {
-    setSelectedProject(null);
+    setSelectedSolution(null);
     setFormData({
       name: '',
       slug: '',
@@ -349,21 +349,21 @@ export default function AdminDashboard() {
     setModalMode('create');
   };
 
-  const handleValidate = async (project: Project, runFullValidation: boolean = false) => {
-    setSelectedProject(project);
+  const handleValidate = async (solution: Solution, runFullValidation: boolean = false) => {
+    setSelectedSolution(solution);
     setValidationResult(null);
     setValidationLoading(true);
     setModalMode('validate');
 
     try {
-      const res = await fetch(`/api/admin/projects/${project.id}/validate`, {
+      const res = await fetch(`/api/admin/solutions/${solution.id}/validate`, {
         method: runFullValidation ? 'POST' : 'GET',
       });
       const data = await res.json();
       if (data.success) {
         setValidationResult(data);
       } else {
-        alert(data.error || 'Failed to validate project');
+        alert(data.error || 'Failed to validate solution');
         setModalMode(null);
       }
     } catch (err) {
@@ -375,18 +375,18 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleBuildPrompt = async (project: Project) => {
-    setSelectedProject(project);
+  const handleBuildPrompt = async (solution: Solution) => {
+    setSelectedSolution(solution);
     setBuildPrompt(null);
     setBuildCopied(false);
     setSpecsLoading(true);
     setModalMode('build');
 
     try {
-      const res = await fetch(`/api/admin/projects/${project.id}`);
+      const res = await fetch(`/api/admin/solutions/${solution.id}`);
       const data = await res.json();
       if (data.specsMarkdown) {
-        setBuildPrompt(generateBuildPrompt(data.specsMarkdown, project));
+        setBuildPrompt(generateBuildPrompt(data.specsMarkdown, solution));
       } else {
         setBuildPrompt('No specs available. Complete the interview first.');
       }
@@ -433,24 +433,24 @@ export default function AdminDashboard() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Projects</h1>
-          <p className="text-sm text-gray-500">{projects.length} total projects</p>
+          <h1 className="text-2xl font-bold text-gray-900">Solutions</h1>
+          <p className="text-sm text-gray-500">{solutions.length} total solutions</p>
         </div>
-        <Button onClick={openCreateModal}>+ New Project</Button>
+        <Button onClick={openCreateModal}>+ New Solution</Button>
       </div>
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardContent className="pt-6">
-            <div className="text-2xl font-bold">{projects.length}</div>
-            <div className="text-sm text-gray-500">Total Projects</div>
+            <div className="text-2xl font-bold">{solutions.length}</div>
+            <div className="text-sm text-gray-500">Total Solutions</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="text-2xl font-bold text-blue-600">
-              {projects.filter(p => p.session?.status === 'interviewing').length}
+              {solutions.filter(p => p.session?.status === 'interviewing').length}
             </div>
             <div className="text-sm text-gray-500">In Progress</div>
           </CardContent>
@@ -458,7 +458,7 @@ export default function AdminDashboard() {
         <Card>
           <CardContent className="pt-6">
             <div className="text-2xl font-bold text-green-600">
-              {projects.filter(p => p.specs?.status === 'complete').length}
+              {solutions.filter(p => p.specs?.status === 'complete').length}
             </div>
             <div className="text-sm text-gray-500">Completed</div>
           </CardContent>
@@ -466,24 +466,24 @@ export default function AdminDashboard() {
         <Card>
           <CardContent className="pt-6">
             <div className="text-2xl font-bold text-gray-600">
-              {projects.reduce((sum, p) => sum + (p.specs?.totalQuestions || 0), 0)}
+              {solutions.reduce((sum, p) => sum + (p.specs?.totalQuestions || 0), 0)}
             </div>
             <div className="text-sm text-gray-500">Total Questions</div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Projects Table */}
+      {/* Solutions Table */}
       <Card>
         <CardHeader>
-          <CardTitle>All Projects</CardTitle>
+          <CardTitle>All Solutions</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b">
-                  <th className="text-left py-3 px-4 font-medium text-gray-600">Project</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-600">Solution</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Client</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Status</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Progress</th>
@@ -491,62 +491,62 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {projects.length === 0 && (
+                {solutions.length === 0 && (
                   <tr>
                     <td colSpan={5} className="py-8 text-center text-gray-500">
-                      No projects yet. Click &quot;+ New Project&quot; to create your first project.
+                      No solutions yet. Click &quot;+ New Solution&quot; to create your first solution.
                     </td>
                   </tr>
                 )}
-                {projects.map(project => (
-                  <tr key={project.id} className="border-b hover:bg-gray-50">
+                {solutions.map(solution => (
+                  <tr key={solution.id} className="border-b hover:bg-gray-50">
                     <td className="py-3 px-4">
-                      <div className="font-medium">{project.name}</div>
+                      <div className="font-medium">{solution.name}</div>
                       <div className="text-sm text-gray-500">
                         <a
-                          href={`/p/${project.slug}`}
+                          href={`/p/${solution.slug}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-blue-600 hover:underline"
                         >
-                          /p/{project.slug}
+                          /p/{solution.slug}
                         </a>
                       </div>
-                      {project.template && project.template !== 'generic' && (
+                      {solution.template && solution.template !== 'generic' && (
                         <span className="inline-block px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs rounded mt-1">
-                          {project.template === 'myjkkn-module' ? 'Module' :
-                           project.template === 'myjkkn-standalone' ? 'Standalone' :
-                           project.template === 'myjkkn-child-app' ? 'Child App' : project.template}
+                          {solution.template === 'myjkkn-module' ? 'Module' :
+                           solution.template === 'myjkkn-standalone' ? 'Standalone' :
+                           solution.template === 'myjkkn-child-app' ? 'Child App' : solution.template}
                         </span>
                       )}
                     </td>
                     <td className="py-3 px-4">
-                      <div>{project.client_name || '-'}</div>
-                      <div className="text-sm text-gray-500">{project.client_email || ''}</div>
+                      <div>{solution.client_name || '-'}</div>
+                      <div className="text-sm text-gray-500">{solution.client_email || ''}</div>
                     </td>
                     <td className="py-3 px-4">
-                      <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(project.session?.status || 'not_started')}`}>
-                        {project.session?.status || 'Not Started'}
+                      <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(solution.session?.status || 'not_started')}`}>
+                        {solution.session?.status || 'Not Started'}
                       </span>
                     </td>
                     <td className="py-3 px-4">
-                      {project.specs ? (
+                      {solution.specs ? (
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
                             <div className="flex-1 bg-gray-200 rounded-full h-2 w-24">
                               <div
                                 className={`h-2 rounded-full ${
-                                  project.specs.status === 'complete' ? 'bg-green-500' : 'bg-blue-500'
+                                  solution.specs.status === 'complete' ? 'bg-green-500' : 'bg-blue-500'
                                 }`}
-                                style={{ width: `${Math.min(100, (project.specs.totalQuestions / 60) * 100)}%` }}
+                                style={{ width: `${Math.min(100, (solution.specs.totalQuestions / 60) * 100)}%` }}
                               />
                             </div>
                             <span className="text-xs text-gray-500">
-                              {project.specs.totalQuestions}q
+                              {solution.specs.totalQuestions}q
                             </span>
                           </div>
                           <div className="text-xs text-gray-500">
-                            {project.specs.featuresCount} features
+                            {solution.specs.featuresCount} features
                           </div>
                         </div>
                       ) : (
@@ -555,23 +555,23 @@ export default function AdminDashboard() {
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex flex-wrap gap-2">
-                        {project.specs && project.specs.totalQuestions > 0 && (
+                        {solution.specs && solution.specs.totalQuestions > 0 && (
                           <>
                             <button
-                              onClick={() => handleViewSpecs(project)}
+                              onClick={() => handleViewSpecs(solution)}
                               className="text-sm text-blue-600 hover:underline"
                             >
                               Specs
                             </button>
                             <button
-                              onClick={() => handleValidate(project, false)}
+                              onClick={() => handleValidate(solution, false)}
                               className="text-sm text-purple-600 hover:underline font-medium"
                             >
                               Validate
                             </button>
-                            {project.specs?.status === 'complete' && (
+                            {solution.specs?.status === 'complete' && (
                               <button
-                                onClick={() => handleBuildPrompt(project)}
+                                onClick={() => handleBuildPrompt(solution)}
                                 className="text-sm text-green-600 hover:underline font-medium"
                               >
                                 Build
@@ -580,14 +580,14 @@ export default function AdminDashboard() {
                           </>
                         )}
                         <button
-                          onClick={() => openEditModal(project)}
+                          onClick={() => openEditModal(solution)}
                           className="text-sm text-gray-600 hover:underline"
                         >
                           Edit
                         </button>
-                        {project.session && (
+                        {solution.session && (
                           <button
-                            onClick={() => handleResetSession(project.id)}
+                            onClick={() => handleResetSession(solution.id)}
                             className="text-sm text-orange-600 hover:underline"
                           >
                             Reset
@@ -595,7 +595,7 @@ export default function AdminDashboard() {
                         )}
                         <button
                           onClick={() => {
-                            setSelectedProject(project);
+                            setSelectedSolution(solution);
                             setModalMode('delete');
                           }}
                           className="text-sm text-red-600 hover:underline"
@@ -626,17 +626,17 @@ export default function AdminDashboard() {
             {(modalMode === 'create' || modalMode === 'edit') && (
               <>
                 <h2 className="text-xl font-bold mb-4">
-                  {modalMode === 'create' ? 'Create New Project' : 'Edit Project'}
+                  {modalMode === 'create' ? 'Create New Solution' : 'Edit Solution'}
                 </h2>
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Project Name *
+                      Solution Name *
                     </label>
                     <Input
                       value={formData.name}
                       onChange={e => setFormData({ ...formData, name: e.target.value })}
-                      placeholder="My Awesome Project"
+                      placeholder="My Awesome Solution"
                     />
                   </div>
                   {modalMode === 'create' && (
@@ -651,7 +651,7 @@ export default function AdminDashboard() {
                             ...formData,
                             slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'),
                           })}
-                          placeholder="my-awesome-project"
+                          placeholder="my-awesome-solution"
                         />
                         <p className="text-xs text-gray-500 mt-1">
                           Interview URL: /p/{formData.slug || 'your-slug'}
@@ -676,20 +676,20 @@ export default function AdminDashboard() {
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Project Template
+                          Solution Template
                         </label>
                         <select
                           value={formData.template}
                           onChange={e => setFormData({ ...formData, template: e.target.value })}
                           className="w-full border rounded-md px-3 py-2"
                         >
-                          <option value="generic">Generic Project</option>
+                          <option value="generic">Generic Solution</option>
                           <option value="myjkkn-module">MyJKKN Module</option>
                           <option value="myjkkn-standalone">MyJKKN Standalone App</option>
                           <option value="myjkkn-child-app">MyJKKN Child App</option>
                         </select>
                         <p className="text-xs text-gray-500 mt-1">
-                          {formData.template === 'generic' && 'Standard interview for any project'}
+                          {formData.template === 'generic' && 'Standard interview for any solution'}
                           {formData.template === 'myjkkn-module' && 'Interview tailored for MyJKKN platform modules with 5-layer architecture'}
                           {formData.template === 'myjkkn-standalone' && 'Interview for standalone apps that may share MyJKKN data'}
                           {formData.template === 'myjkkn-child-app' && 'Interview for child apps within the MyJKKN umbrella'}
@@ -725,18 +725,18 @@ export default function AdminDashboard() {
                     Cancel
                   </Button>
                   <Button onClick={modalMode === 'create' ? handleCreate : handleUpdate}>
-                    {modalMode === 'create' ? 'Create Project' : 'Save Changes'}
+                    {modalMode === 'create' ? 'Create Solution' : 'Save Changes'}
                   </Button>
                 </div>
               </>
             )}
 
             {/* View Specs Modal */}
-            {modalMode === 'view' && selectedProject && (
+            {modalMode === 'view' && selectedSolution && (
               <>
                 <div className="flex justify-between items-start mb-4">
                   <div>
-                    <h2 className="text-xl font-bold">{selectedProject.name}</h2>
+                    <h2 className="text-xl font-bold">{selectedSolution.name}</h2>
                     <p className="text-sm text-gray-500">specs.md</p>
                   </div>
                   {specsContent && (
@@ -747,7 +747,7 @@ export default function AdminDashboard() {
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement('a');
                         a.href = url;
-                        a.download = `specs-${selectedProject.slug}.md`;
+                        a.download = `specs-${selectedSolution.slug}.md`;
                         a.click();
                         URL.revokeObjectURL(url);
                       }}
@@ -774,15 +774,15 @@ export default function AdminDashboard() {
             )}
 
             {/* Delete Confirmation Modal */}
-            {modalMode === 'delete' && selectedProject && (
+            {modalMode === 'delete' && selectedSolution && (
               <>
-                <h2 className="text-xl font-bold text-red-600 mb-4">Delete Project</h2>
+                <h2 className="text-xl font-bold text-red-600 mb-4">Delete Solution</h2>
                 <p className="text-gray-600 mb-4">
-                  Are you sure you want to delete <strong>{selectedProject.name}</strong>?
+                  Are you sure you want to delete <strong>{selectedSolution.name}</strong>?
                   This will permanently remove:
                 </p>
                 <ul className="list-disc list-inside text-gray-600 mb-4">
-                  <li>The project configuration</li>
+                  <li>The solution configuration</li>
                   <li>All interview sessions and progress</li>
                   <li>All collected specs and data</li>
                 </ul>
@@ -795,7 +795,7 @@ export default function AdminDashboard() {
                     className="bg-red-600 hover:bg-red-700"
                     onClick={handleDelete}
                   >
-                    Delete Project
+                    Delete Solution
                   </Button>
                 </div>
               </>
@@ -804,7 +804,7 @@ export default function AdminDashboard() {
             {/* Client Credentials Modal */}
             {modalMode === 'credentials' && clientCredentials && (
               <>
-                <h2 className="text-xl font-bold text-green-600 mb-4">Project Created Successfully!</h2>
+                <h2 className="text-xl font-bold text-green-600 mb-4">Solution Created Successfully!</h2>
                 <p className="text-gray-600 mb-4">
                   Share these credentials with your client so they can complete the interview at their convenience.
                 </p>
@@ -874,11 +874,11 @@ export default function AdminDashboard() {
             )}
 
             {/* Validation Modal */}
-            {modalMode === 'validate' && selectedProject && (
+            {modalMode === 'validate' && selectedSolution && (
               <>
                 <div className="flex justify-between items-start mb-4">
                   <div>
-                    <h2 className="text-xl font-bold">{selectedProject.name}</h2>
+                    <h2 className="text-xl font-bold">{selectedSolution.name}</h2>
                     <p className="text-sm text-gray-500">Intent Capture Validation</p>
                   </div>
                 </div>
@@ -984,7 +984,7 @@ export default function AdminDashboard() {
                   {!validationLoading && validationResult && !validationResult.validation && (
                     <Button
                       variant="outline"
-                      onClick={() => handleValidate(selectedProject, true)}
+                      onClick={() => handleValidate(selectedSolution, true)}
                       className="text-purple-600 border-purple-200 hover:bg-purple-50"
                     >
                       Run Full AI Analysis
@@ -1002,11 +1002,11 @@ export default function AdminDashboard() {
             )}
 
             {/* Build Prompt Modal */}
-            {modalMode === 'build' && selectedProject && (
+            {modalMode === 'build' && selectedSolution && (
               <>
                 <div className="flex justify-between items-start mb-4">
                   <div>
-                    <h2 className="text-xl font-bold">{selectedProject.name}</h2>
+                    <h2 className="text-xl font-bold">{selectedSolution.name}</h2>
                     <p className="text-sm text-gray-500">Claude Code Build Prompt</p>
                   </div>
                   {buildPrompt && !specsLoading && (
@@ -1023,7 +1023,7 @@ export default function AdminDashboard() {
                   )}
                 </div>
                 <p className="text-sm text-gray-600 mb-4">
-                  Copy this prompt and paste it into Claude Code to build the project.
+                  Copy this prompt and paste it into Claude Code to build the solution.
                 </p>
                 <div className="bg-gray-50 rounded-lg p-4 max-h-[60vh] overflow-y-auto">
                   {specsLoading && (

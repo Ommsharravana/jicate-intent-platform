@@ -1,7 +1,7 @@
 // Start a new AI-powered interview
 import { NextResponse } from 'next/server';
 import { runInterviewAgent, InterviewMessage, AgentState, specsToClientSummary } from '@/lib/interview-agent';
-import { getProjectBySlug, getSessionByProjectIdWithToken, updateSession } from '@/lib/db';
+import { getSolutionBySlug, getSessionBySolutionIdWithToken, updateSession } from '@/lib/db';
 
 // Extract Bearer token from Authorization header
 function extractBearerToken(request: Request): string | null {
@@ -18,11 +18,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { projectSlug, brief } = body;
+  const { solutionSlug, brief } = body;
 
-  if (!projectSlug || !brief) {
+  if (!solutionSlug || !brief) {
     return NextResponse.json(
-      { error: 'projectSlug and brief are required' },
+      { error: 'solutionSlug and brief are required' },
       { status: 400 }
     );
   }
@@ -50,13 +50,13 @@ export async function POST(request: Request) {
     );
   }
 
-  // Get project and validate session token
-  const project = await getProjectBySlug(projectSlug);
-  if (!project) {
-    return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  // Get solution and validate session token
+  const solution = await getSolutionBySlug(solutionSlug);
+  if (!solution) {
+    return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
   }
 
-  const session = await getSessionByProjectIdWithToken(project.id, sessionToken);
+  const session = await getSessionBySolutionIdWithToken(solution.id, sessionToken);
   if (!session) {
     return NextResponse.json({ error: 'Invalid session or token' }, { status: 401 });
   }
@@ -74,8 +74,8 @@ export async function POST(request: Request) {
   let agentState: AgentState | null = null;
 
   try {
-    // Pass project name and template for specs tracking and custom prompts
-    for await (const message of runInterviewAgent(brief.trim(), project.name || 'Untitled Project', undefined, project.template || 'generic')) {
+    // Pass solution name and template for specs tracking and custom prompts
+    for await (const message of runInterviewAgent(brief.trim(), solution.name || 'Untitled Solution', undefined, solution.template || 'generic')) {
       messages.push(message);
 
       // Capture the agent state from any message that includes it

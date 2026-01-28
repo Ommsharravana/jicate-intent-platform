@@ -4,7 +4,7 @@ import { SignOutButton } from './SignOutButton';
 
 export const metadata: Metadata = {
   title: 'Admin Dashboard - Intent Interview Platform',
-  description: 'Manage projects and view interview progress',
+  description: 'Manage solutions and view interview progress',
 };
 
 // Force dynamic rendering for auth-protected routes

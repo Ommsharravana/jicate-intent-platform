@@ -1,6 +1,6 @@
 // AI Validation API - FST Analysis of Intent Capture
 import { NextResponse } from 'next/server';
-import { getProjectById } from '@/lib/db';
+import { getSolutionById } from '@/lib/db';
 import Anthropic from '@anthropic-ai/sdk';
 
 const ALL_TERRITORIES = [
@@ -37,15 +37,15 @@ interface FeatureSpec {
   questionCount: number;
 }
 
-interface ProjectSpecs {
-  projectName: string;
+interface SolutionSpecs {
+  solutionName: string;
   features: Record<string, FeatureSpec>;
   totalQuestions: number;
   status: string;
 }
 
-// Calculate territory coverage for a project
-export function calculateTerritoryCoverage(specs: ProjectSpecs): {
+// Calculate territory coverage for a solution
+export function calculateTerritoryCoverage(specs: SolutionSpecs): {
   overall: number;
   byTerritory: Record<string, { covered: number; total: number; percentage: number }>;
   byFeature: Record<string, { covered: string[]; missing: string[] }>;
@@ -114,7 +114,7 @@ export function calculateTerritoryCoverage(specs: ProjectSpecs): {
   };
 }
 
-// GET /api/admin/projects/[id]/validate - Get validation analysis
+// GET /api/admin/solutions/[id]/validate - Get validation analysis
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -122,13 +122,13 @@ export async function GET(
   const { id } = await params;
 
   try {
-    const project = await getProjectById(id);
-    if (!project) {
-      return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    const solution = await getSolutionById(id);
+    if (!solution) {
+      return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
     }
 
     // Get specs from session agent_state
-    const agentState = project.session?.agent_state as { specs?: ProjectSpecs } | null;
+    const agentState = solution.session?.agent_state as { specs?: SolutionSpecs } | null;
     const specs = agentState?.specs;
 
     if (!specs || specs.totalQuestions === 0) {
@@ -162,7 +162,7 @@ export async function GET(
   }
 }
 
-// POST /api/admin/projects/[id]/validate - Run full AI validation
+// POST /api/admin/solutions/[id]/validate - Run full AI validation
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -170,13 +170,13 @@ export async function POST(
   const { id } = await params;
 
   try {
-    const project = await getProjectById(id);
-    if (!project) {
-      return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    const solution = await getSolutionById(id);
+    if (!solution) {
+      return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
     }
 
     // Get specs from session agent_state
-    const agentState = project.session?.agent_state as { specs?: ProjectSpecs } | null;
+    const agentState = solution.session?.agent_state as { specs?: SolutionSpecs } | null;
     const specs = agentState?.specs;
 
     if (!specs || specs.totalQuestions === 0) {
@@ -188,7 +188,7 @@ export async function POST(
     const coverage = calculateTerritoryCoverage(specs);
 
     // Build specs summary for AI analysis
-    let specsSummary = `# Project: ${specs.projectName}\n`;
+    let specsSummary = `# Solution: ${specs.solutionName}\n`;
     specsSummary += `Total Questions: ${specs.totalQuestions}\n`;
     specsSummary += `Features: ${Object.keys(specs.features).length}\n\n`;
 
@@ -210,7 +210,7 @@ export async function POST(
 
     const validationPrompt = `You are an expert requirements analyst using First Principles + Systems Thinking (FST) methodology.
 
-Analyze these project requirements and determine if we have achieved 100% "User Intent to Computer Action" coverage.
+Analyze these solution requirements and determine if we have achieved 100% "User Intent to Computer Action" coverage.
 
 ## FST Framework
 
@@ -241,7 +241,7 @@ Each feature should cover ALL 11 territories:
 Overall: ${coverage.overall}%
 Gaps identified: ${coverage.gaps.length > 0 ? coverage.gaps.join('; ') : 'None'}
 
-## Project Specs
+## Solution Specs
 ${specsSummary}
 
 ## Your Analysis Task

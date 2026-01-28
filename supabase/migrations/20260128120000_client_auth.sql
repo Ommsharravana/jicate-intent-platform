@@ -1,8 +1,8 @@
 -- Migration: Add client authentication support
 -- Run this in your Supabase SQL editor
 
--- Add client_user_id to projects for linking to auth users
-ALTER TABLE intent_projects
+-- Add client_user_id to solutions for linking to auth users
+ALTER TABLE intent_solutions
 ADD COLUMN IF NOT EXISTS client_user_id TEXT;
 
 -- Add session_token to sessions for API authentication
@@ -17,6 +17,6 @@ ON intent_sessions(session_token);
 CREATE INDEX IF NOT EXISTS idx_intent_sessions_visitor
 ON intent_sessions(visitor_id);
 
--- Add index for faster project client lookups
-CREATE INDEX IF NOT EXISTS idx_intent_projects_client_user
-ON intent_projects(client_user_id);
+-- Add index for faster solution client lookups
+CREATE INDEX IF NOT EXISTS idx_intent_solutions_client_user
+ON intent_solutions(client_user_id);

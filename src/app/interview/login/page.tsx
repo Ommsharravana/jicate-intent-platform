@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 function ClientLoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const projectSlug = searchParams.get('project');
+  const solutionSlug = searchParams.get('solution');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,22 +29,22 @@ function ClientLoginContent() {
     const checkAuth = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
-        // Check if user has a project_slug in metadata
-        const userProjectSlug = session.user.user_metadata?.project_slug;
-        if (userProjectSlug) {
-          router.push(`/p/${userProjectSlug}`);
+        // Check if user has a solution_slug in metadata
+        const userSolutionSlug = session.user.user_metadata?.solution_slug;
+        if (userSolutionSlug) {
+          router.push(`/p/${userSolutionSlug}`);
           return;
         }
-        // If no project slug but has a project param, redirect there
-        if (projectSlug) {
-          router.push(`/p/${projectSlug}`);
+        // If no solution slug but has a solution param, redirect there
+        if (solutionSlug) {
+          router.push(`/p/${solutionSlug}`);
           return;
         }
       }
       setCheckingAuth(false);
     };
     checkAuth();
-  }, [supabase, router, projectSlug]);
+  }, [supabase, router, solutionSlug]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,12 +64,12 @@ function ClientLoginContent() {
       }
 
       if (data.user) {
-        // Get project slug from user metadata or URL param
-        const userProjectSlug = data.user.user_metadata?.project_slug || projectSlug;
-        if (userProjectSlug) {
-          router.push(`/p/${userProjectSlug}`);
+        // Get solution slug from user metadata or URL param
+        const userSolutionSlug = data.user.user_metadata?.solution_slug || solutionSlug;
+        if (userSolutionSlug) {
+          router.push(`/p/${userSolutionSlug}`);
         } else {
-          setError('No project associated with this account. Please contact support.');
+          setError('No solution associated with this account. Please contact support.');
           setLoading(false);
         }
       }

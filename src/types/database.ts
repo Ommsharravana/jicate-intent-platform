@@ -23,7 +23,7 @@ export type Territory =
   | 'connections'
   | 'success';
 
-export type ProjectTemplate =
+export type SolutionTemplate =
   | 'generic'
   | 'myjkkn-module'
   | 'myjkkn-standalone'
@@ -45,7 +45,7 @@ export interface Agency {
   created_at: string;
 }
 
-export interface Project {
+export interface Solution {
   id: string;
   agency_id: string;
   name: string;
@@ -53,7 +53,7 @@ export interface Project {
   client_email: string | null;
   client_user_id: string | null;
   slug: string;
-  template: ProjectTemplate;
+  template: SolutionTemplate;
   status: 'active' | 'completed' | 'expired' | 'archived';
   created_at: string;
   agency?: Agency;
@@ -61,7 +61,7 @@ export interface Project {
 
 export interface Session {
   id: string;
-  project_id: string;
+  solution_id: string;
   visitor_id: string;
   session_token: string | null;
   status: SessionStatus;
@@ -76,7 +76,7 @@ export interface Session {
   completed_at: string | null;
   submitted_at: string | null;
   last_active_at: string;
-  project?: Project;
+  solution?: Solution;
   capabilities?: Capability[];
   questions?: Question[];
 }
@@ -120,8 +120,8 @@ export interface PRD {
 }
 
 // API Response types
-export interface ProjectResponse {
-  project: Project;
+export interface SolutionResponse {
+  solution: Solution;
   session: Session | null;
 }
 

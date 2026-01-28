@@ -1,7 +1,7 @@
 // Submit an answer and continue the interview
 import { NextResponse } from 'next/server';
 import { continueInterview, InterviewMessage, AgentState, specsToClientSummary, specsToMarkdown } from '@/lib/interview-agent';
-import { getSessionByProjectIdWithToken, updateSession, getProjectBySlug } from '@/lib/db';
+import { getSessionBySolutionIdWithToken, updateSession, getSolutionBySlug } from '@/lib/db';
 
 // Extract Bearer token from Authorization header
 function extractBearerToken(request: Request): string | null {
@@ -18,11 +18,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { projectSlug, questionId, answer, customText, confidence } = body;
+  const { solutionSlug, questionId, answer, customText, confidence } = body;
 
-  if (!projectSlug || !questionId || !answer) {
+  if (!solutionSlug || !questionId || !answer) {
     return NextResponse.json(
-      { error: 'projectSlug, questionId, and answer are required' },
+      { error: 'solutionSlug, questionId, and answer are required' },
       { status: 400 }
     );
   }
@@ -37,12 +37,12 @@ export async function POST(request: Request) {
   }
 
   // Get session with token validation
-  const project = await getProjectBySlug(projectSlug);
-  if (!project) {
-    return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  const solution = await getSolutionBySlug(solutionSlug);
+  if (!solution) {
+    return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
   }
 
-  const session = await getSessionByProjectIdWithToken(project.id, sessionToken);
+  const session = await getSessionBySolutionIdWithToken(solution.id, sessionToken);
   if (!session) {
     return NextResponse.json({ error: 'Invalid session or token' }, { status: 401 });
   }
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
   let updatedState: AgentState | null = null;
 
   try {
-    for await (const message of continueInterview(agentState, fullAnswer, questionId, project.template || 'generic')) {
+    for await (const message of continueInterview(agentState, fullAnswer, questionId, solution.template || 'generic')) {
       messages.push(message);
 
       // Capture updated state

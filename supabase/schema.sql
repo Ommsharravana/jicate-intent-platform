@@ -41,7 +41,7 @@ CREATE POLICY "intent_agencies_auth_write" ON intent_agencies
 -- =====================================================
 -- PROJECTS TABLE
 -- =====================================================
-CREATE TABLE IF NOT EXISTS intent_projects (
+CREATE TABLE IF NOT EXISTS intent_solutions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   agency_id uuid REFERENCES intent_agencies(id) ON DELETE CASCADE,
   name text NOT NULL,
@@ -55,13 +55,13 @@ CREATE TABLE IF NOT EXISTS intent_projects (
   UNIQUE(agency_id, slug)
 );
 
-ALTER TABLE intent_projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE intent_solutions ENABLE ROW LEVEL SECURITY;
 
--- Projects are public readable (for interview pages)
-CREATE POLICY "intent_projects_public_read" ON intent_projects
+-- Solutions are public readable (for interview pages)
+CREATE POLICY "intent_solutions_public_read" ON intent_solutions
   FOR SELECT USING (true);
 
-CREATE POLICY "intent_projects_auth_write" ON intent_projects
+CREATE POLICY "intent_solutions_auth_write" ON intent_solutions
   FOR ALL USING (
     (SELECT raw_user_meta_data->>'client_id' FROM auth.users WHERE id = auth.uid()) = 'intent-interview'
   );
@@ -71,7 +71,7 @@ CREATE POLICY "intent_projects_auth_write" ON intent_projects
 -- =====================================================
 CREATE TABLE IF NOT EXISTS intent_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id uuid REFERENCES intent_projects(id) ON DELETE CASCADE,
+  solution_id uuid REFERENCES intent_solutions(id) ON DELETE CASCADE,
   visitor_id text, -- anonymous visitor tracking
   status text DEFAULT 'not_started' CHECK (status IN (
     'not_started', 'brief_submitted', 'capabilities_confirmed',
@@ -164,15 +164,15 @@ CREATE POLICY "intent_prds_access" ON intent_prds
 -- =====================================================
 -- INDEXES
 -- =====================================================
-CREATE INDEX IF NOT EXISTS idx_intent_projects_slug ON intent_projects(slug);
-CREATE INDEX IF NOT EXISTS idx_intent_sessions_project ON intent_sessions(project_id);
+CREATE INDEX IF NOT EXISTS idx_intent_solutions_slug ON intent_solutions(slug);
+CREATE INDEX IF NOT EXISTS idx_intent_sessions_solution ON intent_sessions(solution_id);
 CREATE INDEX IF NOT EXISTS idx_intent_sessions_visitor ON intent_sessions(visitor_id);
 CREATE INDEX IF NOT EXISTS idx_intent_capabilities_session ON intent_capabilities(session_id);
 CREATE INDEX IF NOT EXISTS idx_intent_questions_session ON intent_questions(session_id);
 CREATE INDEX IF NOT EXISTS idx_intent_questions_capability ON intent_questions(capability_id);
 
 -- =====================================================
--- SEED DATA: Demo Agency and Project
+-- SEED DATA: Demo Agency and Solution
 -- =====================================================
 INSERT INTO intent_agencies (id, name, slug, primary_color)
 VALUES (
@@ -182,7 +182,7 @@ VALUES (
   '#0b6d41'
 ) ON CONFLICT (slug) DO NOTHING;
 
-INSERT INTO intent_projects (id, agency_id, name, slug, client_name, client_email, status)
+INSERT INTO intent_solutions (id, agency_id, name, slug, client_name, client_email, status)
 VALUES (
   'b0000001-0000-0000-0000-000000000001',
   'a0000001-0000-0000-0000-000000000001',

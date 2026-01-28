@@ -63,7 +63,7 @@ ${intentScore.remainingQuestions.map(q => `- ${q}`).join('\n')}
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'project-specification.md';
+    a.download = 'solution-specification.md';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -88,7 +88,7 @@ ${intentScore.remainingQuestions.map(q => `- ${q}`).join('\n')}
       {/* PRD Content */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Your Project Specification</CardTitle>
+          <CardTitle>Your Solution Specification</CardTitle>
           <Button variant="outline" onClick={handleDownload}>
             Download
           </Button>

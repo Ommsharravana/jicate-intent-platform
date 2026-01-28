@@ -1,30 +1,30 @@
-// Admin API - List and Create Projects
+// Admin API - List and Create Solutions
 import { NextResponse } from 'next/server';
-import { getAllProjects, createProject, getAllAgencies } from '@/lib/db';
+import { getAllSolutions, createSolution, getAllAgencies } from '@/lib/db';
 import { createClientUser, deleteClientUser } from '@/lib/client-auth';
 
-// GET /api/admin/projects - List all projects
+// GET /api/admin/solutions - List all solutions
 export async function GET() {
   try {
-    const projects = await getAllProjects();
+    const solutions = await getAllSolutions();
     const agencies = await getAllAgencies();
 
     return NextResponse.json({
       success: true,
-      projects,
+      solutions,
       agencies,
-      count: projects.length,
+      count: solutions.length,
     });
   } catch (error) {
-    console.error('Failed to fetch projects:', error);
+    console.error('Failed to fetch solutions:', error);
     return NextResponse.json(
-      { error: 'Failed to fetch projects' },
+      { error: 'Failed to fetch solutions' },
       { status: 500 }
     );
   }
 }
 
-// POST /api/admin/projects - Create new project
+// POST /api/admin/solutions - Create new solution
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const project = await createProject({
+    const solution = await createSolution({
       name,
       slug,
       client_name,
@@ -91,29 +91,29 @@ export async function POST(request: Request) {
       template: template || 'generic',
     });
 
-    if (!project) {
-      // Clean up orphaned auth user since project creation failed
+    if (!solution) {
+      // Clean up orphaned auth user since solution creation failed
       await deleteClientUser(clientAccount.userId);
       return NextResponse.json(
-        { error: 'Failed to create project. Slug may already exist.' },
+        { error: 'Failed to create solution. Slug may already exist.' },
         { status: 400 }
       );
     }
 
-    // Return project with client credentials (one-time display)
+    // Return solution with client credentials (one-time display)
     return NextResponse.json({
       success: true,
-      project,
+      solution,
       clientCredentials: {
         email: client_email,
         password: clientAccount.password,
-        loginUrl: `/interview/login?project=${slug}`,
+        loginUrl: `/interview/login?solution=${slug}`,
       },
     });
   } catch (error) {
-    console.error('Failed to create project:', error);
+    console.error('Failed to create solution:', error);
     return NextResponse.json(
-      { error: 'Failed to create project' },
+      { error: 'Failed to create solution' },
       { status: 500 }
     );
   }

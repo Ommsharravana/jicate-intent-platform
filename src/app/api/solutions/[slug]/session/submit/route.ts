@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
-  getProjectBySlug,
-  getSessionByProjectId,
+  getSolutionBySlug,
+  getSessionBySolutionId,
   updateSession,
 } from '@/lib/db';
 
@@ -10,16 +10,16 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
+  const solution = await getSolutionBySlug(slug);
 
-  if (!project) {
+  if (!solution) {
     return NextResponse.json(
-      { error: 'Project not found' },
+      { error: 'Solution not found' },
       { status: 404 }
     );
   }
 
-  const session = await getSessionByProjectId(project.id);
+  const session = await getSessionBySolutionId(solution.id);
 
   if (!session) {
     return NextResponse.json(

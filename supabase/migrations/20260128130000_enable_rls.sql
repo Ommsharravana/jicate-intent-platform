@@ -3,7 +3,7 @@
 
 -- Enable RLS
 ALTER TABLE intent_agencies ENABLE ROW LEVEL SECURITY;
-ALTER TABLE intent_projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE intent_solutions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE intent_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE intent_capabilities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE intent_questions ENABLE ROW LEVEL SECURITY;
@@ -14,24 +14,24 @@ CREATE POLICY "Agencies are publicly readable"
   ON intent_agencies FOR SELECT
   USING (true);
 
--- Projects: readable by authenticated users with matching project slug
-CREATE POLICY "Projects readable by matching client"
-  ON intent_projects FOR SELECT
+-- Solutions: readable by authenticated users with matching solution slug
+CREATE POLICY "Solutions readable by matching client"
+  ON intent_solutions FOR SELECT
   USING (
     auth.role() = 'service_role'
     OR auth.role() = 'authenticated'
   );
 
-CREATE POLICY "Projects writable by service role"
-  ON intent_projects FOR INSERT
+CREATE POLICY "Solutions writable by service role"
+  ON intent_solutions FOR INSERT
   WITH CHECK (auth.role() = 'service_role');
 
-CREATE POLICY "Projects updatable by service role"
-  ON intent_projects FOR UPDATE
+CREATE POLICY "Solutions updatable by service role"
+  ON intent_solutions FOR UPDATE
   USING (auth.role() = 'service_role');
 
-CREATE POLICY "Projects deletable by service role"
-  ON intent_projects FOR DELETE
+CREATE POLICY "Solutions deletable by service role"
+  ON intent_solutions FOR DELETE
   USING (auth.role() = 'service_role');
 
 -- Sessions: accessible by session owner or service role

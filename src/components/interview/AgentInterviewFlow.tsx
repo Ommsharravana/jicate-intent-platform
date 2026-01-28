@@ -30,8 +30,8 @@ interface InitialSession {
 }
 
 interface AgentInterviewFlowProps {
-  projectSlug: string;
-  projectName: string;
+  solutionSlug: string;
+  solutionName: string;
   agencyName: string;
   isAdmin?: boolean; // Admin sees full specs, client sees summary
   initialSession?: InitialSession; // For resuming sessions
@@ -57,8 +57,8 @@ const TERRITORY_NAMES: Record<string, string> = {
 };
 
 export function AgentInterviewFlow({
-  projectSlug,
-  projectName,
+  solutionSlug,
+  solutionName,
   agencyName,
   isAdmin = false,
   initialSession,
@@ -102,7 +102,7 @@ export function AgentInterviewFlow({
       const response = await fetch('/api/interview/start', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ projectSlug, brief: initialSession?.brief || brief }),
+        body: JSON.stringify({ solutionSlug, brief: initialSession?.brief || brief }),
       });
 
       const data = await response.json();
@@ -153,7 +153,7 @@ export function AgentInterviewFlow({
   // Start the interview with the brief
   const handleSubmitBrief = async () => {
     if (brief.trim().length < 50) {
-      setError('Please provide at least 50 characters describing your project');
+      setError('Please provide at least 50 characters describing your solution');
       return;
     }
 
@@ -170,7 +170,7 @@ export function AgentInterviewFlow({
       const response = await fetch('/api/interview/start', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ projectSlug, brief }),
+        body: JSON.stringify({ solutionSlug, brief }),
       });
 
       const data = await response.json();
@@ -218,7 +218,7 @@ export function AgentInterviewFlow({
         method: 'POST',
         headers,
         body: JSON.stringify({
-          projectSlug,
+          solutionSlug,
           questionId: currentQuestion.id,
           answer: selectedOptions.join(', '),
           customText: detailsText.trim() || undefined,
@@ -286,7 +286,7 @@ export function AgentInterviewFlow({
     return (
       <Card className="w-full max-w-2xl mx-auto">
         <CardHeader>
-          <CardTitle>Tell us about your project</CardTitle>
+          <CardTitle>Tell us about your solution</CardTitle>
           <CardDescription>
             Describe what you want to build. Our AI interviewer will conduct a deep discovery
             with 60-100+ questions to capture your complete requirements.
@@ -516,7 +516,7 @@ export function AgentInterviewFlow({
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `specs-${projectSlug}.md`;
+                a.download = `specs-${solutionSlug}.md`;
                 a.click();
                 URL.revokeObjectURL(url);
               }}

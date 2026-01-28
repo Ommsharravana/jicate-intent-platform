@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
-import { getProjectBySlug, getOrCreateSession } from '@/lib/db';
+import { getSolutionBySlug, getOrCreateSession } from '@/lib/db';
 import { AgentInterviewFlow } from '@/components/interview/AgentInterviewFlow';
 import { LogoutButton } from '@/components/interview/LogoutButton';
 
@@ -11,9 +11,9 @@ export default async function InterviewPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
+  const solution = await getSolutionBySlug(slug);
 
-  if (!project || project.status !== 'active') {
+  if (!solution || solution.status !== 'active') {
     notFound();
   }
 
@@ -44,22 +44,22 @@ export default async function InterviewPage({
 
   const { data: { user } } = await supabase.auth.getUser();
 
-  // If no user or user's project doesn't match, redirect to login
+  // If no user or user's solution doesn't match, redirect to login
   if (!user) {
-    redirect(`/interview/login?project=${slug}`);
+    redirect(`/interview/login?solution=${slug}`);
   }
 
-  // Verify user is authorized for this project
-  const userProjectSlug = user.user_metadata?.project_slug;
+  // Verify user is authorized for this solution
+  const userSolutionSlug = user.user_metadata?.solution_slug;
   const userRole = user.user_metadata?.role;
 
-  // Allow admins or users with matching project slug
-  if (userRole !== 'admin' && userProjectSlug !== slug) {
-    redirect(`/interview/login?project=${slug}`);
+  // Allow admins or users with matching solution slug
+  if (userRole !== 'admin' && userSolutionSlug !== slug) {
+    redirect(`/interview/login?solution=${slug}`);
   }
 
   // Create session for tracking (pass user ID for persistence)
-  const session = await getOrCreateSession(project.id, user.id);
+  const session = await getOrCreateSession(solution.id, user.id);
 
   return (
     <main className="min-h-screen bg-gray-50 py-12 px-4">
@@ -68,9 +68,9 @@ export default async function InterviewPage({
           <div className="flex justify-end mb-4">
             <LogoutButton />
           </div>
-          <h1 className="text-3xl font-bold text-gray-900">{project.name}</h1>
+          <h1 className="text-3xl font-bold text-gray-900">{solution.name}</h1>
           <p className="text-gray-600 mt-2">
-            {project.agency?.name || 'Agency'} • AI-Powered Requirements Interview
+            {solution.agency?.name || 'Agency'} • AI-Powered Requirements Interview
           </p>
           {session.status !== 'not_started' && session.answered_questions > 0 && (
             <p className="text-sm text-green-600 mt-2">
@@ -80,9 +80,9 @@ export default async function InterviewPage({
         </header>
 
         <AgentInterviewFlow
-          projectSlug={slug}
-          projectName={project.name}
-          agencyName={project.agency?.name || 'Agency'}
+          solutionSlug={slug}
+          solutionName={solution.name}
+          agencyName={solution.agency?.name || 'Agency'}
           initialSession={{
             status: session.status,
             brief: session.brief,

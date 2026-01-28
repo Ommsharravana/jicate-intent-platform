@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
-  getProjectBySlug,
-  getSessionByProjectId,
+  getSolutionBySlug,
+  getSessionBySolutionId,
   generatePRDContent,
   getPRD,
 } from '@/lib/db';
@@ -11,16 +11,16 @@ export async function GET(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
+  const solution = await getSolutionBySlug(slug);
 
-  if (!project) {
+  if (!solution) {
     return NextResponse.json(
-      { error: 'Project not found' },
+      { error: 'Solution not found' },
       { status: 404 }
     );
   }
 
-  const session = await getSessionByProjectId(project.id);
+  const session = await getSessionBySolutionId(solution.id);
 
   if (!session) {
     return NextResponse.json(
@@ -46,17 +46,17 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
+  const solution = await getSolutionBySlug(slug);
 
-  if (!project) {
+  if (!solution) {
     return NextResponse.json(
-      { error: 'Project not found' },
+      { error: 'Solution not found' },
       { status: 404 }
     );
   }
 
   // Session must exist - PRD can only be generated after interview completion
-  const session = await getSessionByProjectId(project.id);
+  const session = await getSessionBySolutionId(solution.id);
 
   if (!session) {
     return NextResponse.json(

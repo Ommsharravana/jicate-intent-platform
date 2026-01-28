@@ -1,24 +1,24 @@
 import { NextResponse } from 'next/server';
-import { getProjectBySlug, getOrCreateSession } from '@/lib/db';
+import { getSolutionBySlug, getOrCreateSession } from '@/lib/db';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
+  const solution = await getSolutionBySlug(slug);
 
-  if (!project) {
+  if (!solution) {
     return NextResponse.json(
-      { error: 'Project not found' },
+      { error: 'Solution not found' },
       { status: 404 }
     );
   }
 
-  const session = await getOrCreateSession(project.id);
+  const session = await getOrCreateSession(solution.id);
 
   return NextResponse.json({
-    project,
+    solution,
     session,
   });
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
-  getProjectBySlug,
-  getSessionByProjectId,
+  getSolutionBySlug,
+  getSessionBySolutionId,
   answerQuestion,
   getCapabilities,
   getQuestions,
@@ -12,11 +12,11 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
+  const solution = await getSolutionBySlug(slug);
 
-  if (!project) {
+  if (!solution) {
     return NextResponse.json(
-      { error: 'Project not found' },
+      { error: 'Solution not found' },
       { status: 404 }
     );
   }
@@ -50,7 +50,7 @@ export async function POST(
   }
 
   // Session must exist - cannot answer questions without an active interview
-  const session = await getSessionByProjectId(project.id);
+  const session = await getSessionBySolutionId(solution.id);
 
   if (!session) {
     return NextResponse.json(

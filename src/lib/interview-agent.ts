@@ -32,8 +32,8 @@ export interface SpecEntry {
 }
 
 // Full specs structure
-export interface ProjectSpecs {
-  projectName: string;
+export interface SolutionSpecs {
+  solutionName: string;
   template: string;
   generatedAt: string;
   status: 'interviewing' | 'complete';
@@ -61,17 +61,17 @@ export interface AgentState {
   messages: StoredMessage[];
   pendingToolUseId: string | null;
   answeredCount: number;
-  specs: ProjectSpecs;
+  specs: SolutionSpecs;
   currentFeature: string | null;
   currentTerritory: string | null;
   lastQuestion: string | null;
 }
 
 // Convert specs to markdown format
-export function specsToMarkdown(specs: ProjectSpecs): string {
+export function specsToMarkdown(specs: SolutionSpecs): string {
   const isMyJKKN = specs.template?.startsWith('myjkkn-');
 
-  let md = `# specs.md - ${specs.projectName}\n`;
+  let md = `# specs.md - ${specs.solutionName}\n`;
   md += `Generated: ${specs.generatedAt}\n`;
   md += `Status: ${specs.status === 'complete' ? 'Interview Complete' : 'In Progress'}\n`;
   md += `Template: ${specs.template || 'generic'}\n`;
@@ -134,7 +134,7 @@ function formatTerritoryName(territory: string): string {
 // Format template name for display
 function formatTemplateName(template: string): string {
   const names: Record<string, string> = {
-    'generic': 'Generic Project',
+    'generic': 'Generic Solution',
     'myjkkn-module': 'MyJKKN Module',
     'myjkkn-standalone': 'MyJKKN Standalone App',
     'myjkkn-child-app': 'MyJKKN Child App',
@@ -143,7 +143,7 @@ function formatTemplateName(template: string): string {
 }
 
 // Generate MyJKKN-specific output sections from interview answers
-function generateMyJKKNSections(specs: ProjectSpecs): string {
+function generateMyJKKNSections(specs: SolutionSpecs): string {
   let md = '';
 
   // --- Schema Dependency Report ---
@@ -238,9 +238,9 @@ function generateMyJKKNSections(specs: ProjectSpecs): string {
   md += `## Module Integration Map\n\n`;
 
   if (mentionedModules.length > 0) {
-    const displayName = specs.projectName.length > 22
-      ? specs.projectName.slice(0, 19) + '...'
-      : specs.projectName;
+    const displayName = specs.solutionName.length > 22
+      ? specs.solutionName.slice(0, 19) + '...'
+      : specs.solutionName;
     md += `\`\`\`\n`;
     md += `┌─────────────────────────┐\n`;
     md += `│  ${displayName.padEnd(22)} │\n`;
@@ -271,7 +271,7 @@ function generateMyJKKNSections(specs: ProjectSpecs): string {
 }
 
 // Generate context for Claude to see what's been captured (for adaptive questioning)
-export function specsToContext(specs: ProjectSpecs): string {
+export function specsToContext(specs: SolutionSpecs): string {
   if (specs.totalQuestions === 0) {
     return '';
   }
@@ -302,11 +302,11 @@ export function specsToContext(specs: ProjectSpecs): string {
 }
 
 // Generate client-friendly summary from specs
-export function specsToClientSummary(specs: ProjectSpecs): string {
+export function specsToClientSummary(specs: SolutionSpecs): string {
   const isMyJKKN = specs.template?.startsWith('myjkkn-');
 
   let summary = `# What We Understood\n\n`;
-  summary += `Project: **${specs.projectName}**\n`;
+  summary += `Solution: **${specs.solutionName}**\n`;
   if (isMyJKKN) {
     summary += `Type: **${formatTemplateName(specs.template)}**\n`;
   }
@@ -378,14 +378,14 @@ export function specsToClientSummary(specs: ProjectSpecs): string {
   return summary;
 }
 
-const INTERVIEW_SYSTEM_PROMPT = `You are an expert requirements interviewer conducting deep discovery for software projects. Your goal is to capture 100% of user intent through exhaustive structured questioning across 11 territories.
+const INTERVIEW_SYSTEM_PROMPT = `You are an expert requirements interviewer conducting deep discovery for software solutions. Your goal is to capture 100% of user intent through exhaustive structured questioning across 11 territories.
 
 ## CRITICAL: Deep Interview Protocol
 
 You MUST interview deeply. This is NOT a quick survey.
 - **14-20 questions PER FEATURE** (not total!)
 - **ALL 11 territories** must be covered for each feature
-- For a typical project with 4-6 features = **60-100+ total questions**
+- For a typical solution with 4-6 features = **60-100+ total questions**
 
 ## Phase 1: Feature Identification
 
@@ -556,7 +556,7 @@ You are interviewing for a module/app that will be built on the **MyJKKN platfor
 - **Academic Management** — Courses, timetables, learning pathways
 - **Admissions** — Lead tracking, application processing, enrollment
 - **Hostel Management** — Room allocation, mess, attendance
-- **Solutions Management** — Client project tracking (JICATE)
+- **Solutions Management** — Client solution tracking (JICATE)
 - **Staff Management** — HR, attendance, leave management
 
 ### Tech Stack
@@ -600,7 +600,7 @@ This is a **standalone application** — separate from MyJKKN but may share auth
 **You MUST also discover during the interview:**
 1. **Authentication** — Does this use MyJKKN login or separate auth?
 2. **Data Sharing** — What data does this app read/write from MyJKKN?
-3. **Deployment** — Same Vercel project or separate?
+3. **Deployment** — Same Vercel solution or separate?
 4. **Branding** — JKKN branded or custom brand?
 5. **Target Users** — Internal (JKKNers only) or external (public)?
 `;
@@ -699,7 +699,7 @@ const askUserQuestionTool: Anthropic.Tool = {
 // Start a new interview - returns the first question and the state to store
 export async function* runInterviewAgent(
   brief: string,
-  projectName: string = 'Untitled Project',
+  solutionName: string = 'Untitled Solution',
   existingState?: AgentState,
   template: string = 'generic'
 ): AsyncGenerator<InterviewMessage> {
@@ -709,7 +709,7 @@ export async function* runInterviewAgent(
     pendingToolUseId: null,
     answeredCount: 0,
     specs: {
-      projectName,
+      solutionName,
       template,
       generatedAt: new Date().toISOString(),
       status: 'interviewing',

@@ -33,7 +33,7 @@ function getAdminClient() {
 // Create a client user account for interview access
 export async function createClientUser(
   email: string,
-  projectSlug: string
+  solutionSlug: string
 ): Promise<{ userId: string; password: string } | null> {
   const adminClient = getAdminClient();
   const password = generatePassword();
@@ -46,7 +46,7 @@ export async function createClientUser(
       email_confirm: true, // Auto-confirm email for client accounts
       user_metadata: {
         role: 'client',
-        project_slug: projectSlug,
+        solution_slug: solutionSlug,
       },
     });
 
@@ -76,7 +76,7 @@ export async function createClientUser(
             password,
             user_metadata: {
               role: 'client',
-              project_slug: projectSlug,
+              solution_slug: solutionSlug,
             },
           }
         );

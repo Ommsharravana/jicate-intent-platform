@@ -8,7 +8,7 @@ import { CapabilityReview } from './CapabilityReview';
 import { QuestionCard } from './QuestionCard';
 import { CompletionScreen } from './CompletionScreen';
 import { PRDViewer } from './PRDViewer';
-import type { Session, Project, Capability, Question, PRD } from '@/types/database';
+import type { Session, Solution, Capability, Question, PRD } from '@/types/database';
 import type { IntentScore } from '@/lib/intent-score';
 
 interface AgencyBranding {
@@ -18,7 +18,7 @@ interface AgencyBranding {
 }
 
 interface InterviewFlowProps {
-  project: Project;
+  solution: Solution;
   initialSession: Session | null;
   agencyBranding: AgencyBranding;
 }
@@ -28,7 +28,7 @@ type Step = 'welcome' | 'brief' | 'capabilities' | 'interviewing' | 'complete' |
 // Fetch intent score from API
 async function fetchIntentScore(slug: string): Promise<IntentScore | null> {
   try {
-    const response = await fetch(`/api/projects/${slug}/session/score`);
+    const response = await fetch(`/api/solutions/${slug}/session/score`);
     if (!response.ok) return null;
     const data = await response.json();
     return data.score;
@@ -41,7 +41,7 @@ async function fetchIntentScore(slug: string): Promise<IntentScore | null> {
 // Fetch next question and progress for resume
 async function fetchNextQuestion(slug: string) {
   try {
-    const response = await fetch(`/api/projects/${slug}/session/questions/next`);
+    const response = await fetch(`/api/solutions/${slug}/session/questions/next`);
     if (!response.ok) return null;
     return response.json();
   } catch (error) {
@@ -53,7 +53,7 @@ async function fetchNextQuestion(slug: string) {
 // Fetch capabilities for resume
 async function fetchCapabilities(slug: string) {
   try {
-    const response = await fetch(`/api/projects/${slug}/session/capabilities`);
+    const response = await fetch(`/api/solutions/${slug}/session/capabilities`);
     if (!response.ok) return null;
     const data = await response.json();
     return data.capabilities;
@@ -66,7 +66,7 @@ async function fetchCapabilities(slug: string) {
 // Fetch PRD for resume
 async function fetchPRD(slug: string) {
   try {
-    const response = await fetch(`/api/projects/${slug}/session/prd`);
+    const response = await fetch(`/api/solutions/${slug}/session/prd`);
     if (!response.ok) return null;
     const data = await response.json();
     return data.prd;
@@ -77,7 +77,7 @@ async function fetchPRD(slug: string) {
 }
 
 export function InterviewFlow({
-  project,
+  solution,
   initialSession,
   agencyBranding,
 }: InterviewFlowProps) {
@@ -87,7 +87,7 @@ export function InterviewFlow({
     capabilities,
     progress,
     isLoading,
-    setProjectSlug,
+    setSolutionSlug,
     initSession,
     setCapabilities,
     setCurrentQuestion,
@@ -102,7 +102,7 @@ export function InterviewFlow({
 
   // Initialize on mount
   useEffect(() => {
-    setProjectSlug(project.slug);
+    setSolutionSlug(solution.slug);
     if (initialSession) {
       initSession(initialSession);
       // Determine initial step based on session status
@@ -110,7 +110,7 @@ export function InterviewFlow({
         case 'brief_submitted':
           setStep('capabilities');
           // Fetch capabilities when resuming at this step
-          fetchCapabilities(project.slug).then((caps) => {
+          fetchCapabilities(solution.slug).then((caps) => {
             if (caps) setCapabilities(caps);
           });
           break;
@@ -118,12 +118,12 @@ export function InterviewFlow({
         case 'interviewing':
           setStep('interviewing');
           // Fetch next question when resuming interview
-          fetchNextQuestion(project.slug).then((data) => {
+          fetchNextQuestion(solution.slug).then((data) => {
             if (data) {
               if (data.interview_complete) {
                 // All questions answered, go to completion
                 updateSessionStatus('completed');
-                fetchIntentScore(project.slug).then(setIntentScore);
+                fetchIntentScore(solution.slug).then(setIntentScore);
                 setStep('complete');
               } else if (data.next_question) {
                 setCurrentQuestion(data.next_question);
@@ -136,8 +136,8 @@ export function InterviewFlow({
         case 'completed':
           setStep('complete');
           // Fetch intent score and capabilities for completed sessions
-          fetchIntentScore(project.slug).then(setIntentScore);
-          fetchCapabilities(project.slug).then((caps) => {
+          fetchIntentScore(solution.slug).then(setIntentScore);
+          fetchCapabilities(solution.slug).then((caps) => {
             if (caps) setCapabilities(caps);
           });
           break;
@@ -145,16 +145,16 @@ export function InterviewFlow({
         case 'submitted':
           setStep('prd');
           // Fetch PRD and intent score for PRD view
-          fetchPRD(project.slug).then((prdData) => {
+          fetchPRD(solution.slug).then((prdData) => {
             if (prdData) setPrd(prdData);
           });
-          fetchIntentScore(project.slug).then(setIntentScore);
+          fetchIntentScore(solution.slug).then(setIntentScore);
           break;
         default:
           setStep('welcome');
       }
     }
-  }, [project.slug, initialSession]);
+  }, [solution.slug, initialSession]);
 
   const handleStart = () => {
     setStep('brief');
@@ -163,7 +163,7 @@ export function InterviewFlow({
   const handleBriefSubmit = async (brief: string) => {
     setLoading(true);
     try {
-      const result = await submitBrief(project.slug, brief);
+      const result = await submitBrief(solution.slug, brief);
       setCapabilities(result.capabilities);
       updateSessionStatus('brief_submitted');
       setStep('capabilities');
@@ -179,7 +179,7 @@ export function InterviewFlow({
   ) => {
     setLoading(true);
     try {
-      const result = await confirmCapabilities(project.slug, caps);
+      const result = await confirmCapabilities(solution.slug, caps);
       setCapabilities(result.capabilities);
       setCurrentQuestion(result.first_question);
       setProgress({
@@ -207,7 +207,7 @@ export function InterviewFlow({
     setLoading(true);
     try {
       const result = await submitAnswer(
-        project.slug,
+        solution.slug,
         currentQuestion.id,
         answer,
         type,
@@ -217,7 +217,7 @@ export function InterviewFlow({
       if (result.interview_complete) {
         updateSessionStatus('completed');
         // Fetch intent score when interview completes
-        const score = await fetchIntentScore(project.slug);
+        const score = await fetchIntentScore(solution.slug);
         setIntentScore(score);
         setStep('complete');
       } else {
@@ -239,7 +239,7 @@ export function InterviewFlow({
   const handleGeneratePRD = async () => {
     setLoading(true);
     try {
-      const result = await generatePRD(project.slug);
+      const result = await generatePRD(solution.slug);
       setPrd(result.prd);
       updateSessionStatus('prd_generated');
       setStep('prd');
@@ -253,7 +253,7 @@ export function InterviewFlow({
   const handleSubmitToAgency = async () => {
     setLoading(true);
     try {
-      await submitToAgency(project.slug);
+      await submitToAgency(solution.slug);
       updateSessionStatus('submitted');
       alert('Submitted! The agency will contact you within 24 hours.');
     } catch (error) {
@@ -271,7 +271,7 @@ export function InterviewFlow({
           <WelcomeScreen
             agencyName={agencyBranding.name}
             agencyLogo={agencyBranding.logo}
-            projectName={project.name}
+            solutionName={solution.name}
             onStart={handleStart}
           />
         );

@@ -60,13 +60,13 @@ export default function Home() {
         <div className="mt-16 text-center">
           <Card className="max-w-md mx-auto">
             <CardHeader>
-              <CardTitle>Demo Project</CardTitle>
+              <CardTitle>Demo Solution</CardTitle>
               <CardDescription>
-                Try the interview flow with a sample project
+                Try the interview flow with a sample solution
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Link href="/p/papama">
+              <Link href="/s/papama">
                 <Button size="lg" className="w-full">
                   Start Demo Interview
                 </Button>

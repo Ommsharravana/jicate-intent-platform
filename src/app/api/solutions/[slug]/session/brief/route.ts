@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
-  getProjectBySlug,
+  getSolutionBySlug,
   getOrCreateSession,
   updateSession,
   analyzeAndCreateCapabilities,
@@ -11,11 +11,11 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
+  const solution = await getSolutionBySlug(slug);
 
-  if (!project) {
+  if (!solution) {
     return NextResponse.json(
-      { error: 'Project not found' },
+      { error: 'Solution not found' },
       { status: 404 }
     );
   }
@@ -54,7 +54,7 @@ export async function POST(
     );
   }
 
-  const session = await getOrCreateSession(project.id);
+  const session = await getOrCreateSession(solution.id);
 
   // Validate session state - only allow brief submission for new or restarted sessions
   const allowedStates = ['not_started', 'brief_submitted'];
