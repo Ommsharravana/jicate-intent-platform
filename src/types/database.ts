@@ -55,6 +55,8 @@ export interface Project {
 export interface Session {
   id: string;
   project_id: string;
+  visitor_id: string;
+  session_token: string | null;
   status: SessionStatus;
   brief: string | null;
   brief_word_count: number | null;

@@ -56,27 +56,17 @@ export async function createClientUser(
 
     // If user already exists, find and update their password
     if (error && error.message?.includes('already been registered')) {
-      // Fetch users filtered by email to find the existing one
-      const { data: listData } = await adminClient.auth.admin.listUsers({
-        perPage: 1,
-        page: 1,
-      });
-
       // listUsers doesn't support email filter, so search through pages
-      let existingUser = listData?.users?.find(u => u.email === email);
-
-      if (!existingUser) {
-        // Search additional pages if needed
-        let page = 2;
-        while (!existingUser && page <= 20) {
-          const { data: pageData } = await adminClient.auth.admin.listUsers({
-            perPage: 50,
-            page,
-          });
-          if (!pageData?.users?.length) break;
-          existingUser = pageData.users.find(u => u.email === email);
-          page++;
-        }
+      let existingUser = null;
+      let page = 1;
+      while (!existingUser && page <= 20) {
+        const { data: pageData } = await adminClient.auth.admin.listUsers({
+          perPage: 50,
+          page,
+        });
+        if (!pageData?.users?.length) break;
+        existingUser = pageData.users.find(u => u.email === email) || null;
+        page++;
       }
 
       if (existingUser) {

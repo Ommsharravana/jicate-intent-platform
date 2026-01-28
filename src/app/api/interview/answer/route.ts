@@ -91,6 +91,7 @@ export async function POST(request: Request) {
     const specsMarkdown = isComplete && updatedState?.specs ? specsToMarkdown(updatedState.specs) : null;
 
     // Update session with new state
+    // Note: specs are stored within agent_state.specs (jsonb), not a separate column
     if (updatedState) {
       await updateSession(session.id, {
         agent_state: updatedState as unknown as Record<string, unknown>,
@@ -98,7 +99,6 @@ export async function POST(request: Request) {
         status: isComplete ? 'completed' : 'interviewing',
         ...(isComplete && {
           completed_at: new Date().toISOString(),
-          specs_markdown: specsMarkdown, // Store final specs
         }),
       });
     }

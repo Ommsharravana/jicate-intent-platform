@@ -1,8 +1,8 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-// Routes that require authentication
-const PROTECTED_ROUTES = ['/admin'];
+// Routes that require authentication (pages and API routes)
+const PROTECTED_ROUTES = ['/admin', '/api/admin'];
 
 // Routes that should redirect to dashboard if already authenticated
 const AUTH_ROUTES = ['/admin/login'];
@@ -75,8 +75,16 @@ export async function middleware(request: NextRequest) {
       console.error('Middleware auth error:', error.message);
     }
 
-    // Handle protected routes - redirect to login if not authenticated
+    // Handle protected routes - block unauthenticated access
     if (isProtectedRoute && !user) {
+      // API routes get 401 JSON; pages get redirected to login
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json(
+          { error: 'Authentication required' },
+          { status: 401 }
+        );
+      }
+
       const loginUrl = new URL('/admin/login', request.url);
 
       // Preserve the original URL as redirect parameter
@@ -101,6 +109,12 @@ export async function middleware(request: NextRequest) {
 
     // On error, allow access to auth routes but block protected routes
     if (isProtectedRoute) {
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json(
+          { error: 'Authentication required' },
+          { status: 401 }
+        );
+      }
       const loginUrl = new URL('/admin/login', request.url);
       loginUrl.searchParams.set('error', 'session_error');
       return NextResponse.redirect(loginUrl);
@@ -119,7 +133,6 @@ export const config = {
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      * - public folder files (images, etc.)
-     * - API routes (handled separately)
      */
     '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
