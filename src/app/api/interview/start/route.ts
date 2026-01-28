@@ -61,12 +61,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid session or token' }, { status: 401 });
   }
 
-  // Update session with brief
+  // Update session with brief (only set started_at on first start, not resume)
   await updateSession(session.id, {
     brief: brief.trim(),
     brief_word_count: brief.trim().split(/\s+/).length,
     status: 'interviewing',
-    started_at: new Date().toISOString(),
+    ...(!session.started_at && { started_at: new Date().toISOString() }),
   });
 
   // Start the interview agent and get the first question

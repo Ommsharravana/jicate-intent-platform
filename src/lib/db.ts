@@ -136,7 +136,12 @@ export async function getOrCreateSession(projectId: string, userId?: string): Pr
   if (userId) {
     const userSession = await getSessionByProjectAndUser(projectId, userId);
     if (userSession) {
-      // Return existing user session with its token
+      // Backfill session_token for legacy sessions created before the migration
+      if (!userSession.session_token) {
+        const backfilledToken = crypto.randomUUID();
+        await updateSession(userSession.id, { session_token: backfilledToken } as Partial<Session>);
+        return { ...userSession, session_token: backfilledToken } as Session & { session_token: string };
+      }
       return userSession as Session & { session_token: string };
     }
   }
@@ -144,7 +149,12 @@ export async function getOrCreateSession(projectId: string, userId?: string): Pr
   // Fallback to any existing session for the project (legacy behavior)
   const existing = await getSessionByProjectId(projectId);
   if (existing) {
-    // Return existing session with its token
+    // Backfill session_token for legacy sessions created before the migration
+    if (!existing.session_token) {
+      const backfilledToken = crypto.randomUUID();
+      await updateSession(existing.id, { session_token: backfilledToken } as Partial<Session>);
+      return { ...existing, session_token: backfilledToken } as Session & { session_token: string };
+    }
     return existing as Session & { session_token: string };
   }
 
