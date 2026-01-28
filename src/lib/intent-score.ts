@@ -19,23 +19,8 @@ const TERRITORY_WEIGHTS: Record<Territory, number> = {
   connections: 0,
 };
 
-// Validation checkpoints
-const VALIDATION_CHECKPOINTS = [
-  { id: 'brief_reviewed', label: 'Brief provided', weight: 20 },
-  { id: 'capabilities_confirmed', label: 'Features confirmed', weight: 25 },
-  { id: 'questions_completed', label: 'All questions answered', weight: 30 },
-  { id: 'custom_answers', label: 'Detailed custom answers', weight: 15 },
-  { id: 'no_skipped', label: 'No skipped questions', weight: 10 },
-];
-
-// Buildability factors
-const BUILDABILITY_FACTORS = [
-  { id: 'user_types_defined', label: 'User types defined', weight: 20 },
-  { id: 'happy_paths_clear', label: 'Core flows documented', weight: 25 },
-  { id: 'error_handling', label: 'Error handling specified', weight: 20 },
-  { id: 'permissions_clear', label: 'Access rules defined', weight: 15 },
-  { id: 'success_criteria', label: 'Success metrics set', weight: 20 },
-];
+// Note: Checkpoint and factor definitions are inline in their respective functions
+// to keep the code self-documenting and avoid duplication
 
 export interface TerritoryScore {
   territory: Territory;

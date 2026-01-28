@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   getProjectBySlug,
-  getOrCreateSession,
+  getSessionByProjectId,
   updateSession,
 } from '@/lib/db';
 
@@ -19,7 +19,29 @@ export async function POST(
     );
   }
 
-  const session = await getOrCreateSession(project.id);
+  const session = await getSessionByProjectId(project.id);
+
+  if (!session) {
+    return NextResponse.json(
+      { error: 'Session not found' },
+      { status: 404 }
+    );
+  }
+
+  // Validate session state - only allow submission if PRD was generated
+  if (session.status === 'submitted') {
+    return NextResponse.json(
+      { error: 'Session already submitted' },
+      { status: 400 }
+    );
+  }
+
+  if (session.status !== 'prd_generated') {
+    return NextResponse.json(
+      { error: 'Cannot submit session - PRD must be generated first' },
+      { status: 400 }
+    );
+  }
 
   // Update session status to submitted
   const updatedSession = await updateSession(session.id, {

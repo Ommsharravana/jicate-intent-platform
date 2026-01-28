@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   getProjectBySlug,
-  getOrCreateSession,
+  getSessionByProjectId,
   generatePRDContent,
   getPRD,
 } from '@/lib/db';
@@ -20,7 +20,15 @@ export async function GET(
     );
   }
 
-  const session = await getOrCreateSession(project.id);
+  const session = await getSessionByProjectId(project.id);
+
+  if (!session) {
+    return NextResponse.json(
+      { error: 'Session not found' },
+      { status: 404 }
+    );
+  }
+
   const prd = await getPRD(session.id);
 
   if (!prd) {
@@ -47,7 +55,15 @@ export async function POST(
     );
   }
 
-  const session = await getOrCreateSession(project.id);
+  // Session must exist - PRD can only be generated after interview completion
+  const session = await getSessionByProjectId(project.id);
+
+  if (!session) {
+    return NextResponse.json(
+      { error: 'Session not found - complete interview first' },
+      { status: 404 }
+    );
+  }
 
   try {
     const prd = await generatePRDContent(session.id);

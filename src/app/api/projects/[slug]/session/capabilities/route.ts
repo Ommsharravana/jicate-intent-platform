@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   getProjectBySlug,
-  getOrCreateSession,
+  getSessionByProjectId,
   getCapabilities,
   confirmAndGenerateQuestions,
 } from '@/lib/db';
@@ -20,7 +20,15 @@ export async function GET(
     );
   }
 
-  const session = await getOrCreateSession(project.id);
+  const session = await getSessionByProjectId(project.id);
+
+  if (!session) {
+    return NextResponse.json(
+      { error: 'Session not found' },
+      { status: 404 }
+    );
+  }
+
   const capabilities = await getCapabilities(session.id);
 
   return NextResponse.json({ capabilities });
@@ -50,7 +58,15 @@ export async function POST(
     );
   }
 
-  const session = await getOrCreateSession(project.id);
+  // Session must exist - capabilities can only be confirmed after brief submission
+  const session = await getSessionByProjectId(project.id);
+
+  if (!session) {
+    return NextResponse.json(
+      { error: 'Session not found - submit brief first' },
+      { status: 404 }
+    );
+  }
 
   const { capabilities, firstQuestion, totalQuestions } = await confirmAndGenerateQuestions(
     session.id,

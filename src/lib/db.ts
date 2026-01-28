@@ -88,10 +88,9 @@ export async function getProjectBySlug(slug: string): Promise<Project | null> {
 // SESSION FUNCTIONS
 // =====================================================
 
-export async function getOrCreateSession(projectId: string, visitorId?: string): Promise<Session> {
-  // For MVP: One session per project (ignore visitor ID for now)
-  // Try to find any existing session for this project
-  const { data: existing } = await supabase
+export async function getSessionByProjectId(projectId: string): Promise<Session | null> {
+  // Get existing session for project (does NOT create if missing)
+  const { data, error } = await supabase
     .from('intent_sessions')
     .select('*')
     .eq('project_id', projectId)
@@ -99,8 +98,16 @@ export async function getOrCreateSession(projectId: string, visitorId?: string):
     .limit(1)
     .single();
 
+  if (error || !data) return null;
+  return data as Session;
+}
+
+export async function getOrCreateSession(projectId: string, visitorId?: string): Promise<Session> {
+  // For MVP: One session per project (ignore visitor ID for now)
+  // Try to find any existing session for this project
+  const existing = await getSessionByProjectId(projectId);
   if (existing) {
-    return existing as Session;
+    return existing;
   }
 
   // Create new session

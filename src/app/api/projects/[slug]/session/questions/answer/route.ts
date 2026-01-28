@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   getProjectBySlug,
-  getOrCreateSession,
+  getSessionByProjectId,
   answerQuestion,
   getCapabilities,
   getQuestions,
@@ -31,7 +31,15 @@ export async function POST(
     );
   }
 
-  const session = await getOrCreateSession(project.id);
+  // Session must exist - cannot answer questions without an active interview
+  const session = await getSessionByProjectId(project.id);
+
+  if (!session) {
+    return NextResponse.json(
+      { error: 'Session not found - start interview first' },
+      { status: 404 }
+    );
+  }
 
   try {
     const { nextQuestion, progress, complete } = await answerQuestion(

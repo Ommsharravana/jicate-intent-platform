@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   getProjectBySlug,
-  getOrCreateSession,
+  getSessionByProjectId,
   getQuestions,
   getCapabilities,
 } from '@/lib/db';
@@ -20,7 +20,15 @@ export async function GET(
     );
   }
 
-  const session = await getOrCreateSession(project.id);
+  // GET request should not create sessions - only retrieve existing
+  const session = await getSessionByProjectId(project.id);
+
+  if (!session) {
+    return NextResponse.json(
+      { error: 'Session not found' },
+      { status: 404 }
+    );
+  }
   const questions = await getQuestions(session.id);
   const capabilities = await getCapabilities(session.id);
 
