@@ -33,6 +33,14 @@ interface ApiCost {
   totalCost: number;
 }
 
+interface BuildReport {
+  deployment_url?: string;
+  feature_list: string;
+  claude_code_output: string;
+  notes?: string;
+  submitted_at: string;
+}
+
 interface Solution {
   id: string;
   name: string;
@@ -46,9 +54,11 @@ interface Solution {
   session?: Session | null;
   specs?: SolutionSpecs | null;
   apiCost?: ApiCost | null;
+  build_report?: BuildReport | null;
+  validation_report?: string | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | null;
 
 interface ClientCredentials {
   email: string;
@@ -153,6 +163,15 @@ export default function AdminDashboard() {
   const [validationLoading, setValidationLoading] = useState(false);
   const [buildPrompt, setBuildPrompt] = useState<string | null>(null);
   const [buildCopied, setBuildCopied] = useState(false);
+  const [buildReportData, setBuildReportData] = useState({
+    deployment_url: '',
+    feature_list: '',
+    claude_code_output: '',
+    notes: '',
+  });
+  const [buildReportSaving, setBuildReportSaving] = useState(false);
+  const [validationStatus, setValidationStatus] = useState<'none' | 'in_progress' | 'complete'>('none');
+  const [validationReportContent, setValidationReportContent] = useState<string | null>(null);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -404,6 +423,99 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleOpenBuildReport = async (solution: Solution) => {
+    setSelectedSolution(solution);
+    setBuildReportData({
+      deployment_url: '',
+      feature_list: '',
+      claude_code_output: '',
+      notes: '',
+    });
+
+    try {
+      const res = await fetch(`/api/admin/solutions/${solution.id}/build-report`);
+      const data = await res.json();
+      if (data.success && data.buildReport) {
+        setBuildReportData({
+          deployment_url: data.buildReport.deployment_url || '',
+          feature_list: data.buildReport.feature_list || '',
+          claude_code_output: data.buildReport.claude_code_output || '',
+          notes: data.buildReport.notes || '',
+        });
+      }
+    } catch (err) {
+      console.error('Failed to fetch build report:', err);
+    }
+
+    setModalMode('build_report');
+  };
+
+  const handleSaveBuildReport = async () => {
+    if (!selectedSolution) return;
+    setBuildReportSaving(true);
+
+    try {
+      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/build-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildReportData),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setModalMode(null);
+        fetchSolutions();
+      } else {
+        alert(data.error || 'Failed to save build report');
+      }
+    } catch (err) {
+      console.error('Failed to save build report:', err);
+      alert('Failed to connect to server. Please try again.');
+    } finally {
+      setBuildReportSaving(false);
+    }
+  };
+
+  const handleOpenValidation = async (solution: Solution) => {
+    setSelectedSolution(solution);
+    setValidationStatus('none');
+    setValidationReportContent(null);
+
+    try {
+      const res = await fetch(`/api/admin/solutions/${solution.id}/validation`);
+      const data = await res.json();
+      if (data.status) {
+        setValidationStatus(data.status);
+      }
+      if (data.report) {
+        setValidationReportContent(data.report);
+      }
+    } catch (err) {
+      console.error('Failed to fetch validation status:', err);
+    }
+
+    setModalMode('validation');
+  };
+
+  const handleStartValidation = async () => {
+    if (!selectedSolution) return;
+
+    try {
+      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/validation`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json();
+      if (data.success) {
+        setValidationStatus('in_progress');
+      } else {
+        alert(data.error || 'Failed to start validation');
+      }
+    } catch (err) {
+      console.error('Failed to start validation:', err);
+      alert('Failed to connect to server. Please try again.');
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed':
@@ -536,6 +648,16 @@ export default function AdminDashboard() {
                       <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(solution.session?.status || 'not_started')}`}>
                         {solution.session?.status || 'Not Started'}
                       </span>
+                      {solution.build_report && !solution.validation_report && (
+                        <span className="ml-1 text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-600">
+                          Reported
+                        </span>
+                      )}
+                      {solution.validation_report && (
+                        <span className="ml-1 text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-600">
+                          Loop Closed
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       {solution.specs ? (
@@ -595,6 +717,26 @@ export default function AdminDashboard() {
                                 className="text-sm text-green-600 hover:underline font-medium"
                               >
                                 Build
+                              </button>
+                            )}
+                            {solution.specs?.status === 'complete' && (
+                              <button
+                                onClick={() => handleOpenBuildReport(solution)}
+                                className="text-xs px-2 py-1 rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100"
+                              >
+                                Report
+                              </button>
+                            )}
+                            {solution.build_report && (
+                              <button
+                                onClick={() => handleOpenValidation(solution)}
+                                className={`text-xs px-2 py-1 rounded ${
+                                  solution.validation_report
+                                    ? 'bg-green-50 text-green-600 hover:bg-green-100'
+                                    : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
+                                }`}
+                              >
+                                {solution.validation_report ? 'Report' : 'Loop'}
                               </button>
                             )}
                           </>
@@ -1069,6 +1211,166 @@ export default function AdminDashboard() {
                   <Button variant="outline" onClick={() => setModalMode(null)}>
                     Close
                   </Button>
+                </div>
+              </>
+            )}
+
+            {/* Build Report Modal */}
+            {modalMode === 'build_report' && selectedSolution && (
+              <>
+                <h2 className="text-xl font-bold mb-1">Build Report</h2>
+                <p className="text-sm text-gray-500 mb-4">{selectedSolution.name} — Record what was actually built</p>
+
+                {selectedSolution.build_report && (
+                  <div className="mb-4 text-xs text-green-600 bg-green-50 rounded px-3 py-1.5">
+                    Report saved on {new Date(selectedSolution.build_report.submitted_at).toLocaleDateString()}
+                  </div>
+                )}
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Deployment URL (optional)</label>
+                    <input
+                      type="url"
+                      placeholder="https://your-app.vercel.app"
+                      value={buildReportData.deployment_url}
+                      onChange={(e) => setBuildReportData(prev => ({ ...prev, deployment_url: e.target.value }))}
+                      className="w-full border rounded px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Features Built</label>
+                    <textarea
+                      placeholder={'List what was built (one per line)\n1. User registration\n2. Dashboard\n3. Payment flow'}
+                      value={buildReportData.feature_list}
+                      onChange={(e) => setBuildReportData(prev => ({ ...prev, feature_list: e.target.value }))}
+                      className="w-full border rounded px-3 py-2 text-sm min-h-[100px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Claude Code Output</label>
+                    <textarea
+                      placeholder="Paste the build session output from Claude Code..."
+                      value={buildReportData.claude_code_output}
+                      onChange={(e) => setBuildReportData(prev => ({ ...prev, claude_code_output: e.target.value }))}
+                      className="w-full border rounded px-3 py-2 text-sm font-mono min-h-[200px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Notes (optional)</label>
+                    <textarea
+                      placeholder="Any additional context about the build..."
+                      value={buildReportData.notes}
+                      onChange={(e) => setBuildReportData(prev => ({ ...prev, notes: e.target.value }))}
+                      className="w-full border rounded px-3 py-2 text-sm min-h-[60px]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 mt-6">
+                  <button
+                    onClick={() => setModalMode(null)}
+                    className="px-4 py-2 text-sm border rounded hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSaveBuildReport}
+                    disabled={buildReportSaving || (!buildReportData.feature_list.trim() && !buildReportData.claude_code_output.trim())}
+                    className="px-4 py-2 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    {buildReportSaving ? 'Saving...' : selectedSolution.build_report ? 'Update Report' : 'Save Report'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {/* Validation Modal */}
+            {modalMode === 'validation' && selectedSolution && (
+              <>
+                <h2 className="text-xl font-bold mb-1">Close the Loop</h2>
+                <p className="text-sm text-gray-500 mb-4">{selectedSolution.name}</p>
+
+                {validationStatus === 'none' && (
+                  <div className="space-y-4">
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm">
+                      <p className="font-medium text-blue-800 mb-2">Validation Interview</p>
+                      <p className="text-blue-700">
+                        The AI agent will know both the original specs and what was built.
+                        It asks 15-30 targeted questions to validate if the build matches the intent.
+                      </p>
+                      <ul className="mt-2 text-blue-600 space-y-1">
+                        <li>• First impressions and overall assessment</li>
+                        <li>• Feature-by-feature validation</li>
+                        <li>• Gap analysis (missing or extra features)</li>
+                        <li>• Quality and polish check</li>
+                        <li>• Next steps and priorities</li>
+                      </ul>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      The same client who did the original interview should take this validation.
+                    </p>
+                    <button
+                      onClick={handleStartValidation}
+                      className="w-full px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm font-medium"
+                    >
+                      Start Validation Interview
+                    </button>
+                  </div>
+                )}
+
+                {validationStatus === 'in_progress' && (
+                  <div className="space-y-4">
+                    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm">
+                      <p className="font-medium text-yellow-800">Validation in Progress</p>
+                      <p className="text-yellow-700 mt-1">
+                        The client needs to complete the validation interview.
+                      </p>
+                    </div>
+                    <a
+                      href={`/s/${selectedSolution.slug}?round=2`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block w-full px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm font-medium text-center"
+                    >
+                      Open Validation Interview
+                    </a>
+                  </div>
+                )}
+
+                {validationStatus === 'complete' && validationReportContent && (
+                  <div className="space-y-4">
+                    <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm">
+                      <span className="font-medium text-green-800">Loop Closed</span>
+                      <span className="text-green-600 ml-2">Validation complete</span>
+                    </div>
+                    <div className="border rounded-lg p-4 bg-gray-50 max-h-[400px] overflow-y-auto">
+                      <pre className="whitespace-pre-wrap text-sm font-mono">{validationReportContent}</pre>
+                    </div>
+                    <button
+                      onClick={() => {
+                        const blob = new Blob([validationReportContent], { type: 'text/markdown' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `validation-report-${selectedSolution.slug}.md`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="w-full px-4 py-2 border rounded hover:bg-gray-50 text-sm"
+                    >
+                      Download Validation Report
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex justify-end mt-4">
+                  <button
+                    onClick={() => setModalMode(null)}
+                    className="px-4 py-2 text-sm border rounded hover:bg-gray-50"
+                  >
+                    Close
+                  </button>
                 </div>
               </>
             )}

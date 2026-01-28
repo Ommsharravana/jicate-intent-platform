@@ -1,7 +1,8 @@
 // Start a new AI-powered interview
 import { NextResponse } from 'next/server';
-import { runInterviewAgent, InterviewMessage, AgentState, specsToClientSummary, specsToMarkdown } from '@/lib/interview-agent';
-import { getSolutionBySlug, getSessionBySolutionIdWithToken, updateSession } from '@/lib/db';
+import { runInterviewAgent, InterviewMessage, AgentState, SolutionSpecs, specsToClientSummary, specsToMarkdown } from '@/lib/interview-agent';
+import { getSolutionBySlug, getSessionBySolutionIdWithToken, updateSession, getSessionByRound } from '@/lib/db';
+import type { BuildReport } from '@/types/database';
 
 // Extract Bearer token from Authorization header
 function extractBearerToken(request: Request): string | null {
@@ -18,23 +19,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { solutionSlug, brief } = body;
+  const { solutionSlug, brief, round = 1 } = body;
 
-  if (!solutionSlug || !brief) {
+  if (!solutionSlug) {
+    return NextResponse.json(
+      { error: 'solutionSlug is required' },
+      { status: 400 }
+    );
+  }
+
+  // Round 1 requires a brief; round 2 auto-generates one
+  if (round === 1 && !brief) {
     return NextResponse.json(
       { error: 'solutionSlug and brief are required' },
       { status: 400 }
     );
   }
 
-  if (typeof brief !== 'string' || brief.trim().length < 50) {
+  if (round === 1 && (typeof brief !== 'string' || brief.trim().length < 50)) {
     return NextResponse.json(
       { error: 'Brief must be at least 50 characters' },
       { status: 400 }
     );
   }
 
-  if (brief.trim().length > 10000) {
+  if (round === 1 && brief && brief.trim().length > 10000) {
     return NextResponse.json(
       { error: 'Brief must be less than 10,000 characters' },
       { status: 400 }
@@ -131,10 +140,48 @@ export async function POST(request: Request) {
     // If we get here, state exists but is in an unexpected shape — fall through to fresh start
   }
 
+  // Build validation context for round 2
+  let validationContext: { originalSpecs: SolutionSpecs; buildReport: BuildReport } | undefined;
+  let effectiveBrief = brief ? brief.trim() : '';
+
+  if (round === 2) {
+    // Load round 1 session to get original specs
+    const round1Session = await getSessionByRound(solution.id, 1);
+    if (!round1Session) {
+      return NextResponse.json(
+        { error: 'Round 1 interview not found. Complete the initial interview first.' },
+        { status: 400 }
+      );
+    }
+    const r1AgentState = round1Session.agent_state as unknown as AgentState | null;
+    if (!r1AgentState?.specs || r1AgentState.specs.status !== 'complete') {
+      return NextResponse.json(
+        { error: 'Round 1 interview is not completed. Complete it first.' },
+        { status: 400 }
+      );
+    }
+
+    // Load build report from solution
+    if (!solution.build_report) {
+      return NextResponse.json(
+        { error: 'Build report is required before starting validation.' },
+        { status: 400 }
+      );
+    }
+
+    validationContext = {
+      originalSpecs: r1AgentState.specs,
+      buildReport: solution.build_report as BuildReport,
+    };
+
+    // Auto-generate brief for round 2
+    effectiveBrief = `Validation interview for ${solution.name}. Checking if the build matches the original specifications.`;
+  }
+
   // Update session with brief (only set started_at on first start, not resume)
   await updateSession(session.id, {
-    brief: brief.trim(),
-    brief_word_count: brief.trim().split(/\s+/).length,
+    brief: effectiveBrief,
+    brief_word_count: effectiveBrief.split(/\s+/).length,
     status: 'interviewing',
     ...(!session.started_at && { started_at: new Date().toISOString() }),
   });
@@ -145,7 +192,7 @@ export async function POST(request: Request) {
 
   try {
     // Pass solution name and template for specs tracking and custom prompts
-    for await (const message of runInterviewAgent(brief.trim(), solution.name || 'Untitled Solution', undefined, solution.template || 'generic')) {
+    for await (const message of runInterviewAgent(effectiveBrief, solution.name || 'Untitled Solution', undefined, solution.template || 'generic', validationContext)) {
       messages.push(message);
 
       // Capture the agent state from any message that includes it

@@ -34,6 +34,7 @@ interface AgentInterviewFlowProps {
   solutionName: string;
   agencyName: string;
   isAdmin?: boolean; // Admin sees full specs, client sees summary
+  round?: number; // 1 = initial interview, 2 = validation
   initialSession?: InitialSession; // For resuming sessions
   onComplete?: (specs: { markdown: string; summary: string }) => void;
 }
@@ -61,16 +62,17 @@ export function AgentInterviewFlow({
   solutionName,
   agencyName,
   isAdmin = false,
+  round = 1,
   initialSession,
   onComplete,
 }: AgentInterviewFlowProps) {
   // Determine initial step based on session state
   const getInitialStep = (): Step => {
-    if (!initialSession) return 'brief';
+    if (!initialSession) return round === 2 ? 'loading' : 'brief';
     if (initialSession.status === 'completed' || initialSession.status === 'prd_generated') return 'complete';
     if (initialSession.status === 'interviewing' && initialSession.answeredQuestions > 0) return 'loading';
     if (initialSession.brief) return 'loading'; // Has brief, need to resume
-    return 'brief';
+    return round === 2 ? 'loading' : 'brief';
   };
 
   const [step, setStep] = useState<Step>(getInitialStep);
@@ -90,7 +92,7 @@ export function AgentInterviewFlow({
   const resumeSession = async () => {
     setIsLoading(true);
     setError(null);
-    setThinkingStatus('Resuming your interview session...');
+    setThinkingStatus(round === 2 ? 'Starting validation interview...' : 'Resuming your interview session...');
 
     try {
       // Call the start endpoint with the existing brief - it will return the next question
@@ -99,10 +101,14 @@ export function AgentInterviewFlow({
         headers['Authorization'] = `Bearer ${sessionToken}`;
       }
 
+      const resumeBrief = round === 2
+        ? `Validation interview for ${solutionName}. Checking if the build matches specifications.`
+        : (initialSession?.brief || brief);
+
       const response = await fetch('/api/interview/start', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ solutionSlug, brief: initialSession?.brief || brief }),
+        body: JSON.stringify({ solutionSlug, brief: resumeBrief, round }),
       });
 
       const data = await response.json();
@@ -170,7 +176,7 @@ export function AgentInterviewFlow({
       const response = await fetch('/api/interview/start', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ solutionSlug, brief }),
+        body: JSON.stringify({ solutionSlug, brief, round }),
       });
 
       const data = await response.json();
@@ -223,6 +229,7 @@ export function AgentInterviewFlow({
           answer: selectedOptions.join(', '),
           customText: detailsText.trim() || undefined,
           confidence,
+          round,
         }),
       });
 
@@ -487,9 +494,11 @@ export function AgentInterviewFlow({
     return (
       <Card className="w-full max-w-2xl mx-auto">
         <CardHeader>
-          <CardTitle>Deep Interview Complete!</CardTitle>
+          <CardTitle>{round === 2 ? 'Validation Complete!' : 'Deep Interview Complete!'}</CardTitle>
           <CardDescription>
-            Your comprehensive requirements have been captured.
+            {round === 2
+              ? 'Your validation feedback has been captured.'
+              : 'Your comprehensive requirements have been captured.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -498,7 +507,9 @@ export function AgentInterviewFlow({
               {answeredCount} questions answered
             </div>
             <div className="text-green-600 text-sm mt-1">
-              {isAdmin ? 'Full specs.md generated' : 'Your requirements have been captured'}
+              {round === 2
+                ? 'Validation report generated'
+                : isAdmin ? 'Full specs.md generated' : 'Your requirements have been captured'}
             </div>
           </div>
 

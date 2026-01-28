@@ -1,7 +1,8 @@
 // Submit an answer and continue the interview
 import { NextResponse } from 'next/server';
-import { continueInterview, InterviewMessage, AgentState, specsToClientSummary, specsToMarkdown } from '@/lib/interview-agent';
-import { getSessionBySolutionIdWithToken, updateSession, getSolutionBySlug } from '@/lib/db';
+import { continueInterview, InterviewMessage, AgentState, SolutionSpecs, specsToClientSummary, specsToMarkdown, validationSpecsToReport } from '@/lib/interview-agent';
+import { getSessionBySolutionIdWithToken, updateSession, getSolutionBySlug, getSessionByRound, saveValidationReport } from '@/lib/db';
+import type { BuildReport } from '@/types/database';
 
 // Extract Bearer token from Authorization header
 function extractBearerToken(request: Request): string | null {
@@ -65,12 +66,30 @@ export async function POST(request: Request) {
   const confidencePrefix = confidence && confidenceLabels[confidence] ? `[${confidenceLabels[confidence]}] ` : '';
   const fullAnswer = `${confidencePrefix}${answer}${customText ? ` - ${customText}` : ''}`;
 
+  // Build validation context if this is a round 2 session
+  const isRound2 = (session.interview_round ?? 1) === 2;
+  let validationContext: { originalSpecs: SolutionSpecs; buildReport: BuildReport } | undefined;
+
+  if (isRound2) {
+    // Load round 1 session for original specs
+    const round1Session = await getSessionByRound(solution.id, 1);
+    if (round1Session) {
+      const r1AgentState = round1Session.agent_state as unknown as AgentState | null;
+      if (r1AgentState?.specs && solution.build_report) {
+        validationContext = {
+          originalSpecs: r1AgentState.specs,
+          buildReport: solution.build_report as BuildReport,
+        };
+      }
+    }
+  }
+
   // Continue the interview with the state from the database
   const messages: InterviewMessage[] = [];
   let updatedState: AgentState | null = null;
 
   try {
-    for await (const message of continueInterview(agentState, fullAnswer, questionId, solution.template || 'generic')) {
+    for await (const message of continueInterview(agentState, fullAnswer, questionId, solution.template || 'generic', validationContext)) {
       messages.push(message);
 
       // Capture updated state
@@ -94,7 +113,21 @@ export async function POST(request: Request) {
 
     // Generate client summary and full specs markdown
     const clientSummary = updatedState?.specs ? specsToClientSummary(updatedState.specs) : null;
-    const specsMarkdown = isComplete && updatedState?.specs ? specsToMarkdown(updatedState.specs) : null;
+    let specsMarkdown = isComplete && updatedState?.specs ? specsToMarkdown(updatedState.specs) : null;
+
+    // For round 2 completion: generate and save validation report
+    let validationReportMarkdown: string | null = null;
+    if (isComplete && isRound2 && updatedState?.specs && validationContext) {
+      validationReportMarkdown = validationSpecsToReport(
+        validationContext.originalSpecs,
+        updatedState.specs,
+        validationContext.buildReport
+      );
+      // Save validation report to solution
+      await saveValidationReport(solution.id, validationReportMarkdown);
+      // Use validation report as the specsMarkdown for the response
+      specsMarkdown = validationReportMarkdown;
+    }
 
     // Update session with new state
     // Note: specs are stored within agent_state.specs (jsonb), not a separate column

@@ -45,6 +45,15 @@ export interface Agency {
   created_at: string;
 }
 
+// Build report structure (admin-entered: what was actually built)
+export interface BuildReport {
+  deployment_url: string | null;
+  feature_list: string;
+  claude_code_output: string;
+  notes: string | null;
+  submitted_at: string;
+}
+
 export interface Solution {
   id: string;
   agency_id: string;
@@ -55,6 +64,8 @@ export interface Solution {
   slug: string;
   template: SolutionTemplate;
   status: 'active' | 'completed' | 'expired' | 'archived';
+  build_report: BuildReport | null;
+  validation_report: string | null;
   created_at: string;
   agency?: Agency;
 }
@@ -72,6 +83,7 @@ export interface Session {
   total_questions: number;
   answered_questions: number;
   agent_state: Record<string, unknown>;
+  interview_round: number;
   started_at: string | null;
   completed_at: string | null;
   submitted_at: string | null;

@@ -7,10 +7,14 @@ import { LogoutButton } from '@/components/interview/LogoutButton';
 
 export default async function InterviewPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ round?: string }>;
 }) {
   const { slug } = await params;
+  const { round: roundParam } = await searchParams;
+  const round = roundParam === '2' ? 2 : 1;
   const solution = await getSolutionBySlug(slug);
 
   if (!solution || solution.status !== 'active') {
@@ -59,7 +63,7 @@ export default async function InterviewPage({
   }
 
   // Create session for tracking (pass user ID for persistence)
-  const session = await getOrCreateSession(solution.id, user.id);
+  const session = await getOrCreateSession(solution.id, user.id, round);
 
   return (
     <main className="min-h-screen bg-gray-50 py-12 px-4">
@@ -68,10 +72,21 @@ export default async function InterviewPage({
           <div className="flex justify-end mb-4">
             <LogoutButton />
           </div>
-          <h1 className="text-3xl font-bold text-gray-900">{solution.name}</h1>
-          <p className="text-gray-600 mt-2">
-            {solution.agency?.name || 'Agency'} • AI-Powered Requirements Interview
-          </p>
+          {round === 2 ? (
+            <>
+              <h1 className="text-3xl font-bold text-gray-900">Validation Interview</h1>
+              <p className="text-gray-600 mt-2">
+                {solution.name} — Checking if what was built matches what was intended
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-3xl font-bold text-gray-900">{solution.name}</h1>
+              <p className="text-gray-600 mt-2">
+                {solution.agency?.name || 'Agency'} — AI-Powered Requirements Interview
+              </p>
+            </>
+          )}
           {session.status !== 'not_started' && session.answered_questions > 0 && (
             <p className="text-sm text-green-600 mt-2">
               Welcome back! Continuing from question {session.answered_questions + 1}
@@ -83,6 +98,7 @@ export default async function InterviewPage({
           solutionSlug={slug}
           solutionName={solution.name}
           agencyName={solution.agency?.name || 'Agency'}
+          round={round}
           initialSession={{
             status: session.status,
             brief: session.brief,

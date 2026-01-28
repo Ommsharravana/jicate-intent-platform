@@ -1,7 +1,7 @@
 // Database service layer using Supabase
 
 import { createServerClient } from './supabase';
-import type { Solution, Session, Capability, Question, PRD, QuestionOption, Agency, SolutionTemplate } from '@/types/database';
+import type { Solution, Session, Capability, Question, PRD, QuestionOption, Agency, SolutionTemplate, BuildReport } from '@/types/database';
 
 // Create client per-request to ensure fresh connection in serverless environment
 function getSupabase() {
@@ -93,6 +93,8 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     client_user_id: data.client_user_id || null,
     template: data.template || 'generic',
     status: data.status,
+    build_report: data.build_report || null,
+    validation_report: data.validation_report || null,
     created_at: data.created_at,
     agency: data.agency,
   };
@@ -132,11 +134,22 @@ export async function getSessionBySolutionAndUser(solutionId: string, userId: st
   return data as Session;
 }
 
-export async function getOrCreateSession(solutionId: string, userId?: string): Promise<Session & { session_token: string }> {
+export async function getOrCreateSession(solutionId: string, userId?: string, round: number = 1): Promise<Session & { session_token: string }> {
+  const supabase = getSupabase();
+
   // If user ID provided, look for their existing session first (for returning users)
   if (userId) {
-    const userSession = await getSessionBySolutionAndUser(solutionId, userId);
-    if (userSession) {
+    const { data: userSession, error: userSessionError } = await supabase
+      .from('intent_sessions')
+      .select('*')
+      .eq('solution_id', solutionId)
+      .eq('visitor_id', userId)
+      .eq('interview_round', round)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single();
+
+    if (!userSessionError && userSession) {
       // Backfill session_token for legacy sessions created before the migration
       if (!userSession.session_token) {
         const backfilledToken = crypto.randomUUID();
@@ -147,9 +160,17 @@ export async function getOrCreateSession(solutionId: string, userId?: string): P
     }
   }
 
-  // Fallback to any existing session for the solution (legacy behavior)
-  const existing = await getSessionBySolutionId(solutionId);
-  if (existing) {
+  // Fallback to any existing session for the solution and round (legacy behavior)
+  const { data: existing, error: existingError } = await supabase
+    .from('intent_sessions')
+    .select('*')
+    .eq('solution_id', solutionId)
+    .eq('interview_round', round)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single();
+
+  if (!existingError && existing) {
     // Backfill session_token for legacy sessions created before the migration
     if (!existing.session_token) {
       const backfilledToken = crypto.randomUUID();
@@ -159,7 +180,6 @@ export async function getOrCreateSession(solutionId: string, userId?: string): P
     return existing as Session & { session_token: string };
   }
 
-  const supabase = getSupabase();
   const sessionToken = crypto.randomUUID();
 
   const { data: newSession, error } = await supabase
@@ -169,6 +189,7 @@ export async function getOrCreateSession(solutionId: string, userId?: string): P
       visitor_id: userId || `visitor-${Date.now()}`,
       status: 'not_started',
       session_token: sessionToken,
+      interview_round: round,
     })
     .select()
     .single();
@@ -681,6 +702,7 @@ export interface SolutionWithSession extends Solution {
     outputTokens: number;
     totalCost: number; // USD
   } | null;
+  validationStatus?: 'none' | 'in_progress' | 'complete';
 }
 
 export async function getAllSolutions(): Promise<SolutionWithSession[]> {
@@ -716,13 +738,22 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
     console.error('Failed to get sessions:', sessionsError);
   }
 
-  // Create a map of solution_id -> most recent session
+  // Create a map of solution_id -> most recent round 1 session
   const sessionsBySolutionId = new Map<string, Session>();
+  // Track round 2 sessions separately
+  const round2SessionsBySolutionId = new Map<string, Session>();
   if (sessions) {
     for (const session of sessions) {
-      // Only keep the most recent session per solution (already sorted desc)
-      if (!sessionsBySolutionId.has(session.solution_id)) {
-        sessionsBySolutionId.set(session.solution_id, session as Session);
+      const typedSession = session as Session;
+      if (typedSession.interview_round === 2) {
+        if (!round2SessionsBySolutionId.has(session.solution_id)) {
+          round2SessionsBySolutionId.set(session.solution_id, typedSession);
+        }
+      } else {
+        // Round 1 (or legacy sessions without round)
+        if (!sessionsBySolutionId.has(session.solution_id)) {
+          sessionsBySolutionId.set(session.solution_id, typedSession);
+        }
       }
     }
   }
@@ -759,11 +790,20 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
       }
     }
 
+    // Determine validation status
+    let validationStatus: 'none' | 'in_progress' | 'complete' = 'none';
+    if (solution.validation_report) {
+      validationStatus = 'complete';
+    } else if (round2SessionsBySolutionId.has(solution.id)) {
+      validationStatus = 'in_progress';
+    }
+
     return {
       ...solution,
       session,
       specs,
       apiCost,
+      validationStatus,
     };
   });
 
@@ -911,17 +951,125 @@ export async function getAllAgencies(): Promise<Agency[]> {
   return data as Agency[];
 }
 
-export async function resetSolutionSession(solutionId: string): Promise<boolean> {
+export async function resetSolutionSession(solutionId: string, round?: number): Promise<boolean> {
   const supabase = getSupabase();
 
-  // Delete existing session
-  const { error } = await supabase
+  if (round === 2) {
+    // Only delete round 2 sessions and clear validation_report
+    const { error: sessionError } = await supabase
+      .from('intent_sessions')
+      .delete()
+      .eq('solution_id', solutionId)
+      .eq('interview_round', 2);
+
+    if (sessionError) {
+      console.error('Failed to reset round 2 sessions:', sessionError);
+      return false;
+    }
+
+    const { error: updateError } = await supabase
+      .from('intent_solutions')
+      .update({ validation_report: null })
+      .eq('id', solutionId);
+
+    if (updateError) {
+      console.error('Failed to clear validation_report:', updateError);
+      return false;
+    }
+
+    return true;
+  }
+
+  // Default: delete ALL sessions (both rounds) and clear build_report + validation_report
+  const { error: sessionError } = await supabase
     .from('intent_sessions')
     .delete()
     .eq('solution_id', solutionId);
 
+  if (sessionError) {
+    console.error('Failed to reset sessions:', sessionError);
+    return false;
+  }
+
+  const { error: updateError } = await supabase
+    .from('intent_solutions')
+    .update({ build_report: null, validation_report: null })
+    .eq('id', solutionId);
+
+  if (updateError) {
+    console.error('Failed to clear reports:', updateError);
+    return false;
+  }
+
+  return true;
+}
+
+// =====================================================
+// BUILD REPORT & VALIDATION FUNCTIONS
+// =====================================================
+
+export async function saveBuildReport(solutionId: string, report: BuildReport): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('intent_solutions')
+    .update({ build_report: report })
+    .eq('id', solutionId);
+
   if (error) {
-    console.error('Failed to reset session:', error);
+    console.error('Failed to save build report:', error);
+    return false;
+  }
+
+  return true;
+}
+
+export async function createValidationSession(solutionId: string, userId: string): Promise<Session & { session_token: string }> {
+  const supabase = getSupabase();
+  const sessionToken = crypto.randomUUID();
+
+  const { data: newSession, error } = await supabase
+    .from('intent_sessions')
+    .insert({
+      solution_id: solutionId,
+      visitor_id: userId,
+      status: 'not_started',
+      session_token: sessionToken,
+      interview_round: 2,
+    })
+    .select()
+    .single();
+
+  if (error) throw new Error(`Failed to create validation session: ${error.message}`);
+  return newSession as Session & { session_token: string };
+}
+
+export async function getSessionByRound(solutionId: string, round: number): Promise<Session | null> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('intent_sessions')
+    .select('*')
+    .eq('solution_id', solutionId)
+    .eq('interview_round', round)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single();
+
+  if (error || !data) return null;
+  return data as Session;
+}
+
+export async function saveValidationReport(solutionId: string, report: string): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('intent_solutions')
+    .update({ validation_report: report })
+    .eq('id', solutionId);
+
+  if (error) {
+    console.error('Failed to save validation report:', error);
     return false;
   }
 

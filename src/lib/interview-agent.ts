@@ -2,6 +2,7 @@
 // Conducts intelligent requirements gathering interviews
 
 import Anthropic from '@anthropic-ai/sdk';
+import type { BuildReport } from '@/types/database';
 
 // Initialize Anthropic client
 const anthropic = new Anthropic();
@@ -522,6 +523,132 @@ Each question you ask will be recorded with:
 
 This builds specs.md in real-time. Focus on asking good questions, not on output format.`;
 
+const VALIDATION_INTERVIEW_SYSTEM_PROMPT = `You are an expert validation interviewer. You have access to the ORIGINAL SPECS (what the user wanted) and the BUILD REPORT (what was actually built).
+
+Your job: determine if what was built matches what was intended.
+
+## Interview Structure (15-30 questions, NOT 60-100+)
+
+### Phase 1: First Impressions (2-3 questions)
+- Have you had a chance to see or use what was built?
+- What was your overall first impression?
+- Does it match what you had in mind?
+
+### Phase 2: Feature-by-Feature Validation (8-15 questions)
+For EACH feature from the original specs, ask:
+- Was this feature built? (Yes / Partially / No / Not sure)
+- Does it work as you described? What's different?
+- Rate your satisfaction with this feature (1-5)
+
+### Phase 3: Gap Analysis (3-5 questions)
+- Anything you specified that appears to be missing?
+- Anything built that you didn't ask for? Is it useful?
+- Any new requirements you discovered after seeing the build?
+
+### Phase 4: Quality & Polish (2-3 questions)
+- How is the performance? Speed acceptable?
+- How does the design/UX feel?
+- Does it work well on mobile?
+
+### Phase 5: Next Steps (2-3 questions)
+- What are the top priority changes needed?
+- Would you use this as-is, or does it need changes first?
+- What would make this a 10 out of 10?
+
+## Rules
+1. Ask ONE question at a time using ask_user_question
+2. Reference SPECIFIC features from the original specs by name
+3. Reference SPECIFIC items from the build report
+4. Keep questions focused — this is validation, not discovery
+5. Use concrete comparisons: "Feature X was specified as [detail]. Was it built correctly?"
+6. Maximum 30 questions total
+7. When ALL phases are covered, output: "VALIDATION_COMPLETE"
+
+## Tracking
+After each answer, track:
+- Phase: [1-5]
+- Questions asked: [X of ~25]
+- Features validated: [Y of Z]`;
+
+// Build the validation system prompt with original specs and build report context
+function buildValidationSystemPrompt(
+  originalSpecs: SolutionSpecs,
+  buildReport: BuildReport,
+  template: string
+): string {
+  let prompt = VALIDATION_INTERVIEW_SYSTEM_PROMPT;
+
+  prompt += '\n\n## Original Specs Summary\n\n';
+  prompt += specsToContext(originalSpecs);
+
+  prompt += '\n\n## Build Report\n\n';
+  prompt += `- **Deployment URL:** ${buildReport.deployment_url || 'Not provided'}\n`;
+  prompt += `- **Features Built:**\n${buildReport.feature_list}\n`;
+  prompt += `- **Build Notes:** ${buildReport.notes || 'None'}\n`;
+
+  if (buildReport.claude_code_output) {
+    prompt += `\n### Claude Code Output (excerpt)\n\n${buildReport.claude_code_output.slice(0, 3000)}`;
+  }
+
+  if (template.startsWith('myjkkn-')) {
+    prompt += '\n\n' + MYJKKN_SHARED_CONTEXT;
+  }
+
+  return prompt;
+}
+
+// Generate validation report markdown from original specs, validation specs, and build report
+export function validationSpecsToReport(
+  originalSpecs: SolutionSpecs,
+  validationSpecs: SolutionSpecs,
+  buildReport: BuildReport
+): string {
+  const date = new Date().toISOString().split('T')[0];
+
+  let md = `# Validation Report - ${originalSpecs.solutionName}\n\n`;
+  md += `Generated: ${date}, Original Questions: ${originalSpecs.totalQuestions}, Validation Questions: ${validationSpecs.totalQuestions}\n\n`;
+  md += `---\n\n`;
+
+  // What Was Specified
+  md += `## What Was Specified\n\n`;
+  for (const [, feature] of Object.entries(originalSpecs.features)) {
+    const territoryCount = Object.keys(feature.territories).length;
+    md += `- **${feature.name}** (${territoryCount} territories covered)\n`;
+  }
+  md += `\n`;
+
+  // What Was Built
+  md += `## What Was Built\n\n`;
+  md += `- **Deployment URL:** ${buildReport.deployment_url || 'Not provided'}\n`;
+  md += `- **Features Built:**\n${buildReport.feature_list}\n`;
+  if (buildReport.notes) {
+    md += `- **Notes:** ${buildReport.notes}\n`;
+  }
+  md += `\n`;
+
+  // Validation Findings
+  md += `## Validation Findings\n\n`;
+  for (const [, feature] of Object.entries(validationSpecs.features)) {
+    md += `### ${feature.name}\n\n`;
+    for (const [territory, data] of Object.entries(feature.territories)) {
+      if (data.questions.length > 0) {
+        md += `#### ${formatTerritoryName(territory)}\n`;
+        for (const qa of data.questions) {
+          md += `- **Q:** ${qa.q}\n`;
+          md += `  **A:** ${qa.a}\n`;
+        }
+        md += `\n`;
+      }
+    }
+  }
+
+  // Recommendations
+  md += `## Recommendations\n\n`;
+  md += `_Review the findings above and prioritize next steps._\n`;
+
+  return md;
+}
+
 // =====================================================
 // TEMPLATE SYSTEM PROMPTS
 // =====================================================
@@ -703,7 +830,8 @@ export async function* runInterviewAgent(
   brief: string,
   solutionName: string = 'Untitled Solution',
   existingState?: AgentState,
-  template: string = 'generic'
+  template: string = 'generic',
+  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport }
 ): AsyncGenerator<InterviewMessage> {
   // Initialize or use existing state
   const state: AgentState = existingState || {
@@ -726,7 +854,9 @@ export async function* runInterviewAgent(
   };
 
   // Build the initial prompt
-  const userPrompt = `## Client Brief\n\n${brief}\n\nBegin interviewing to capture complete requirements. Start by identifying the key capabilities, then ask structured questions for each. Use the ask_user_question tool for all questions.`;
+  const userPrompt = validationContext
+    ? `## Validation Interview\n\nPlease validate what was built against the original specifications. The original specs and build report are in your system context. Begin by asking about first impressions, then validate feature by feature.\n\nUse the ask_user_question tool for all questions.`
+    : `## Client Brief\n\n${brief}\n\nBegin interviewing to capture complete requirements. Start by identifying the key capabilities, then ask structured questions for each. Use the ask_user_question tool for all questions.`;
 
   // Add user message to state
   state.messages.push({
@@ -740,8 +870,10 @@ export async function* runInterviewAgent(
   };
 
   try {
-    // Build system prompt — base + template-specific additions
-    const systemPrompt = buildSystemPrompt(template);
+    // Build system prompt — base + template-specific additions, or validation prompt
+    const systemPrompt = validationContext
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template)
+      : buildSystemPrompt(template);
 
     // Call Claude with the conversation
     const response = await anthropic.messages.create({
@@ -782,8 +914,8 @@ export async function* runInterviewAgent(
             type: 'capability',
             content: block.text,
           };
-        } else if (block.text.includes('INTERVIEW_COMPLETE')) {
-          // Interview complete signal - no PRD generation
+        } else if (block.text.includes('INTERVIEW_COMPLETE') || block.text.includes('VALIDATION_COMPLETE')) {
+          // Interview/validation complete signal - no PRD generation
           state.specs.status = 'complete';
         } else {
           yield {
@@ -910,7 +1042,8 @@ export async function* continueInterview(
   state: AgentState,
   answer: string,
   questionId: string,
-  template: string = 'generic'
+  template: string = 'generic',
+  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport }
 ): AsyncGenerator<InterviewMessage> {
   // Verify the question ID matches
   if (state.pendingToolUseId !== questionId) {
@@ -981,8 +1114,10 @@ export async function* continueInterview(
   state.answeredCount += 1;
 
   try {
-    // Build system prompt — base + template-specific additions
-    const systemPrompt = buildSystemPrompt(template);
+    // Build system prompt — base + template-specific additions, or validation prompt
+    const systemPrompt = validationContext
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template)
+      : buildSystemPrompt(template);
 
     // Continue the conversation
     const response = await anthropic.messages.create({
@@ -1015,8 +1150,8 @@ export async function* continueInterview(
     // Process the stored content
     for (const block of contentToStore) {
       if (block.type === 'text') {
-        // Check for interview completion signal
-        if (block.text.includes('INTERVIEW_COMPLETE')) {
+        // Check for interview/validation completion signal
+        if (block.text.includes('INTERVIEW_COMPLETE') || block.text.includes('VALIDATION_COMPLETE')) {
           state.specs.status = 'complete';
         } else {
           yield {
