@@ -99,7 +99,11 @@ export async function middleware(request: NextRequest) {
 
     // Handle auth routes - redirect to dashboard if already authenticated
     if (isAuthRoute && user) {
-      const redirectTo = request.nextUrl.searchParams.get('redirect') || '/admin';
+      let redirectTo = request.nextUrl.searchParams.get('redirect') || '/admin';
+      // Prevent open redirect: only allow relative paths starting with /
+      if (!redirectTo.startsWith('/') || redirectTo.startsWith('//')) {
+        redirectTo = '/admin';
+      }
       return NextResponse.redirect(new URL(redirectTo, request.url));
     }
 

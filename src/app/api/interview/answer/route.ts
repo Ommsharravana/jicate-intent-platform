@@ -84,7 +84,7 @@ export async function POST(request: Request) {
     const isComplete = messages.some(m => m.type === 'complete');
 
     // Get answer count from updated state or calculate it
-    const answeredCount = updatedState?.answeredCount || agentState.answeredCount + 1;
+    const answeredCount = updatedState?.answeredCount ?? agentState.answeredCount + 1;
 
     // Generate client summary and full specs markdown
     const clientSummary = updatedState?.specs ? specsToClientSummary(updatedState.specs) : null;

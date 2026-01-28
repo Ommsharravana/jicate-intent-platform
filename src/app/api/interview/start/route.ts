@@ -1,7 +1,14 @@
 // Start a new AI-powered interview
 import { NextResponse } from 'next/server';
 import { runInterviewAgent, InterviewMessage, AgentState, specsToClientSummary } from '@/lib/interview-agent';
-import { getProjectBySlug, getOrCreateSession, updateSession } from '@/lib/db';
+import { getProjectBySlug, getSessionByProjectIdWithToken, updateSession } from '@/lib/db';
+
+// Extract Bearer token from Authorization header
+function extractBearerToken(request: Request): string | null {
+  const authHeader = request.headers.get('Authorization');
+  if (!authHeader?.startsWith('Bearer ')) return null;
+  return authHeader.slice(7);
+}
 
 export async function POST(request: Request) {
   let body;
@@ -34,13 +41,25 @@ export async function POST(request: Request) {
     );
   }
 
-  // Get project and create session
+  // Validate session token (session is created server-side in page.tsx)
+  const sessionToken = extractBearerToken(request);
+  if (!sessionToken) {
+    return NextResponse.json(
+      { error: 'Authorization header with Bearer token is required' },
+      { status: 401 }
+    );
+  }
+
+  // Get project and validate session token
   const project = await getProjectBySlug(projectSlug);
   if (!project) {
     return NextResponse.json({ error: 'Project not found' }, { status: 404 });
   }
 
-  const session = await getOrCreateSession(project.id);
+  const session = await getSessionByProjectIdWithToken(project.id, sessionToken);
+  if (!session) {
+    return NextResponse.json({ error: 'Invalid session or token' }, { status: 401 });
+  }
 
   // Update session with brief
   await updateSession(session.id, {

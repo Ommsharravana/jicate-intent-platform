@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { getProjectById, updateProject, deleteProject, resetProjectSession } from '@/lib/db';
 import { specsToMarkdown, specsToClientSummary, AgentState } from '@/lib/interview-agent';
+import { deleteClientUser } from '@/lib/client-auth';
 
 // GET /api/admin/projects/[id] - Get project details
 export async function GET(
@@ -101,6 +102,15 @@ export async function DELETE(
   const { id } = await params;
 
   try {
+    // Get project first to find the client_user_id for auth cleanup
+    const project = await getProjectById(id);
+    if (!project) {
+      return NextResponse.json(
+        { error: 'Project not found' },
+        { status: 404 }
+      );
+    }
+
     const success = await deleteProject(id);
 
     if (!success) {
@@ -108,6 +118,11 @@ export async function DELETE(
         { error: 'Failed to delete project' },
         { status: 400 }
       );
+    }
+
+    // Clean up the Supabase auth user to avoid orphaned accounts
+    if (project.client_user_id) {
+      await deleteClientUser(project.client_user_id);
     }
 
     return NextResponse.json({

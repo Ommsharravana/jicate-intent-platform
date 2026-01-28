@@ -92,9 +92,14 @@ export function AgentInterviewFlow({
 
     try {
       // Call the start endpoint with the existing brief - it will return the next question
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (sessionToken) {
+        headers['Authorization'] = `Bearer ${sessionToken}`;
+      }
+
       const response = await fetch('/api/interview/start', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ projectSlug, brief: initialSession?.brief || brief }),
       });
 
@@ -155,9 +160,14 @@ export function AgentInterviewFlow({
     setThinkingStatus('Analyzing your brief and identifying capabilities...');
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (sessionToken) {
+        headers['Authorization'] = `Bearer ${sessionToken}`;
+      }
+
       const response = await fetch('/api/interview/start', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ projectSlug, brief }),
       });
 

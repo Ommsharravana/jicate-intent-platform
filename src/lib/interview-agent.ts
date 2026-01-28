@@ -498,8 +498,27 @@ function inferTerritory(question: string): string {
   if (q.includes('access') || q.includes('permission') || q.includes('allowed') || q.includes('restrict')) {
     return 'who_can_do_what';
   }
+  if (q.includes('today') || q.includes('current') || q.includes('existing') || q.includes('already')) {
+    return 'current_state';
+  }
+  if (q.includes('undo') || q.includes('retry') || q.includes('recover') || q.includes('back')) {
+    return 'recovery';
+  }
+  if (q.includes('edge') || q.includes('unusual') || q.includes('bulk') || q.includes('limit')) {
+    return 'edge_cases';
+  }
+  if (q.includes('display') || q.includes('show') || q.includes('see') || q.includes('screen') || q.includes('data')) {
+    return 'what_they_see';
+  }
+  if (q.includes('connect') || q.includes('integrat') || q.includes('external') || q.includes('api')) {
+    return 'connections';
+  }
+  if (q.includes('success') || q.includes('measure') || q.includes('metric') || q.includes('know it work')) {
+    return 'success';
+  }
 
-  return 'general';
+  // Fallback to a valid territory — current_state is the safest default
+  return 'current_state';
 }
 
 // Continue an interview with a user's answer - takes state from database
