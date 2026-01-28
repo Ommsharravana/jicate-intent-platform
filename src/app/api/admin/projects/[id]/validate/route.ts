@@ -1,0 +1,322 @@
+// AI Validation API - FST Analysis of Intent Capture
+import { NextResponse } from 'next/server';
+import { getProjectById } from '@/lib/db';
+import Anthropic from '@anthropic-ai/sdk';
+
+const ALL_TERRITORIES = [
+  'true_goal',
+  'who_when',
+  'current_state',
+  'happy_path',
+  'sad_path',
+  'recovery',
+  'edge_cases',
+  'who_can_do_what',
+  'what_they_see',
+  'connections',
+  'success'
+];
+
+const TERRITORY_NAMES: Record<string, string> = {
+  true_goal: 'True Goal',
+  who_when: 'Who & When',
+  current_state: 'Current State',
+  happy_path: 'Happy Path',
+  sad_path: 'Sad Path (Errors)',
+  recovery: 'Recovery',
+  edge_cases: 'Edge Cases',
+  who_can_do_what: 'Permissions',
+  what_they_see: 'UI/Data Display',
+  connections: 'External Connections',
+  success: 'Success Criteria'
+};
+
+interface FeatureSpec {
+  name: string;
+  territories: Record<string, { questions: Array<{ q: string; a: string }> }>;
+  questionCount: number;
+}
+
+interface ProjectSpecs {
+  projectName: string;
+  features: Record<string, FeatureSpec>;
+  totalQuestions: number;
+  status: string;
+}
+
+// Calculate territory coverage for a project
+export function calculateTerritoryCoverage(specs: ProjectSpecs): {
+  overall: number;
+  byTerritory: Record<string, { covered: number; total: number; percentage: number }>;
+  byFeature: Record<string, { covered: string[]; missing: string[] }>;
+  gaps: string[];
+} {
+  const features = Object.values(specs.features);
+  const totalFeatures = features.length || 1;
+
+  // Track coverage across all features
+  const territoryCounts: Record<string, number> = {};
+  const byFeature: Record<string, { covered: string[]; missing: string[] }> = {};
+
+  for (const territory of ALL_TERRITORIES) {
+    territoryCounts[territory] = 0;
+  }
+
+  for (const feature of features) {
+    const covered: string[] = [];
+    const missing: string[] = [];
+
+    for (const territory of ALL_TERRITORIES) {
+      const hasQuestions = feature.territories[territory]?.questions?.length > 0;
+      if (hasQuestions) {
+        covered.push(territory);
+        territoryCounts[territory]++;
+      } else {
+        missing.push(territory);
+      }
+    }
+
+    byFeature[feature.name] = { covered, missing };
+  }
+
+  // Calculate by territory
+  const byTerritory: Record<string, { covered: number; total: number; percentage: number }> = {};
+  let totalCovered = 0;
+  const totalPossible = ALL_TERRITORIES.length * totalFeatures;
+
+  for (const territory of ALL_TERRITORIES) {
+    byTerritory[territory] = {
+      covered: territoryCounts[territory],
+      total: totalFeatures,
+      percentage: Math.round((territoryCounts[territory] / totalFeatures) * 100)
+    };
+    totalCovered += territoryCounts[territory];
+  }
+
+  // Identify critical gaps
+  const gaps: string[] = [];
+  for (const [featureName, coverage] of Object.entries(byFeature)) {
+    if (coverage.missing.length > 0) {
+      const criticalMissing = coverage.missing.filter(t =>
+        ['true_goal', 'happy_path', 'sad_path', 'permissions', 'success'].includes(t)
+      );
+      if (criticalMissing.length > 0) {
+        gaps.push(`${featureName}: Missing ${criticalMissing.map(t => TERRITORY_NAMES[t]).join(', ')}`);
+      }
+    }
+  }
+
+  return {
+    overall: totalPossible > 0 ? Math.round((totalCovered / totalPossible) * 100) : 0,
+    byTerritory,
+    byFeature,
+    gaps
+  };
+}
+
+// GET /api/admin/projects/[id]/validate - Get validation analysis
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+
+  try {
+    const project = await getProjectById(id);
+    if (!project) {
+      return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    }
+
+    // Get specs from session agent_state
+    const agentState = project.session?.agent_state as { specs?: ProjectSpecs } | null;
+    const specs = agentState?.specs;
+
+    if (!specs || specs.totalQuestions === 0) {
+      return NextResponse.json({
+        success: true,
+        coverage: {
+          overall: 0,
+          byTerritory: {},
+          byFeature: {},
+          gaps: ['Interview not started']
+        },
+        validation: null,
+        message: 'No interview data to validate'
+      });
+    }
+
+    const coverage = calculateTerritoryCoverage(specs);
+
+    return NextResponse.json({
+      success: true,
+      coverage,
+      specs: {
+        totalQuestions: specs.totalQuestions,
+        featuresCount: Object.keys(specs.features).length,
+        status: specs.status
+      }
+    });
+  } catch (error) {
+    console.error('Validation error:', error);
+    return NextResponse.json({ error: 'Failed to calculate coverage' }, { status: 500 });
+  }
+}
+
+// POST /api/admin/projects/[id]/validate - Run full AI validation
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+
+  try {
+    const project = await getProjectById(id);
+    if (!project) {
+      return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    }
+
+    // Get specs from session agent_state
+    const agentState = project.session?.agent_state as { specs?: ProjectSpecs } | null;
+    const specs = agentState?.specs;
+
+    if (!specs || specs.totalQuestions === 0) {
+      return NextResponse.json({
+        error: 'No interview data to validate. Start the interview first.'
+      }, { status: 400 });
+    }
+
+    const coverage = calculateTerritoryCoverage(specs);
+
+    // Build specs summary for AI analysis
+    let specsSummary = `# Project: ${specs.projectName}\n`;
+    specsSummary += `Total Questions: ${specs.totalQuestions}\n`;
+    specsSummary += `Features: ${Object.keys(specs.features).length}\n\n`;
+
+    for (const [featureKey, feature] of Object.entries(specs.features)) {
+      specsSummary += `## Feature: ${feature.name}\n`;
+      for (const [territory, data] of Object.entries(feature.territories)) {
+        if (data.questions?.length > 0) {
+          specsSummary += `### ${TERRITORY_NAMES[territory] || territory}\n`;
+          for (const qa of data.questions) {
+            specsSummary += `- Q: ${qa.q}\n  A: ${qa.a}\n`;
+          }
+        }
+      }
+      specsSummary += '\n';
+    }
+
+    // Run FST analysis with Claude
+    const anthropic = new Anthropic();
+
+    const validationPrompt = `You are an expert requirements analyst using First Principles + Systems Thinking (FST) methodology.
+
+Analyze these project requirements and determine if we have achieved 100% "User Intent to Computer Action" coverage.
+
+## FST Framework
+
+### What is "User Intent to Computer Action"?
+For every feature, we need complete clarity on:
+1. **What** the user wants to accomplish (true goal)
+2. **Who** can do it and **when** (permissions, timing)
+3. **How** they do it step-by-step (happy path)
+4. **What happens** when things go wrong (error handling)
+5. **What they see** (UI/data display)
+6. **How we know** it worked (success criteria)
+
+### The 11 Territories (JKKN Methodology)
+Each feature should cover ALL 11 territories:
+1. True Goal - WHY does this feature exist?
+2. Who & When - WHO uses it, WHEN?
+3. Current State - What exists TODAY?
+4. Happy Path - Step-by-step success flow
+5. Sad Path - Error scenarios
+6. Recovery - How to fix/undo errors
+7. Edge Cases - Unusual situations
+8. Permissions - Who can do what?
+9. UI/Data - What do users see?
+10. Connections - External systems
+11. Success Criteria - How do we measure success?
+
+## Current Coverage
+Overall: ${coverage.overall}%
+Gaps identified: ${coverage.gaps.length > 0 ? coverage.gaps.join('; ') : 'None'}
+
+## Project Specs
+${specsSummary}
+
+## Your Analysis Task
+
+Provide a comprehensive validation report:
+
+1. **Intent Capture Score** (0-100%): How completely have we captured user intent?
+
+2. **Territory Analysis**: For each territory, rate coverage (Complete/Partial/Missing)
+
+3. **Critical Gaps**: What MUST be clarified before building?
+
+4. **Ambiguity Risks**: What could be misinterpreted by developers?
+
+5. **Recommendation**: Can we confidently build from these specs?
+
+Format your response as JSON:
+{
+  "intentCaptureScore": <number 0-100>,
+  "verdict": "READY" | "NEEDS_WORK" | "INSUFFICIENT",
+  "verdictReason": "<one sentence explanation>",
+  "territoryAnalysis": {
+    "<territory>": {
+      "status": "complete" | "partial" | "missing",
+      "notes": "<brief explanation>"
+    }
+  },
+  "criticalGaps": ["<gap 1>", "<gap 2>"],
+  "ambiguityRisks": ["<risk 1>", "<risk 2>"],
+  "recommendations": ["<action 1>", "<action 2>"],
+  "strengthAreas": ["<strength 1>", "<strength 2>"]
+}`;
+
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 4000,
+      messages: [
+        { role: 'user', content: validationPrompt }
+      ]
+    });
+
+    // Parse the response
+    const responseText = response.content[0].type === 'text' ? response.content[0].text : '';
+
+    // Extract JSON from response
+    let validation;
+    try {
+      const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        validation = JSON.parse(jsonMatch[0]);
+      } else {
+        throw new Error('No JSON found in response');
+      }
+    } catch {
+      // If JSON parsing fails, create a structured response from the text
+      validation = {
+        intentCaptureScore: coverage.overall,
+        verdict: coverage.overall >= 80 ? 'READY' : coverage.overall >= 50 ? 'NEEDS_WORK' : 'INSUFFICIENT',
+        verdictReason: 'Analysis completed but response parsing failed',
+        rawAnalysis: responseText
+      };
+    }
+
+    return NextResponse.json({
+      success: true,
+      coverage,
+      validation,
+      specs: {
+        totalQuestions: specs.totalQuestions,
+        featuresCount: Object.keys(specs.features).length,
+        status: specs.status
+      }
+    });
+  } catch (error) {
+    console.error('AI Validation error:', error);
+    return NextResponse.json({ error: 'Failed to run AI validation' }, { status: 500 });
+  }
+}

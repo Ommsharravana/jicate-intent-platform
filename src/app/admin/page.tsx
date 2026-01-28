@@ -40,13 +40,52 @@ interface Project {
   specs?: ProjectSpecs | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | null;
 
 interface ClientCredentials {
   email: string;
   password: string;
   loginUrl: string;
 }
+
+interface TerritoryCoverage {
+  covered: number;
+  total: number;
+  percentage: number;
+}
+
+interface ValidationResult {
+  coverage: {
+    overall: number;
+    byTerritory: Record<string, TerritoryCoverage>;
+    byFeature: Record<string, { covered: string[]; missing: string[] }>;
+    gaps: string[];
+  };
+  validation?: {
+    intentCaptureScore: number;
+    verdict: 'READY' | 'NEEDS_WORK' | 'INSUFFICIENT';
+    verdictReason: string;
+    territoryAnalysis?: Record<string, { status: string; notes: string }>;
+    criticalGaps?: string[];
+    ambiguityRisks?: string[];
+    recommendations?: string[];
+    strengthAreas?: string[];
+  };
+}
+
+const TERRITORY_NAMES: Record<string, string> = {
+  true_goal: 'True Goal',
+  who_when: 'Who & When',
+  current_state: 'Current State',
+  happy_path: 'Happy Path',
+  sad_path: 'Sad Path',
+  recovery: 'Recovery',
+  edge_cases: 'Edge Cases',
+  who_can_do_what: 'Permissions',
+  what_they_see: 'UI/Data',
+  connections: 'Connections',
+  success: 'Success Criteria'
+};
 
 export default function AdminDashboard() {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -59,6 +98,8 @@ export default function AdminDashboard() {
   const [specsLoading, setSpecsLoading] = useState(false);
   const [specsError, setSpecsError] = useState<string | null>(null);
   const [clientCredentials, setClientCredentials] = useState<ClientCredentials | null>(null);
+  const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
+  const [validationLoading, setValidationLoading] = useState(false);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -259,6 +300,32 @@ export default function AdminDashboard() {
     setModalMode('create');
   };
 
+  const handleValidate = async (project: Project, runFullValidation: boolean = false) => {
+    setSelectedProject(project);
+    setValidationResult(null);
+    setValidationLoading(true);
+    setModalMode('validate');
+
+    try {
+      const res = await fetch(`/api/admin/projects/${project.id}/validate`, {
+        method: runFullValidation ? 'POST' : 'GET',
+      });
+      const data = await res.json();
+      if (data.success) {
+        setValidationResult(data);
+      } else {
+        alert(data.error || 'Failed to validate project');
+        setModalMode(null);
+      }
+    } catch (err) {
+      console.error('Validation error:', err);
+      alert('Failed to run validation');
+      setModalMode(null);
+    } finally {
+      setValidationLoading(false);
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed':
@@ -386,9 +453,19 @@ export default function AdminDashboard() {
                     </td>
                     <td className="py-3 px-4">
                       {project.specs ? (
-                        <div>
-                          <div className="text-sm font-medium">
-                            {project.specs.totalQuestions} questions
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 bg-gray-200 rounded-full h-2 w-24">
+                              <div
+                                className={`h-2 rounded-full ${
+                                  project.specs.status === 'complete' ? 'bg-green-500' : 'bg-blue-500'
+                                }`}
+                                style={{ width: `${Math.min(100, (project.specs.totalQuestions / 60) * 100)}%` }}
+                              />
+                            </div>
+                            <span className="text-xs text-gray-500">
+                              {project.specs.totalQuestions}q
+                            </span>
                           </div>
                           <div className="text-xs text-gray-500">
                             {project.specs.featuresCount} features
@@ -399,14 +476,22 @@ export default function AdminDashboard() {
                       )}
                     </td>
                     <td className="py-3 px-4">
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         {project.specs && project.specs.totalQuestions > 0 && (
-                          <button
-                            onClick={() => handleViewSpecs(project)}
-                            className="text-sm text-blue-600 hover:underline"
-                          >
-                            View Specs
-                          </button>
+                          <>
+                            <button
+                              onClick={() => handleViewSpecs(project)}
+                              className="text-sm text-blue-600 hover:underline"
+                            >
+                              Specs
+                            </button>
+                            <button
+                              onClick={() => handleValidate(project, false)}
+                              className="text-sm text-purple-600 hover:underline font-medium"
+                            >
+                              Validate
+                            </button>
+                          </>
                         )}
                         <button
                           onClick={() => openEditModal(project)}
@@ -676,6 +761,134 @@ export default function AdminDashboard() {
                     setClientCredentials(null);
                   }}>
                     Done
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {/* Validation Modal */}
+            {modalMode === 'validate' && selectedProject && (
+              <>
+                <div className="flex justify-between items-start mb-4">
+                  <div>
+                    <h2 className="text-xl font-bold">{selectedProject.name}</h2>
+                    <p className="text-sm text-gray-500">Intent Capture Validation</p>
+                  </div>
+                </div>
+
+                {validationLoading && (
+                  <div className="py-12 text-center">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600 mx-auto mb-4" />
+                    <div className="text-gray-600">Analyzing intent capture coverage...</div>
+                  </div>
+                )}
+
+                {!validationLoading && validationResult && (
+                  <div className="space-y-6">
+                    {/* Overall Score */}
+                    <div className={`p-4 rounded-lg border-2 ${
+                      validationResult.coverage.overall >= 80 ? 'bg-green-50 border-green-200' :
+                      validationResult.coverage.overall >= 50 ? 'bg-yellow-50 border-yellow-200' :
+                      'bg-red-50 border-red-200'
+                    }`}>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="text-3xl font-bold">
+                            {validationResult.validation?.intentCaptureScore ?? validationResult.coverage.overall}%
+                          </div>
+                          <div className="text-sm text-gray-600">Intent Capture Score</div>
+                        </div>
+                        {validationResult.validation?.verdict && (
+                          <div className={`px-3 py-1 rounded-full text-sm font-medium ${
+                            validationResult.validation.verdict === 'READY' ? 'bg-green-200 text-green-800' :
+                            validationResult.validation.verdict === 'NEEDS_WORK' ? 'bg-yellow-200 text-yellow-800' :
+                            'bg-red-200 text-red-800'
+                          }`}>
+                            {validationResult.validation.verdict}
+                          </div>
+                        )}
+                      </div>
+                      {validationResult.validation?.verdictReason && (
+                        <p className="mt-2 text-sm text-gray-700">{validationResult.validation.verdictReason}</p>
+                      )}
+                    </div>
+
+                    {/* Territory Coverage */}
+                    <div>
+                      <h3 className="font-medium mb-3">Territory Coverage</h3>
+                      <div className="grid grid-cols-2 gap-2">
+                        {Object.entries(TERRITORY_NAMES).map(([key, name]) => {
+                          const coverage = validationResult.coverage.byTerritory[key];
+                          const status = validationResult.validation?.territoryAnalysis?.[key]?.status;
+                          return (
+                            <div key={key} className="flex items-center gap-2">
+                              <div className={`w-3 h-3 rounded-full ${
+                                status === 'complete' || (coverage?.percentage ?? 0) >= 80 ? 'bg-green-500' :
+                                status === 'partial' || (coverage?.percentage ?? 0) >= 40 ? 'bg-yellow-500' :
+                                'bg-red-500'
+                              }`} />
+                              <span className="text-sm flex-1">{name}</span>
+                              <span className="text-xs text-gray-500">{coverage?.percentage ?? 0}%</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Critical Gaps */}
+                    {(validationResult.validation?.criticalGaps?.length || validationResult.coverage.gaps.length > 0) && (
+                      <div>
+                        <h3 className="font-medium mb-2 text-red-700">Critical Gaps</h3>
+                        <ul className="list-disc list-inside text-sm text-red-600 space-y-1">
+                          {(validationResult.validation?.criticalGaps || validationResult.coverage.gaps).map((gap, i) => (
+                            <li key={i}>{gap}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* Recommendations */}
+                    {validationResult.validation?.recommendations && validationResult.validation.recommendations.length > 0 && (
+                      <div>
+                        <h3 className="font-medium mb-2 text-blue-700">Recommendations</h3>
+                        <ul className="list-disc list-inside text-sm text-blue-600 space-y-1">
+                          {validationResult.validation.recommendations.map((rec, i) => (
+                            <li key={i}>{rec}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* Strength Areas */}
+                    {validationResult.validation?.strengthAreas && validationResult.validation.strengthAreas.length > 0 && (
+                      <div>
+                        <h3 className="font-medium mb-2 text-green-700">Strengths</h3>
+                        <ul className="list-disc list-inside text-sm text-green-600 space-y-1">
+                          {validationResult.validation.strengthAreas.map((s, i) => (
+                            <li key={i}>{s}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex justify-between mt-6">
+                  {!validationLoading && validationResult && !validationResult.validation && (
+                    <Button
+                      variant="outline"
+                      onClick={() => handleValidate(selectedProject, true)}
+                      className="text-purple-600 border-purple-200 hover:bg-purple-50"
+                    >
+                      Run Full AI Analysis
+                    </Button>
+                  )}
+                  {(validationLoading || !validationResult || validationResult.validation) && <div />}
+                  <Button onClick={() => {
+                    setModalMode(null);
+                    setValidationResult(null);
+                  }}>
+                    Close
                   </Button>
                 </div>
               </>
