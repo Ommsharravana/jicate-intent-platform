@@ -236,9 +236,12 @@ function generateMyJKKNSections(specs: ProjectSpecs): string {
   md += `## Module Integration Map\n\n`;
 
   if (mentionedModules.length > 0) {
+    const displayName = specs.projectName.length > 22
+      ? specs.projectName.slice(0, 19) + '...'
+      : specs.projectName;
     md += `\`\`\`\n`;
     md += `┌─────────────────────────┐\n`;
-    md += `│  ${specs.projectName.padEnd(23)} │\n`;
+    md += `│  ${displayName.padEnd(22)} │\n`;
     md += `│  (NEW MODULE)           │\n`;
     md += `└───────────┬─────────────┘\n`;
     md += `            │\n`;
