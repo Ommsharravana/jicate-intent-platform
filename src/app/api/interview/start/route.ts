@@ -1,6 +1,6 @@
 // Start a new AI-powered interview
 import { NextResponse } from 'next/server';
-import { runInterviewAgent, InterviewMessage, AgentState, specsToClientSummary } from '@/lib/interview-agent';
+import { runInterviewAgent, InterviewMessage, AgentState, specsToClientSummary, specsToMarkdown } from '@/lib/interview-agent';
 import { getSolutionBySlug, getSessionBySolutionIdWithToken, updateSession } from '@/lib/db';
 
 // Extract Bearer token from Authorization header
@@ -59,6 +59,76 @@ export async function POST(request: Request) {
   const session = await getSessionBySolutionIdWithToken(solution.id, sessionToken);
   if (!session) {
     return NextResponse.json({ error: 'Invalid session or token' }, { status: 401 });
+  }
+
+  // RESUME CHECK: If session already has agent_state with a pending question,
+  // return it directly instead of creating a fresh interview (which would overwrite progress)
+  const existingAgentState = session.agent_state as unknown as AgentState | null;
+  if (existingAgentState && existingAgentState.messages && existingAgentState.messages.length > 0) {
+    // Case 1: Interview complete — return completion data
+    if (existingAgentState.specs?.status === 'complete' && !existingAgentState.pendingToolUseId) {
+      const clientSummary = specsToClientSummary(existingAgentState.specs);
+      const existingSpecsMarkdown = specsToMarkdown(existingAgentState.specs);
+      return NextResponse.json({
+        success: true,
+        sessionId: session.id,
+        sessionToken: session.session_token,
+        firstQuestion: null,
+        isComplete: true,
+        capabilities: [],
+        clientSummary,
+        specsMarkdown: existingSpecsMarkdown,
+        totalQuestions: existingAgentState.specs?.totalQuestions || 0,
+        messages: [],
+      });
+    }
+
+    // Case 2: Has pending question — resume by returning it
+    if (existingAgentState.pendingToolUseId) {
+      const lastMessage = existingAgentState.messages[existingAgentState.messages.length - 1];
+      if (lastMessage?.role === 'assistant' && Array.isArray(lastMessage.content)) {
+        const toolUseBlock = (lastMessage.content as Array<Record<string, unknown>>).find(
+          (b) => b.type === 'tool_use' && b.name === 'ask_user_question'
+        );
+        if (toolUseBlock) {
+          const input = toolUseBlock.input as {
+            question: string;
+            capability: string;
+            territory: string;
+            capability_number?: number;
+            total_capabilities?: number;
+            options: Array<{ label: string; description: string }>;
+            allow_multi_select?: boolean;
+          };
+          const clientSummary = existingAgentState.specs
+            ? specsToClientSummary(existingAgentState.specs)
+            : null;
+          return NextResponse.json({
+            success: true,
+            sessionId: session.id,
+            sessionToken: session.session_token,
+            firstQuestion: {
+              id: toolUseBlock.id,
+              question: input.question,
+              options: [
+                ...input.options,
+                { label: 'Something else...', description: 'I have a different answer' },
+              ],
+              territory: input.territory,
+              capability: input.capability,
+              capabilityNumber: input.capability_number,
+              totalCapabilities: input.total_capabilities,
+              allowMultiSelect: input.allow_multi_select || false,
+            },
+            capabilities: [],
+            clientSummary,
+            totalQuestions: existingAgentState.specs?.totalQuestions || 0,
+            messages: [],
+          });
+        }
+      }
+    }
+    // If we get here, state exists but is in an unexpected shape — fall through to fresh start
   }
 
   // Update session with brief (only set started_at on first start, not resume)
