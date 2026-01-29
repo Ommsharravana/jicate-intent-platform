@@ -78,7 +78,7 @@ interface Solution {
   builder_user_id?: string | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | null;
 
 interface ClientCredentials {
   email: string;
@@ -187,6 +187,7 @@ export default function AdminDashboard() {
   const [newBuilderCredentials, setNewBuilderCredentials] = useState<{ email: string; password: string } | null>(null);
   const [builderSaving, setBuilderSaving] = useState(false);
   const [roleUpdatingId, setRoleUpdatingId] = useState<string | null>(null);
+  const [builderClientsLoading, setBuilderClientsLoading] = useState(false);
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [selectedSolution, setSelectedSolution] = useState<Solution | null>(null);
   const [specsContent, setSpecsContent] = useState<string | null>(null);
@@ -724,6 +725,38 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleOpenBuilderClients = (builder: Builder) => {
+    setSelectedBuilder(builder);
+    setModalMode('manage_builder_clients');
+  };
+
+  const handleToggleClientAssignment = async (solutionId: string, currentBuilderId: string | null | undefined) => {
+    if (!selectedBuilder) return;
+
+    const newBuilderId = currentBuilderId === selectedBuilder.id ? null : selectedBuilder.id;
+    setBuilderClientsLoading(true);
+
+    try {
+      const res = await fetch(`/api/admin/solutions/${solutionId}/builder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ builder_user_id: newBuilderId }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        fetchSolutions();
+        fetchBuilders();
+      } else {
+        alert(data.error || 'Failed to update assignment');
+      }
+    } catch (err) {
+      console.error('Failed to update assignment:', err);
+      alert('Failed to connect to server');
+    } finally {
+      setBuilderClientsLoading(false);
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed':
@@ -1102,13 +1135,16 @@ export default function AdminDashboard() {
                           </select>
                         </td>
                         <td className="py-3 px-4">
-                          {builder.assigned_solutions > 0 ? (
-                            <span className="text-sm">
-                              {builder.assigned_solutions} client{builder.assigned_solutions > 1 ? 's' : ''}
-                            </span>
-                          ) : (
-                            <span className="text-gray-400 text-sm">None</span>
-                          )}
+                          <button
+                            onClick={() => handleOpenBuilderClients(builder)}
+                            className="text-sm text-blue-600 hover:underline"
+                          >
+                            {builder.assigned_solutions > 0 ? (
+                              <>{builder.assigned_solutions} client{builder.assigned_solutions > 1 ? 's' : ''}</>
+                            ) : (
+                              <span className="text-gray-400">Assign clients</span>
+                            )}
+                          </button>
                         </td>
                         <td className="py-3 px-4 text-sm text-gray-500">
                           {builder.last_sign_in_at
@@ -1958,6 +1994,78 @@ export default function AdminDashboard() {
                     disabled={builderSaving}
                   >
                     {builderSaving ? 'Deleting...' : 'Delete User'}
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {/* Manage Builder Clients Modal */}
+            {modalMode === 'manage_builder_clients' && selectedBuilder && (
+              <>
+                <h2 className="text-xl font-bold mb-1">Manage Assignments</h2>
+                <p className="text-sm text-gray-500 mb-4">
+                  {selectedBuilder.email} — Click to assign/unassign clients
+                </p>
+
+                <div className="space-y-2 max-h-[60vh] overflow-y-auto">
+                  {solutions.length === 0 ? (
+                    <p className="text-gray-500 text-center py-4">No clients available</p>
+                  ) : (
+                    solutions.map(solution => {
+                      const isAssigned = solution.builder_user_id === selectedBuilder.id;
+                      const assignedToOther = solution.builder_user_id && solution.builder_user_id !== selectedBuilder.id;
+                      const otherBuilderEmail = assignedToOther ? getBuilderEmail(solution.builder_user_id) : null;
+
+                      return (
+                        <div
+                          key={solution.id}
+                          className={`flex items-center justify-between p-3 rounded-lg border ${
+                            isAssigned
+                              ? 'bg-blue-50 border-blue-200'
+                              : assignedToOther
+                              ? 'bg-gray-50 border-gray-200'
+                              : 'bg-white border-gray-200 hover:border-blue-300'
+                          }`}
+                        >
+                          <div className="flex-1">
+                            <div className="font-medium">{solution.name}</div>
+                            <div className="text-xs text-gray-500">
+                              /s/{solution.slug}
+                              {solution.client_email && ` • ${solution.client_email}`}
+                            </div>
+                            {assignedToOther && otherBuilderEmail && (
+                              <div className="text-xs text-orange-600 mt-1">
+                                Assigned to {otherBuilderEmail.split('@')[0]}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            onClick={() => handleToggleClientAssignment(solution.id, solution.builder_user_id)}
+                            disabled={builderClientsLoading}
+                            className={`px-3 py-1.5 text-sm rounded ${
+                              builderClientsLoading
+                                ? 'opacity-50 cursor-wait'
+                                : isAssigned
+                                ? 'bg-blue-600 text-white hover:bg-blue-700'
+                                : assignedToOther
+                                ? 'bg-orange-100 text-orange-700 hover:bg-orange-200'
+                                : 'bg-gray-100 text-gray-700 hover:bg-blue-100 hover:text-blue-700'
+                            }`}
+                          >
+                            {isAssigned ? 'Assigned ✓' : assignedToOther ? 'Reassign' : 'Assign'}
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="flex justify-end mt-6">
+                  <Button onClick={() => {
+                    setModalMode(null);
+                    setSelectedBuilder(null);
+                  }}>
+                    Done
                   </Button>
                 </div>
               </>
