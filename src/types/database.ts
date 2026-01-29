@@ -70,10 +70,18 @@ export interface Solution {
   build_report: BuildReport | null;
   validation_report: string | null;
   spec_amendments: string | null; // Changes/additions after initial interview
-  builder_user_id: string | null; // Assigned builder (Supabase user ID)
-  builder_email?: string | null; // Joined from auth.users for display
+  builder_user_id: string | null; // Legacy: single builder (kept for backward compatibility)
+  builder_user_ids?: string[]; // Multiple assigned builders (from junction table)
+  builder_emails?: string[]; // Builder emails for display
   created_at: string;
   agency?: Agency;
+}
+
+// Junction table for many-to-many builder assignments
+export interface SolutionBuilderAssignment {
+  solution_id: string;
+  builder_user_id: string;
+  assigned_at: string;
 }
 
 // User context captured before interview starts

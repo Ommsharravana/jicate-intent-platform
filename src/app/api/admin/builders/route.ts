@@ -21,16 +21,15 @@ export async function GET() {
       return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 });
     }
 
-    // Get solution assignments count per builder
-    const { data: solutions } = await supabase
-      .from('intent_solutions')
-      .select('builder_user_id')
-      .not('builder_user_id', 'is', null);
+    // Get solution assignments count per builder from junction table
+    const { data: assignments } = await supabase
+      .from('solution_builder_assignments')
+      .select('builder_user_id');
 
     const assignmentCounts: Record<string, number> = {};
-    solutions?.forEach(s => {
-      if (s.builder_user_id) {
-        assignmentCounts[s.builder_user_id] = (assignmentCounts[s.builder_user_id] || 0) + 1;
+    assignments?.forEach(a => {
+      if (a.builder_user_id) {
+        assignmentCounts[a.builder_user_id] = (assignmentCounts[a.builder_user_id] || 0) + 1;
       }
     });
 

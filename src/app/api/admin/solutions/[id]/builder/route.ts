@@ -1,6 +1,7 @@
-// Assign a builder to a solution (admin only)
+// Manage builder assignments for a solution (admin only)
+// Supports many-to-many: multiple builders per solution
 import { NextResponse } from 'next/server';
-import { assignBuilder, getSolutionById } from '@/lib/db';
+import { addBuilderToSolution, removeBuilderFromSolution, getSolutionById } from '@/lib/db';
 import { getServerSession } from '@/lib/auth';
 
 export async function POST(
@@ -18,7 +19,10 @@ export async function POST(
 
     const { id } = await params;
     const body = await request.json();
-    const { builder_user_id } = body as { builder_user_id: string | null };
+    const { builder_user_id, action = 'add' } = body as {
+      builder_user_id: string | null;
+      action?: 'add' | 'remove';
+    };
 
     // Validate solution exists
     const solution = await getSolutionById(id);
@@ -26,23 +30,37 @@ export async function POST(
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
     }
 
-    // Assign builder (can be null to unassign)
-    const success = await assignBuilder(id, builder_user_id);
+    // Handle null builder_user_id as remove action (backward compatibility)
+    if (builder_user_id === null) {
+      return NextResponse.json({
+        success: true,
+        message: 'No action taken (builder_user_id is null)',
+      });
+    }
+
+    // Add or remove builder
+    let success: boolean;
+    if (action === 'remove') {
+      success = await removeBuilderFromSolution(id, builder_user_id);
+    } else {
+      success = await addBuilderToSolution(id, builder_user_id);
+    }
+
     if (!success) {
       return NextResponse.json(
-        { error: 'Failed to assign builder' },
+        { error: `Failed to ${action} builder` },
         { status: 500 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: builder_user_id ? 'Builder assigned' : 'Builder unassigned',
+      message: action === 'remove' ? 'Builder removed' : 'Builder added',
     });
   } catch (error) {
-    console.error('Failed to assign builder:', error);
+    console.error('Failed to manage builder assignment:', error);
     return NextResponse.json(
-      { error: 'Failed to assign builder' },
+      { error: 'Failed to manage builder assignment' },
       { status: 500 }
     );
   }

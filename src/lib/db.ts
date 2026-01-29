@@ -1125,6 +1125,20 @@ export async function getUserRole(userId: string): Promise<PlatformRole> {
 export async function getSolutionsForUser(userId: string, role: PlatformRole): Promise<SolutionWithSession[]> {
   const supabase = getSupabase();
 
+  // For builders, first get their assigned solution IDs from junction table
+  let assignedSolutionIds: string[] | null = null;
+  if (role === 'builder') {
+    const { data: assignments } = await supabase
+      .from('solution_builder_assignments')
+      .select('solution_id')
+      .eq('builder_user_id', userId);
+
+    assignedSolutionIds = assignments?.map(a => a.solution_id) || [];
+    if (assignedSolutionIds.length === 0) {
+      return []; // No assignments, return empty
+    }
+  }
+
   // Build query based on role
   let query = supabase
     .from('intent_solutions')
@@ -1135,8 +1149,8 @@ export async function getSolutionsForUser(userId: string, role: PlatformRole): P
     .order('created_at', { ascending: false });
 
   // Builders only see their assigned solutions
-  if (role === 'builder') {
-    query = query.eq('builder_user_id', userId);
+  if (role === 'builder' && assignedSolutionIds) {
+    query = query.in('id', assignedSolutionIds);
   }
 
   const { data: solutions, error } = await query;
@@ -1181,6 +1195,9 @@ export async function getSolutionsForUser(userId: string, role: PlatformRole): P
     }
   }
 
+  // Fetch builder assignments for all solutions
+  const builderAssignments = await getBuilderAssignments(solutionIds);
+
   // Build result with sessions and specs
   const solutionsWithSessions: SolutionWithSession[] = solutions.map(solution => {
     const session = sessionsBySolutionId.get(solution.id) || null;
@@ -1223,6 +1240,7 @@ export async function getSolutionsForUser(userId: string, role: PlatformRole): P
     return {
       ...solution,
       builder_user_id: solution.builder_user_id || null,
+      builder_user_ids: builderAssignments[solution.id] || [],
       session,
       specs,
       apiCost,
@@ -1233,10 +1251,74 @@ export async function getSolutionsForUser(userId: string, role: PlatformRole): P
   return solutionsWithSessions;
 }
 
-// Assign a builder to a solution (admin only)
+// Add a builder to a solution (many-to-many)
+export async function addBuilderToSolution(solutionId: string, builderUserId: string): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('solution_builder_assignments')
+    .upsert({
+      solution_id: solutionId,
+      builder_user_id: builderUserId,
+    }, { onConflict: 'solution_id,builder_user_id' });
+
+  if (error) {
+    console.error('Failed to add builder:', error);
+    return false;
+  }
+
+  return true;
+}
+
+// Remove a builder from a solution
+export async function removeBuilderFromSolution(solutionId: string, builderUserId: string): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('solution_builder_assignments')
+    .delete()
+    .eq('solution_id', solutionId)
+    .eq('builder_user_id', builderUserId);
+
+  if (error) {
+    console.error('Failed to remove builder:', error);
+    return false;
+  }
+
+  return true;
+}
+
+// Get all builder assignments for solutions
+export async function getBuilderAssignments(solutionIds: string[]): Promise<Record<string, string[]>> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('solution_builder_assignments')
+    .select('solution_id, builder_user_id')
+    .in('solution_id', solutionIds);
+
+  if (error) {
+    console.error('Failed to get builder assignments:', error);
+    return {};
+  }
+
+  // Group by solution_id
+  const assignments: Record<string, string[]> = {};
+  for (const row of data || []) {
+    if (!assignments[row.solution_id]) {
+      assignments[row.solution_id] = [];
+    }
+    assignments[row.solution_id].push(row.builder_user_id);
+  }
+
+  return assignments;
+}
+
+// Legacy: Assign a single builder (for backward compatibility)
 export async function assignBuilder(solutionId: string, builderUserId: string | null): Promise<boolean> {
   const supabase = getSupabase();
 
+  // Also update the legacy column for backward compatibility
   const { error } = await supabase
     .from('intent_solutions')
     .update({ builder_user_id: builderUserId })
