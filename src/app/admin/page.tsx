@@ -212,6 +212,19 @@ export default function AdminDashboard() {
   const [specAmendments, setSpecAmendments] = useState<string>('');
   const [amendmentsSaving, setAmendmentsSaving] = useState(false);
 
+  // Deep Dive state
+  const [deepDiveQuestions, setDeepDiveQuestions] = useState<Array<{
+    id: string;
+    gap: string;
+    question: string;
+    context: string;
+    territory: string;
+  }>>([]);
+  const [deepDiveAnswers, setDeepDiveAnswers] = useState<Record<string, string>>({});
+  const [deepDiveLoading, setDeepDiveLoading] = useState(false);
+  const [deepDiveSaving, setDeepDiveSaving] = useState(false);
+  const [deepDiveMode, setDeepDiveMode] = useState(false);
+
   // Form state
   const [formData, setFormData] = useState({
     name: '',
@@ -461,6 +474,97 @@ export default function AdminDashboard() {
       setModalMode(null);
     } finally {
       setValidationLoading(false);
+    }
+  };
+
+  // Deep Dive: Generate targeted questions from gaps
+  const handleStartDeepDive = async () => {
+    if (!selectedSolution || !validationResult) return;
+
+    const gaps = validationResult.validation?.criticalGaps || validationResult.coverage.gaps;
+    const recommendations = validationResult.validation?.recommendations || [];
+
+    if (gaps.length === 0) {
+      alert('No gaps identified to address');
+      return;
+    }
+
+    setDeepDiveLoading(true);
+    setDeepDiveMode(true);
+    setDeepDiveQuestions([]);
+    setDeepDiveAnswers({});
+
+    try {
+      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/deep-dive`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gaps, recommendations }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setDeepDiveQuestions(data.questions);
+        // Initialize empty answers
+        const initialAnswers: Record<string, string> = {};
+        data.questions.forEach((q: { id: string }) => {
+          initialAnswers[q.id] = '';
+        });
+        setDeepDiveAnswers(initialAnswers);
+      } else {
+        alert(data.error || 'Failed to generate deep dive questions');
+        setDeepDiveMode(false);
+      }
+    } catch (err) {
+      console.error('Deep dive error:', err);
+      alert('Failed to start deep dive');
+      setDeepDiveMode(false);
+    } finally {
+      setDeepDiveLoading(false);
+    }
+  };
+
+  // Deep Dive: Save answers and append to specs
+  const handleSaveDeepDive = async () => {
+    if (!selectedSolution || deepDiveQuestions.length === 0) return;
+
+    // Check that all questions have answers
+    const unanswered = deepDiveQuestions.filter(q => !deepDiveAnswers[q.id]?.trim());
+    if (unanswered.length > 0) {
+      alert(`Please answer all questions. ${unanswered.length} unanswered.`);
+      return;
+    }
+
+    setDeepDiveSaving(true);
+
+    try {
+      const answers = deepDiveQuestions.map(q => ({
+        questionId: q.id,
+        gap: q.gap,
+        question: q.question,
+        answer: deepDiveAnswers[q.id],
+        territory: q.territory,
+      }));
+
+      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/deep-dive/answers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answers }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert(`Deep dive complete! ${answers.length} clarifications added to specs.`);
+        setDeepDiveMode(false);
+        setDeepDiveQuestions([]);
+        setDeepDiveAnswers({});
+        // Re-run validation to see improved score
+        handleValidate(selectedSolution, true);
+      } else {
+        alert(data.error || 'Failed to save deep dive answers');
+      }
+    } catch (err) {
+      console.error('Save deep dive error:', err);
+      alert('Failed to save deep dive answers');
+    } finally {
+      setDeepDiveSaving(false);
     }
   };
 
@@ -1571,24 +1675,106 @@ export default function AdminDashboard() {
                   </div>
                 )}
 
-                <div className="flex justify-between mt-6">
-                  {!validationLoading && validationResult && !validationResult.validation && (
-                    <Button
-                      variant="outline"
-                      onClick={() => handleValidate(selectedSolution, true)}
-                      className="text-purple-600 border-purple-200 hover:bg-purple-50"
-                    >
-                      Run Full AI Analysis
+                {/* Deep Dive Mode - Q&A Interface */}
+                {deepDiveMode && (
+                  <div className="mt-6 border-t pt-6">
+                    <h3 className="font-bold text-lg mb-4 text-purple-700">Deep Dive: Address Gaps</h3>
+
+                    {deepDiveLoading && (
+                      <div className="py-8 text-center">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600 mx-auto mb-4" />
+                        <div className="text-gray-600">Generating targeted questions...</div>
+                      </div>
+                    )}
+
+                    {!deepDiveLoading && deepDiveQuestions.length > 0 && (
+                      <div className="space-y-6 max-h-[40vh] overflow-y-auto">
+                        {deepDiveQuestions.map((q, index) => (
+                          <div key={q.id} className="bg-gray-50 rounded-lg p-4">
+                            <div className="flex items-start gap-2 mb-2">
+                              <span className="bg-purple-100 text-purple-700 text-xs px-2 py-1 rounded">
+                                Q{index + 1}
+                              </span>
+                              <span className="text-xs text-gray-500 bg-gray-200 px-2 py-1 rounded">
+                                {q.territory}
+                              </span>
+                            </div>
+                            <p className="text-sm text-gray-500 mb-1">Gap: {q.gap}</p>
+                            <p className="font-medium mb-2">{q.question}</p>
+                            <p className="text-xs text-gray-400 mb-3">{q.context}</p>
+                            <textarea
+                              value={deepDiveAnswers[q.id] || ''}
+                              onChange={(e) => setDeepDiveAnswers(prev => ({
+                                ...prev,
+                                [q.id]: e.target.value
+                              }))}
+                              placeholder="Enter your answer..."
+                              className="w-full border rounded-lg p-3 text-sm min-h-[80px]"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex justify-between mt-4">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setDeepDiveMode(false);
+                          setDeepDiveQuestions([]);
+                          setDeepDiveAnswers({});
+                        }}
+                      >
+                        Cancel Deep Dive
+                      </Button>
+                      <Button
+                        onClick={handleSaveDeepDive}
+                        disabled={deepDiveSaving || deepDiveQuestions.length === 0}
+                        className="bg-purple-600 hover:bg-purple-700 text-white"
+                      >
+                        {deepDiveSaving ? 'Saving...' : 'Save & Re-validate'}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Action Buttons */}
+                {!deepDiveMode && (
+                  <div className="flex justify-between mt-6">
+                    <div className="flex gap-2">
+                      {!validationLoading && validationResult && !validationResult.validation && (
+                        <Button
+                          variant="outline"
+                          onClick={() => handleValidate(selectedSolution, true)}
+                          className="text-purple-600 border-purple-200 hover:bg-purple-50"
+                        >
+                          Run Full AI Analysis
+                        </Button>
+                      )}
+                      {/* Deep Dive button - shown when validation has gaps */}
+                      {!validationLoading && validationResult?.validation &&
+                       ((validationResult.validation.criticalGaps?.length ?? 0) > 0 ||
+                        validationResult.coverage.gaps.length > 0) && (
+                        <Button
+                          variant="outline"
+                          onClick={handleStartDeepDive}
+                          className="text-orange-600 border-orange-200 hover:bg-orange-50"
+                        >
+                          Deep Dive: Address Gaps
+                        </Button>
+                      )}
+                    </div>
+                    <Button onClick={() => {
+                      setModalMode(null);
+                      setValidationResult(null);
+                      setDeepDiveMode(false);
+                      setDeepDiveQuestions([]);
+                      setDeepDiveAnswers({});
+                    }}>
+                      Close
                     </Button>
-                  )}
-                  {(validationLoading || !validationResult || validationResult.validation) && <div />}
-                  <Button onClick={() => {
-                    setModalMode(null);
-                    setValidationResult(null);
-                  }}>
-                    Close
-                  </Button>
-                </div>
+                  </div>
+                )}
               </>
             )}
 
