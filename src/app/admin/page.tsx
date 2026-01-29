@@ -762,7 +762,7 @@ export default function AdminDashboard() {
                 onClick={() => setActiveTab('solutions')}
                 className={`text-2xl font-bold ${activeTab === 'solutions' ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
               >
-                Solutions
+                Clients
               </button>
               <span className="text-gray-300">|</span>
               <button
@@ -778,16 +778,16 @@ export default function AdminDashboard() {
           <p className="text-sm text-gray-500">
             {activeTab === 'solutions' ? (
               <>
-                {solutions.length} {userRole === 'builder' ? 'assigned ' : ''}solutions
+                {solutions.length} {userRole === 'builder' ? 'assigned ' : ''}client{solutions.length !== 1 ? 's' : ''}
                 {userRole === 'builder' && <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">Builder View</span>}
               </>
             ) : (
-              <>{builders.length} platform users</>
+              <>{builders.length} builder{builders.length !== 1 ? 's' : ''}</>
             )}
           </p>
         </div>
         {userRole === 'admin' && activeTab === 'solutions' && (
-          <Button onClick={openCreateModal}>+ New Solution</Button>
+          <Button onClick={openCreateModal}>+ New Client</Button>
         )}
         {userRole === 'admin' && activeTab === 'builders' && (
           <Button onClick={() => {
@@ -805,7 +805,7 @@ export default function AdminDashboard() {
             <Card>
               <CardContent className="pt-6">
                 <div className="text-2xl font-bold">{solutions.length}</div>
-                <div className="text-sm text-gray-500">Total Solutions</div>
+                <div className="text-sm text-gray-500">Total Clients</div>
               </CardContent>
             </Card>
             <Card>
@@ -837,15 +837,15 @@ export default function AdminDashboard() {
       {/* Solutions Table */}
       <Card>
         <CardHeader>
-          <CardTitle>All Solutions</CardTitle>
+          <CardTitle>All Clients</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b">
-                  <th className="text-left py-3 px-4 font-medium text-gray-600">Solution</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Client</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-600">Contact</th>
                   {userRole === 'admin' && (
                     <th className="text-left py-3 px-4 font-medium text-gray-600">Builder</th>
                   )}
@@ -860,8 +860,8 @@ export default function AdminDashboard() {
                   <tr>
                     <td colSpan={userRole === 'admin' ? 7 : 6} className="py-8 text-center text-gray-500">
                       {userRole === 'admin'
-                        ? 'No solutions yet. Click "+ New Solution" to create your first solution.'
-                        : 'No solutions assigned to you yet.'}
+                        ? 'No clients yet. Click "+ New Client" to add your first client.'
+                        : 'No clients assigned to you yet.'}
                     </td>
                   </tr>
                 )}
@@ -1097,7 +1097,7 @@ export default function AdminDashboard() {
                         <td className="py-3 px-4">
                           {builder.assigned_solutions > 0 ? (
                             <span className="text-sm">
-                              {builder.assigned_solutions} solution{builder.assigned_solutions > 1 ? 's' : ''}
+                              {builder.assigned_solutions} client{builder.assigned_solutions > 1 ? 's' : ''}
                             </span>
                           ) : (
                             <span className="text-gray-400 text-sm">None</span>
@@ -1143,12 +1143,12 @@ export default function AdminDashboard() {
             {(modalMode === 'create' || modalMode === 'edit') && (
               <>
                 <h2 className="text-xl font-bold mb-4">
-                  {modalMode === 'create' ? 'Create New Solution' : 'Edit Solution'}
+                  {modalMode === 'create' ? 'Add New Client' : 'Edit Client'}
                 </h2>
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Solution Name *
+                      Client / Project Name *
                     </label>
                     <Input
                       value={formData.name}
@@ -1193,7 +1193,7 @@ export default function AdminDashboard() {
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Solution Template
+                          Project Template
                         </label>
                         <select
                           value={formData.template}
@@ -1242,7 +1242,7 @@ export default function AdminDashboard() {
                     Cancel
                   </Button>
                   <Button onClick={modalMode === 'create' ? handleCreate : handleUpdate}>
-                    {modalMode === 'create' ? 'Create Solution' : 'Save Changes'}
+                    {modalMode === 'create' ? 'Add Client' : 'Save Changes'}
                   </Button>
                 </div>
               </>
@@ -1293,13 +1293,13 @@ export default function AdminDashboard() {
             {/* Delete Confirmation Modal */}
             {modalMode === 'delete' && selectedSolution && (
               <>
-                <h2 className="text-xl font-bold text-red-600 mb-4">Delete Solution</h2>
+                <h2 className="text-xl font-bold text-red-600 mb-4">Delete Client</h2>
                 <p className="text-gray-600 mb-4">
                   Are you sure you want to delete <strong>{selectedSolution.name}</strong>?
                   This will permanently remove:
                 </p>
                 <ul className="list-disc list-inside text-gray-600 mb-4">
-                  <li>The solution configuration</li>
+                  <li>The client configuration</li>
                   <li>All interview sessions and progress</li>
                   <li>All collected specs and data</li>
                 </ul>
@@ -1312,7 +1312,7 @@ export default function AdminDashboard() {
                     className="bg-red-600 hover:bg-red-700"
                     onClick={handleDelete}
                   >
-                    Delete Solution
+                    Delete Client
                   </Button>
                 </div>
               </>
@@ -1321,7 +1321,7 @@ export default function AdminDashboard() {
             {/* Client Credentials Modal */}
             {modalMode === 'credentials' && clientCredentials && (
               <>
-                <h2 className="text-xl font-bold text-green-600 mb-4">Solution Created Successfully!</h2>
+                <h2 className="text-xl font-bold text-green-600 mb-4">Client Created Successfully!</h2>
                 <p className="text-gray-600 mb-4">
                   Share these credentials with your client so they can complete the interview at their convenience.
                 </p>
@@ -1775,7 +1775,7 @@ export default function AdminDashboard() {
                       ))}
                     </select>
                     <p className="text-xs text-gray-500 mt-1">
-                      Builders can only see and manage their assigned solutions.
+                      Builders can only see and manage their assigned clients.
                     </p>
                   </div>
 
@@ -1834,7 +1834,7 @@ export default function AdminDashboard() {
                       onChange={e => setNewBuilderData({ ...newBuilderData, role: e.target.value as UserRole })}
                       className="w-full border rounded-md px-3 py-2"
                     >
-                      <option value="builder">Builder (can only see assigned solutions)</option>
+                      <option value="builder">Builder (can only see assigned clients)</option>
                       <option value="admin">Admin (full access)</option>
                     </select>
                   </div>
@@ -1935,7 +1935,7 @@ export default function AdminDashboard() {
                 {selectedBuilder.assigned_solutions > 0 && (
                   <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
                     <p className="text-sm text-yellow-800">
-                      <strong>Note:</strong> This user has {selectedBuilder.assigned_solutions} assigned solution(s).
+                      <strong>Note:</strong> This user has {selectedBuilder.assigned_solutions} assigned client(s).
                       These will be unassigned automatically.
                     </p>
                   </div>
