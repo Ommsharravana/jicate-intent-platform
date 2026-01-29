@@ -41,6 +41,12 @@ export async function POST(
   const { id } = await params;
 
   try {
+    // Verify solution exists first
+    const solution = await getSolutionById(id);
+    if (!solution) {
+      return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
+    }
+
     const body = await request.json();
     const { deployment_url, feature_list, claude_code_output, notes } = body;
 
