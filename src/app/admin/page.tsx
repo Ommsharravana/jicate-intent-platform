@@ -177,7 +177,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedBuilderIds, setSelectedBuilderIds] = useState<string[]>([]);
-  const [builderAssigning, setBuilderAssigning] = useState(false);
+  const [assigningBuilderId, setAssigningBuilderId] = useState<string | null>(null);
 
   // Tabs and Builders state
   const [activeTab, setActiveTab] = useState<AdminTab>('solutions');
@@ -618,10 +618,11 @@ export default function AdminDashboard() {
 
   const handleToggleBuilderForSolution = async (builderId: string) => {
     if (!selectedSolution) return;
-    setBuilderAssigning(true);
+    if (assigningBuilderId) return; // Prevent concurrent assignments
 
     const isCurrentlyAssigned = selectedBuilderIds.includes(builderId);
     const action = isCurrentlyAssigned ? 'remove' : 'add';
+    setAssigningBuilderId(builderId);
 
     try {
       const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/builder`, {
@@ -646,7 +647,7 @@ export default function AdminDashboard() {
       console.error('Failed to update assignment:', err);
       alert('Failed to connect to server. Please try again.');
     } finally {
-      setBuilderAssigning(false);
+      setAssigningBuilderId(null);
     }
   };
 
@@ -1842,16 +1843,18 @@ export default function AdminDashboard() {
                           </div>
                           <button
                             onClick={() => handleToggleBuilderForSolution(user.id)}
-                            disabled={builderAssigning}
+                            disabled={assigningBuilderId !== null}
                             className={`px-3 py-1.5 text-sm rounded ${
-                              builderAssigning
+                              assigningBuilderId === user.id
                                 ? 'opacity-50 cursor-wait'
+                                : assigningBuilderId !== null
+                                ? 'opacity-30 cursor-not-allowed'
                                 : isAssigned
                                 ? 'bg-blue-600 text-white hover:bg-blue-700'
                                 : 'bg-gray-100 text-gray-700 hover:bg-blue-100 hover:text-blue-700'
                             }`}
                           >
-                            {isAssigned ? 'Assigned ✓' : 'Assign'}
+                            {assigningBuilderId === user.id ? 'Saving...' : isAssigned ? 'Assigned ✓' : 'Assign'}
                           </button>
                         </div>
                       );

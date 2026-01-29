@@ -1290,6 +1290,10 @@ export async function removeBuilderFromSolution(solutionId: string, builderUserI
 
 // Get all builder assignments for solutions
 export async function getBuilderAssignments(solutionIds: string[]): Promise<Record<string, string[]>> {
+  if (solutionIds.length === 0) {
+    return {}; // Early return for empty array to avoid .in() with empty list
+  }
+
   const supabase = getSupabase();
 
   const { data, error } = await supabase
