@@ -78,7 +78,7 @@ interface Solution {
   builder_user_id?: string | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | 'assign_builder' | 'create_builder' | 'edit_builder' | 'delete_builder' | 'builder_credentials' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | null;
 
 interface ClientCredentials {
   email: string;
@@ -186,6 +186,7 @@ export default function AdminDashboard() {
   const [newBuilderData, setNewBuilderData] = useState({ email: '', role: 'builder' as UserRole });
   const [newBuilderCredentials, setNewBuilderCredentials] = useState<{ email: string; password: string } | null>(null);
   const [builderSaving, setBuilderSaving] = useState(false);
+  const [roleUpdatingId, setRoleUpdatingId] = useState<string | null>(null);
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [selectedSolution, setSelectedSolution] = useState<Solution | null>(null);
   const [specsContent, setSpecsContent] = useState<string | null>(null);
@@ -677,6 +678,7 @@ export default function AdminDashboard() {
   };
 
   const handleUpdateBuilderRole = async (builderId: string, newRole: UserRole) => {
+    setRoleUpdatingId(builderId);
     try {
       const res = await fetch(`/api/admin/builders/${builderId}`, {
         method: 'PATCH',
@@ -693,6 +695,8 @@ export default function AdminDashboard() {
     } catch (err) {
       console.error('Failed to update role:', err);
       alert('Failed to connect to server');
+    } finally {
+      setRoleUpdatingId(null);
     }
   };
 
@@ -1084,8 +1088,11 @@ export default function AdminDashboard() {
                           <select
                             value={builder.role}
                             onChange={(e) => handleUpdateBuilderRole(builder.id, e.target.value as UserRole)}
+                            disabled={roleUpdatingId === builder.id}
                             className={`text-xs px-2 py-1 rounded border ${
-                              builder.role === 'admin'
+                              roleUpdatingId === builder.id
+                                ? 'opacity-50 cursor-wait'
+                                : builder.role === 'admin'
                                 ? 'bg-purple-50 text-purple-700 border-purple-200'
                                 : 'bg-blue-50 text-blue-700 border-blue-200'
                             }`}

@@ -4,6 +4,13 @@ import { getServerSession } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import type { PlatformRole } from '@/types/database';
 
+// UUID validation regex
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isValidUUID(id: string): boolean {
+  return UUID_REGEX.test(id);
+}
+
 // GET /api/admin/builders/[id] - Get single builder with assigned solutions
 export async function GET(
   request: Request,
@@ -16,6 +23,11 @@ export async function GET(
     }
 
     const { id } = await params;
+
+    if (!isValidUUID(id)) {
+      return NextResponse.json({ error: 'Invalid user ID format' }, { status: 400 });
+    }
+
     const supabase = createServerClient();
 
     // Get user
@@ -59,6 +71,11 @@ export async function PATCH(
     }
 
     const { id } = await params;
+
+    if (!isValidUUID(id)) {
+      return NextResponse.json({ error: 'Invalid user ID format' }, { status: 400 });
+    }
+
     const body = await request.json();
     const { role } = body as { role: PlatformRole };
 
@@ -108,6 +125,10 @@ export async function DELETE(
     }
 
     const { id } = await params;
+
+    if (!isValidUUID(id)) {
+      return NextResponse.json({ error: 'Invalid user ID format' }, { status: 400 });
+    }
 
     // Prevent self-deletion
     if (id === session.user.id) {
