@@ -137,7 +137,18 @@ export async function DELETE(
 
     const supabase = createServerClient();
 
-    // First, unassign from all solutions
+    // First, remove from junction table (many-to-many assignments)
+    const { error: junctionError } = await supabase
+      .from('solution_builder_assignments')
+      .delete()
+      .eq('builder_user_id', id);
+
+    if (junctionError) {
+      console.error('Failed to remove from junction table:', junctionError);
+      // Continue anyway - user deletion is more important
+    }
+
+    // Also clean legacy builder_user_id column
     const { error: unassignError } = await supabase
       .from('intent_solutions')
       .update({ builder_user_id: null })
