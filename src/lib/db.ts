@@ -883,15 +883,33 @@ export async function updateSolution(
 }
 
 // Save validation cost for a solution (FST analysis)
+// Accumulates costs if validation is run multiple times
 export async function saveValidationCost(
   solutionId: string,
   cost: { inputTokens: number; outputTokens: number; totalCost: number; validatedAt: string }
 ): Promise<boolean> {
   const supabase = getSupabase();
 
+  // First, get existing cost to accumulate
+  const { data: existing } = await supabase
+    .from('intent_solutions')
+    .select('validation_cost')
+    .eq('id', solutionId)
+    .single();
+
+  const existingCost = existing?.validation_cost as { inputTokens: number; outputTokens: number; totalCost: number } | null;
+
+  // Accumulate costs if there's an existing validation
+  const accumulatedCost = existingCost ? {
+    inputTokens: existingCost.inputTokens + cost.inputTokens,
+    outputTokens: existingCost.outputTokens + cost.outputTokens,
+    totalCost: existingCost.totalCost + cost.totalCost,
+    validatedAt: cost.validatedAt, // Use latest timestamp
+  } : cost;
+
   const { error } = await supabase
     .from('intent_solutions')
-    .update({ validation_cost: cost })
+    .update({ validation_cost: accumulatedCost })
     .eq('id', solutionId);
 
   if (error) {

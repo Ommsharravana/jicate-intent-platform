@@ -1,6 +1,7 @@
 // AI Validation API - FST Analysis of Intent Capture
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveValidationCost } from '@/lib/db';
+import { getServerSession } from '@/lib/auth';
 import Anthropic from '@anthropic-ai/sdk';
 
 const ALL_TERRITORIES = [
@@ -122,6 +123,12 @@ export async function GET(
   const { id } = await params;
 
   try {
+    // Auth check - admin only (this endpoint costs money)
+    const session = await getServerSession();
+    if (!session || session.role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
     const solution = await getSolutionById(id);
     if (!solution) {
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
@@ -170,6 +177,12 @@ export async function POST(
   const { id } = await params;
 
   try {
+    // Auth check - admin only (this endpoint costs money)
+    const session = await getServerSession();
+    if (!session || session.role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
     const solution = await getSolutionById(id);
     if (!solution) {
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
