@@ -95,6 +95,7 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     status: data.status,
     build_report: data.build_report || null,
     validation_report: data.validation_report || null,
+    spec_amendments: data.spec_amendments || null,
     created_at: data.created_at,
     agency: data.agency,
   };
@@ -1070,6 +1071,23 @@ export async function saveValidationReport(solutionId: string, report: string): 
 
   if (error) {
     console.error('Failed to save validation report:', error);
+    return false;
+  }
+
+  return true;
+}
+
+// Save spec amendments (changes since original interview)
+export async function saveSpecAmendments(solutionId: string, amendments: string): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('intent_solutions')
+    .update({ spec_amendments: amendments })
+    .eq('id', solutionId);
+
+  if (error) {
+    console.error('Failed to save spec amendments:', error);
     return false;
   }
 

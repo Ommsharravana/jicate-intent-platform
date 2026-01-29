@@ -1,0 +1,80 @@
+// Admin API - Spec Amendments
+// GET: Retrieve current amendments
+// POST: Save spec amendments (changes since original interview)
+import { NextResponse } from 'next/server';
+import { getSolutionById, saveSpecAmendments } from '@/lib/db';
+
+// GET /api/admin/solutions/[id]/amendments - Get amendments
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+
+  try {
+    const solution = await getSolutionById(id);
+
+    if (!solution) {
+      return NextResponse.json(
+        { error: 'Solution not found' },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      amendments: solution.spec_amendments || null,
+    });
+  } catch (error) {
+    console.error('Failed to fetch amendments:', error);
+    return NextResponse.json(
+      { error: 'Failed to fetch amendments' },
+      { status: 500 }
+    );
+  }
+}
+
+// POST /api/admin/solutions/[id]/amendments - Save amendments
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+
+  try {
+    // Verify solution exists first
+    const solution = await getSolutionById(id);
+    if (!solution) {
+      return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
+    }
+
+    const body = await request.json();
+    const { amendments } = body;
+
+    if (typeof amendments !== 'string') {
+      return NextResponse.json(
+        { error: 'amendments must be a string' },
+        { status: 400 }
+      );
+    }
+
+    const success = await saveSpecAmendments(id, amendments);
+
+    if (!success) {
+      return NextResponse.json(
+        { error: 'Failed to save amendments' },
+        { status: 400 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+    });
+  } catch (error) {
+    console.error('Failed to save amendments:', error);
+    return NextResponse.json(
+      { error: 'Failed to save amendments' },
+      { status: 500 }
+    );
+  }
+}

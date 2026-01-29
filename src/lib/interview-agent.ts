@@ -482,6 +482,42 @@ Your questions MUST adapt based on previous answers. This is NOT a static questi
 
 The specs.md is being built from your questions. Better questions = better specs = better software.
 
+## CRITICAL: Handling "I Don't Know" Answers
+
+When user indicates uncertainty (says "I don't know", selects "Not sure", gives vague answer, or picks "Something else" without details):
+
+**DO NOT skip to the next question.** This is a learning opportunity.
+
+### The Protocol:
+1. **Acknowledge** - "That's a great question to think through."
+2. **Educate** - "Most solutions handle this in one of these ways:"
+3. **Present Options** - Give 2-3 concrete approaches with trade-offs:
+   - Option A: [approach] — **Trade-off:** [downside]
+   - Option B: [approach] — **Trade-off:** [downside]
+   - Option C: [approach] — **Trade-off:** [downside]
+4. **Re-ask** - "Which sounds closest to what you'd want?"
+5. **If still unsure** - Mark as "[DECISION PENDING]" and note: "To be decided during build"
+
+### Example:
+**User says:** "I don't know how notifications should work"
+
+**Bad response:** Move to next question
+
+**Good response:**
+"Notifications are important - let me help you think through this. Most apps handle it in one of these ways:
+
+1. **Email only** — Simple to implement, but users might miss urgent alerts
+2. **Push notifications** — Instant alerts, but requires app installation
+3. **Both with preferences** — Users choose what they want, but more complex to build
+
+Which sounds closest to your needs?"
+
+### Why This Matters:
+- Users often don't know they have options
+- "I don't know" usually means "I haven't considered this"
+- Educating during interview produces better specs than skipping
+- Even "[DECISION PENDING]" is better than missing the requirement entirely
+
 ## Enhanced Answer Capture
 
 ### Multi-Select Questions
@@ -574,12 +610,21 @@ After each answer, track:
 function buildValidationSystemPrompt(
   originalSpecs: SolutionSpecs,
   buildReport: BuildReport,
-  template: string
+  template: string,
+  specAmendments?: string | null
 ): string {
   let prompt = VALIDATION_INTERVIEW_SYSTEM_PROMPT;
 
   prompt += '\n\n## Original Specs Summary\n\n';
   prompt += specsToContext(originalSpecs);
+
+  // Include spec amendments if any (changes noted before validation)
+  if (specAmendments && specAmendments.trim()) {
+    prompt += '\n\n## Spec Amendments (Changes Since Original Interview)\n\n';
+    prompt += `The user noted these changes/additions AFTER the original interview but BEFORE validation:\n\n`;
+    prompt += specAmendments;
+    prompt += '\n\n**Important:** These amendments should be considered as part of the requirements when validating.\n';
+  }
 
   prompt += '\n\n## Build Report\n\n';
   prompt += `- **Deployment URL:** ${buildReport.deployment_url || 'Not provided'}\n`;
@@ -831,7 +876,7 @@ export async function* runInterviewAgent(
   solutionName: string = 'Untitled Solution',
   existingState?: AgentState,
   template: string = 'generic',
-  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport }
+  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null }
 ): AsyncGenerator<InterviewMessage> {
   // Initialize or use existing state
   const state: AgentState = existingState || {
@@ -872,7 +917,7 @@ export async function* runInterviewAgent(
   try {
     // Build system prompt — base + template-specific additions, or validation prompt
     const systemPrompt = validationContext
-      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template)
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments)
       : buildSystemPrompt(template);
 
     // Call Claude with the conversation
@@ -1043,7 +1088,7 @@ export async function* continueInterview(
   answer: string,
   questionId: string,
   template: string = 'generic',
-  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport }
+  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null }
 ): AsyncGenerator<InterviewMessage> {
   // Verify the question ID matches
   if (state.pendingToolUseId !== questionId) {
@@ -1116,7 +1161,7 @@ export async function* continueInterview(
   try {
     // Build system prompt — base + template-specific additions, or validation prompt
     const systemPrompt = validationContext
-      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template)
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments)
       : buildSystemPrompt(template);
 
     // Continue the conversation

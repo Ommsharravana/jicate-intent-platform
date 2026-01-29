@@ -56,6 +56,7 @@ interface Solution {
   apiCost?: ApiCost | null;
   build_report?: BuildReport | null;
   validation_report?: string | null;
+  spec_amendments?: string | null;
 }
 
 type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | null;
@@ -172,6 +173,8 @@ export default function AdminDashboard() {
   const [buildReportSaving, setBuildReportSaving] = useState(false);
   const [validationStatus, setValidationStatus] = useState<'none' | 'in_progress' | 'complete'>('none');
   const [validationReportContent, setValidationReportContent] = useState<string | null>(null);
+  const [specAmendments, setSpecAmendments] = useState<string>('');
+  const [amendmentsSaving, setAmendmentsSaving] = useState(false);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -479,6 +482,7 @@ export default function AdminDashboard() {
     setSelectedSolution(solution);
     setValidationStatus('none');
     setValidationReportContent(null);
+    setSpecAmendments(solution.spec_amendments || '');
 
     try {
       const res = await fetch(`/api/admin/solutions/${solution.id}/validation`);
@@ -496,8 +500,39 @@ export default function AdminDashboard() {
     setModalMode('validation');
   };
 
+  const handleSaveAmendments = async () => {
+    if (!selectedSolution) return;
+
+    try {
+      setAmendmentsSaving(true);
+      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/amendments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amendments: specAmendments }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        alert(data.error || 'Failed to save amendments');
+        return false;
+      }
+      return true;
+    } catch (err) {
+      console.error('Failed to save amendments:', err);
+      alert('Failed to connect to server. Please try again.');
+      return false;
+    } finally {
+      setAmendmentsSaving(false);
+    }
+  };
+
   const handleStartValidation = async () => {
     if (!selectedSolution) return;
+
+    // Save amendments first if any were entered
+    if (specAmendments.trim()) {
+      const saved = await handleSaveAmendments();
+      if (!saved) return;
+    }
 
     try {
       const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/validation`, {
@@ -1293,6 +1328,26 @@ export default function AdminDashboard() {
 
                 {validationStatus === 'none' && (
                   <div className="space-y-4">
+                    {/* Spec Amendments Section */}
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                      <p className="font-medium text-amber-800 mb-2">Any Changes Since Original Interview?</p>
+                      <p className="text-amber-700 text-sm mb-3">
+                        Has the intent evolved? Any new requirements or changed priorities?
+                        Note them here — the validation will account for these changes.
+                      </p>
+                      <textarea
+                        value={specAmendments}
+                        onChange={(e) => setSpecAmendments(e.target.value)}
+                        placeholder="e.g., &quot;We now need mobile support. The reporting feature is lower priority. Add export to PDF.&quot;"
+                        className="w-full h-24 p-3 text-sm border rounded resize-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                      />
+                      {specAmendments.trim() && (
+                        <p className="text-xs text-amber-600 mt-2">
+                          These amendments will be included in the validation context.
+                        </p>
+                      )}
+                    </div>
+
                     <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm">
                       <p className="font-medium text-blue-800 mb-2">Validation Interview</p>
                       <p className="text-blue-700">
@@ -1312,9 +1367,10 @@ export default function AdminDashboard() {
                     </p>
                     <button
                       onClick={handleStartValidation}
-                      className="w-full px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm font-medium"
+                      disabled={amendmentsSaving}
+                      className="w-full px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm font-medium disabled:opacity-50"
                     >
-                      Start Validation Interview
+                      {amendmentsSaving ? 'Saving amendments...' : 'Start Validation Interview'}
                     </button>
                   </div>
                 )}

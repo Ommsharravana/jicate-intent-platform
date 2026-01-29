@@ -66,6 +66,7 @@ export interface Solution {
   status: 'active' | 'completed' | 'expired' | 'archived';
   build_report: BuildReport | null;
   validation_report: string | null;
+  spec_amendments: string | null; // Changes/additions after initial interview
   created_at: string;
   agency?: Agency;
 }

@@ -141,7 +141,7 @@ export async function POST(request: Request) {
   }
 
   // Build validation context for round 2
-  let validationContext: { originalSpecs: SolutionSpecs; buildReport: BuildReport } | undefined;
+  let validationContext: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null } | undefined;
   let effectiveBrief = brief ? brief.trim() : '';
 
   if (round === 2) {
@@ -172,6 +172,7 @@ export async function POST(request: Request) {
     validationContext = {
       originalSpecs: r1AgentState.specs,
       buildReport: solution.build_report as BuildReport,
+      specAmendments: solution.spec_amendments,
     };
 
     // Auto-generate brief for round 2
