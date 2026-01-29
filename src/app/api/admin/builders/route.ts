@@ -1,0 +1,129 @@
+// Admin API - Builder Management (CRUD)
+import { NextResponse } from 'next/server';
+import { getServerSession } from '@/lib/auth';
+import { createServerClient } from '@/lib/supabase';
+import type { PlatformRole } from '@/types/database';
+
+// GET /api/admin/builders - List all platform users
+export async function GET() {
+  try {
+    const session = await getServerSession();
+    if (!session || session.role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
+    const supabase = createServerClient();
+
+    // Get all users via admin API
+    const { data: authData, error: authError } = await supabase.auth.admin.listUsers();
+    if (authError) {
+      console.error('Failed to list users:', authError);
+      return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 });
+    }
+
+    // Get solution assignments count per builder
+    const { data: solutions } = await supabase
+      .from('intent_solutions')
+      .select('builder_user_id')
+      .not('builder_user_id', 'is', null);
+
+    const assignmentCounts: Record<string, number> = {};
+    solutions?.forEach(s => {
+      if (s.builder_user_id) {
+        assignmentCounts[s.builder_user_id] = (assignmentCounts[s.builder_user_id] || 0) + 1;
+      }
+    });
+
+    const builders = authData.users.map(user => ({
+      id: user.id,
+      email: user.email || 'No email',
+      role: (user.user_metadata?.role as PlatformRole) || 'admin',
+      created_at: user.created_at,
+      last_sign_in_at: user.last_sign_in_at,
+      assigned_solutions: assignmentCounts[user.id] || 0,
+    }));
+
+    return NextResponse.json({
+      success: true,
+      builders,
+      count: builders.length,
+    });
+  } catch (error) {
+    console.error('Failed to fetch builders:', error);
+    return NextResponse.json({ error: 'Failed to fetch builders' }, { status: 500 });
+  }
+}
+
+// POST /api/admin/builders - Create new builder
+export async function POST(request: Request) {
+  try {
+    const session = await getServerSession();
+    if (!session || session.role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
+    const body = await request.json();
+    const { email, password, role = 'builder' } = body as {
+      email: string;
+      password?: string;
+      role?: PlatformRole;
+    };
+
+    if (!email) {
+      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
+    }
+
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      return NextResponse.json({ error: 'Invalid email format' }, { status: 400 });
+    }
+
+    // Generate password if not provided
+    const userPassword = password || generateSecurePassword();
+
+    const supabase = createServerClient();
+
+    // Create user via admin API
+    const { data, error } = await supabase.auth.admin.createUser({
+      email,
+      password: userPassword,
+      email_confirm: true, // Auto-confirm email
+      user_metadata: { role },
+    });
+
+    if (error) {
+      console.error('Failed to create user:', error);
+      if (error.message.includes('already been registered')) {
+        return NextResponse.json({ error: 'User with this email already exists' }, { status: 400 });
+      }
+      return NextResponse.json({ error: 'Failed to create user' }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      builder: {
+        id: data.user.id,
+        email: data.user.email,
+        role,
+      },
+      // Only return password once for admin to share with builder
+      credentials: {
+        email,
+        password: userPassword,
+      },
+    });
+  } catch (error) {
+    console.error('Failed to create builder:', error);
+    return NextResponse.json({ error: 'Failed to create builder' }, { status: 500 });
+  }
+}
+
+function generateSecurePassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%';
+  let password = '';
+  for (let i = 0; i < 12; i++) {
+    password += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return password;
+}

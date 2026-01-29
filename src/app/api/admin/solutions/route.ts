@@ -1,18 +1,35 @@
 // Admin API - List and Create Solutions
 import { NextResponse } from 'next/server';
-import { getAllSolutions, createSolution, getAllAgencies } from '@/lib/db';
+import { getAllSolutions, getSolutionsForUser, createSolution, getAllAgencies, getAllPlatformUsers } from '@/lib/db';
 import { createClientUser, deleteClientUser } from '@/lib/client-auth';
+import { getServerSession } from '@/lib/auth';
 
-// GET /api/admin/solutions - List all solutions
+// GET /api/admin/solutions - List solutions (filtered by role)
 export async function GET() {
   try {
-    const solutions = await getAllSolutions();
+    const session = await getServerSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { user, role } = session;
+
+    // Get solutions based on role
+    const solutions = role === 'admin'
+      ? await getAllSolutions()
+      : await getSolutionsForUser(user.id, role);
+
     const agencies = await getAllAgencies();
+
+    // Only admins can see platform users (for builder assignment)
+    const platformUsers = role === 'admin' ? await getAllPlatformUsers() : [];
 
     return NextResponse.json({
       success: true,
       solutions,
       agencies,
+      platformUsers,
+      role,
       count: solutions.length,
     });
   } catch (error) {
@@ -24,9 +41,18 @@ export async function GET() {
   }
 }
 
-// POST /api/admin/solutions - Create new solution
+// POST /api/admin/solutions - Create new solution (admin only)
 export async function POST(request: Request) {
   try {
+    // Only admins can create solutions
+    const session = await getServerSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (session.role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
     const body = await request.json();
     const { name, slug, client_name, client_email, agency_id, template } = body;
 

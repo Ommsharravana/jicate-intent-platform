@@ -2,6 +2,7 @@ import { createServerClient as createSupabaseServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { User, Session, AuthError } from '@supabase/supabase-js';
+import type { PlatformRole } from '@/types/database';
 
 // Environment validation
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -52,6 +53,7 @@ export interface AuthResult<T = void> {
 export interface ServerSession {
   user: User;
   session: Session;
+  role: PlatformRole;
 }
 
 /**
@@ -75,9 +77,13 @@ export async function getServerSession(): Promise<ServerSession | null> {
       return null;
     }
 
+    // Extract role from user_metadata (default to 'admin' for backward compatibility)
+    const role = (session.user.user_metadata?.role as PlatformRole) || 'admin';
+
     return {
       user: session.user,
       session,
+      role,
     };
   } catch (error) {
     console.error('Unexpected error in getServerSession:', error);
@@ -86,13 +92,13 @@ export async function getServerSession(): Promise<ServerSession | null> {
 }
 
 /**
- * Requires an authenticated admin user.
+ * Requires an authenticated user (admin or builder).
  * Redirects to /admin/login if not authenticated.
  *
  * Use this in Server Components or Server Actions that require authentication.
  *
  * @throws Redirects to login page if not authenticated
- * @returns The authenticated session
+ * @returns The authenticated session with role
  */
 export async function requireAdmin(): Promise<ServerSession> {
   const session = await getServerSession();
@@ -101,13 +107,37 @@ export async function requireAdmin(): Promise<ServerSession> {
     redirect('/admin/login');
   }
 
-  // You can add additional admin role checks here if needed
-  // For example, check a custom claim or a user metadata field:
-  // if (session.user.user_metadata?.role !== 'admin') {
-  //   redirect('/admin/login?error=unauthorized');
-  // }
+  return session;
+}
+
+/**
+ * Requires an authenticated admin user (not builder).
+ * Redirects to /admin if user is a builder.
+ *
+ * Use this for admin-only operations like creating solutions or managing users.
+ *
+ * @throws Redirects to login page if not authenticated, or /admin if not admin
+ * @returns The authenticated admin session
+ */
+export async function requireAdminOnly(): Promise<ServerSession> {
+  const session = await getServerSession();
+
+  if (!session) {
+    redirect('/admin/login');
+  }
+
+  if (session.role !== 'admin') {
+    redirect('/admin?error=admin_only');
+  }
 
   return session;
+}
+
+/**
+ * Check if user is admin (for conditional UI rendering)
+ */
+export function isAdmin(session: ServerSession): boolean {
+  return session.role === 'admin';
 }
 
 /**
@@ -155,11 +185,15 @@ export async function signIn(
       return { success: false, error: 'Authentication failed' };
     }
 
+    // Extract role from user_metadata (default to 'admin' for backward compatibility)
+    const role = (data.user.user_metadata?.role as PlatformRole) || 'admin';
+
     return {
       success: true,
       data: {
         user: data.user,
         session: data.session,
+        role,
       },
     };
   } catch (error) {

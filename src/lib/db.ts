@@ -1,7 +1,7 @@
 // Database service layer using Supabase
 
 import { createServerClient } from './supabase';
-import type { Solution, Session, Capability, Question, PRD, QuestionOption, Agency, SolutionTemplate, BuildReport } from '@/types/database';
+import type { Solution, Session, Capability, Question, PRD, QuestionOption, Agency, SolutionTemplate, BuildReport, PlatformRole } from '@/types/database';
 
 // Create client per-request to ensure fresh connection in serverless environment
 function getSupabase() {
@@ -96,6 +96,7 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     build_report: data.build_report || null,
     validation_report: data.validation_report || null,
     spec_amendments: data.spec_amendments || null,
+    builder_user_id: data.builder_user_id || null,
     created_at: data.created_at,
     agency: data.agency,
   };
@@ -1088,6 +1089,196 @@ export async function saveSpecAmendments(solutionId: string, amendments: string)
 
   if (error) {
     console.error('Failed to save spec amendments:', error);
+    return false;
+  }
+
+  return true;
+}
+
+// =====================================================
+// BUILDER ASSIGNMENT FUNCTIONS
+// =====================================================
+
+export interface PlatformUser {
+  id: string;
+  email: string;
+  role: PlatformRole;
+  created_at: string;
+}
+
+// Get user's role from user_metadata
+export async function getUserRole(userId: string): Promise<PlatformRole> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase.auth.admin.getUserById(userId);
+
+  if (error || !data.user) {
+    console.error('Failed to get user:', error);
+    return 'builder'; // Default to most restrictive role
+  }
+
+  const role = data.user.user_metadata?.role as PlatformRole | undefined;
+  return role || 'builder'; // Default to builder if no role set
+}
+
+// Get solutions filtered by user role
+export async function getSolutionsForUser(userId: string, role: PlatformRole): Promise<SolutionWithSession[]> {
+  const supabase = getSupabase();
+
+  // Build query based on role
+  let query = supabase
+    .from('intent_solutions')
+    .select(`
+      *,
+      agency:intent_agencies(*)
+    `)
+    .order('created_at', { ascending: false });
+
+  // Builders only see their assigned solutions
+  if (role === 'builder') {
+    query = query.eq('builder_user_id', userId);
+  }
+
+  const { data: solutions, error } = await query;
+
+  if (error) {
+    console.error('Failed to get solutions:', error);
+    return [];
+  }
+
+  if (!solutions || solutions.length === 0) {
+    return [];
+  }
+
+  // Fetch all sessions for these solutions in ONE query (fixes N+1)
+  const solutionIds = solutions.map(p => p.id);
+  const { data: sessions, error: sessionsError } = await supabase
+    .from('intent_sessions')
+    .select('*')
+    .in('solution_id', solutionIds)
+    .order('created_at', { ascending: false });
+
+  if (sessionsError) {
+    console.error('Failed to get sessions:', sessionsError);
+  }
+
+  // Create a map of solution_id -> most recent round 1 session
+  const sessionsBySolutionId = new Map<string, Session>();
+  // Track round 2 sessions separately
+  const round2SessionsBySolutionId = new Map<string, Session>();
+  if (sessions) {
+    for (const session of sessions) {
+      const typedSession = session as Session;
+      if (typedSession.interview_round === 2) {
+        if (!round2SessionsBySolutionId.has(session.solution_id)) {
+          round2SessionsBySolutionId.set(session.solution_id, typedSession);
+        }
+      } else {
+        if (!sessionsBySolutionId.has(session.solution_id)) {
+          sessionsBySolutionId.set(session.solution_id, typedSession);
+        }
+      }
+    }
+  }
+
+  // Build result with sessions and specs
+  const solutionsWithSessions: SolutionWithSession[] = solutions.map(solution => {
+    const session = sessionsBySolutionId.get(solution.id) || null;
+
+    // Extract specs info from agent_state if available
+    let specs = null;
+    let apiCost = null;
+    if (session?.agent_state) {
+      const agentState = session.agent_state as {
+        specs?: { totalQuestions?: number; status?: string; features?: Record<string, unknown> };
+        totalInputTokens?: number;
+        totalOutputTokens?: number;
+      };
+      if (agentState.specs) {
+        specs = {
+          totalQuestions: agentState.specs.totalQuestions || 0,
+          status: agentState.specs.status || 'unknown',
+          featuresCount: Object.keys(agentState.specs.features || {}).length,
+        };
+      }
+      const inputTokens = agentState.totalInputTokens || 0;
+      const outputTokens = agentState.totalOutputTokens || 0;
+      if (inputTokens > 0 || outputTokens > 0) {
+        apiCost = {
+          inputTokens,
+          outputTokens,
+          totalCost: (inputTokens * 3 / 1_000_000) + (outputTokens * 15 / 1_000_000),
+        };
+      }
+    }
+
+    // Determine validation status
+    let validationStatus: 'none' | 'in_progress' | 'complete' = 'none';
+    if (solution.validation_report) {
+      validationStatus = 'complete';
+    } else if (round2SessionsBySolutionId.has(solution.id)) {
+      validationStatus = 'in_progress';
+    }
+
+    return {
+      ...solution,
+      builder_user_id: solution.builder_user_id || null,
+      session,
+      specs,
+      apiCost,
+      validationStatus,
+    };
+  });
+
+  return solutionsWithSessions;
+}
+
+// Assign a builder to a solution (admin only)
+export async function assignBuilder(solutionId: string, builderUserId: string | null): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('intent_solutions')
+    .update({ builder_user_id: builderUserId })
+    .eq('id', solutionId);
+
+  if (error) {
+    console.error('Failed to assign builder:', error);
+    return false;
+  }
+
+  return true;
+}
+
+// Get all platform users (for admin to select builders)
+export async function getAllPlatformUsers(): Promise<PlatformUser[]> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase.auth.admin.listUsers();
+
+  if (error || !data.users) {
+    console.error('Failed to list users:', error);
+    return [];
+  }
+
+  return data.users.map(user => ({
+    id: user.id,
+    email: user.email || 'No email',
+    role: (user.user_metadata?.role as PlatformRole) || 'builder',
+    created_at: user.created_at,
+  }));
+}
+
+// Set user role (admin only)
+export async function setUserRole(userId: string, role: PlatformRole): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { error } = await supabase.auth.admin.updateUserById(userId, {
+    user_metadata: { role },
+  });
+
+  if (error) {
+    console.error('Failed to set user role:', error);
     return false;
   }
 

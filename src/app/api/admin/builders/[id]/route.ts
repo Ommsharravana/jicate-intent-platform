@@ -1,0 +1,146 @@
+// Admin API - Individual Builder Operations
+import { NextResponse } from 'next/server';
+import { getServerSession } from '@/lib/auth';
+import { createServerClient } from '@/lib/supabase';
+import type { PlatformRole } from '@/types/database';
+
+// GET /api/admin/builders/[id] - Get single builder with assigned solutions
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await getServerSession();
+    if (!session || session.role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
+    const { id } = await params;
+    const supabase = createServerClient();
+
+    // Get user
+    const { data: userData, error: userError } = await supabase.auth.admin.getUserById(id);
+    if (userError || !userData.user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    // Get assigned solutions
+    const { data: solutions } = await supabase
+      .from('intent_solutions')
+      .select('id, name, slug, status')
+      .eq('builder_user_id', id);
+
+    return NextResponse.json({
+      success: true,
+      builder: {
+        id: userData.user.id,
+        email: userData.user.email,
+        role: (userData.user.user_metadata?.role as PlatformRole) || 'admin',
+        created_at: userData.user.created_at,
+        last_sign_in_at: userData.user.last_sign_in_at,
+      },
+      assigned_solutions: solutions || [],
+    });
+  } catch (error) {
+    console.error('Failed to fetch builder:', error);
+    return NextResponse.json({ error: 'Failed to fetch builder' }, { status: 500 });
+  }
+}
+
+// PATCH /api/admin/builders/[id] - Update builder role
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await getServerSession();
+    if (!session || session.role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
+    const { id } = await params;
+    const body = await request.json();
+    const { role } = body as { role: PlatformRole };
+
+    if (!role || !['admin', 'builder'].includes(role)) {
+      return NextResponse.json({ error: 'Invalid role. Must be "admin" or "builder"' }, { status: 400 });
+    }
+
+    // Prevent self-demotion
+    if (id === session.user.id && role !== 'admin') {
+      return NextResponse.json({ error: 'Cannot demote yourself' }, { status: 400 });
+    }
+
+    const supabase = createServerClient();
+
+    const { data, error } = await supabase.auth.admin.updateUserById(id, {
+      user_metadata: { role },
+    });
+
+    if (error) {
+      console.error('Failed to update user:', error);
+      return NextResponse.json({ error: 'Failed to update user' }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      builder: {
+        id: data.user.id,
+        email: data.user.email,
+        role,
+      },
+    });
+  } catch (error) {
+    console.error('Failed to update builder:', error);
+    return NextResponse.json({ error: 'Failed to update builder' }, { status: 500 });
+  }
+}
+
+// DELETE /api/admin/builders/[id] - Delete builder
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await getServerSession();
+    if (!session || session.role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
+    const { id } = await params;
+
+    // Prevent self-deletion
+    if (id === session.user.id) {
+      return NextResponse.json({ error: 'Cannot delete yourself' }, { status: 400 });
+    }
+
+    const supabase = createServerClient();
+
+    // First, unassign from all solutions
+    const { error: unassignError } = await supabase
+      .from('intent_solutions')
+      .update({ builder_user_id: null })
+      .eq('builder_user_id', id);
+
+    if (unassignError) {
+      console.error('Failed to unassign solutions:', unassignError);
+      // Continue anyway - user deletion is more important
+    }
+
+    // Delete user
+    const { error } = await supabase.auth.admin.deleteUser(id);
+
+    if (error) {
+      console.error('Failed to delete user:', error);
+      return NextResponse.json({ error: 'Failed to delete user' }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: 'User deleted successfully',
+    });
+  } catch (error) {
+    console.error('Failed to delete builder:', error);
+    return NextResponse.json({ error: 'Failed to delete builder' }, { status: 500 });
+  }
+}

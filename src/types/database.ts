@@ -31,6 +31,9 @@ export type SolutionTemplate =
 
 export type AnswerType = 'selected' | 'custom' | 'multi_select';
 
+// Platform user roles (stored in Supabase user_metadata.role)
+export type PlatformRole = 'admin' | 'builder';
+
 export interface QuestionOption {
   label: string;
   description: string;
@@ -67,6 +70,8 @@ export interface Solution {
   build_report: BuildReport | null;
   validation_report: string | null;
   spec_amendments: string | null; // Changes/additions after initial interview
+  builder_user_id: string | null; // Assigned builder (Supabase user ID)
+  builder_email?: string | null; // Joined from auth.users for display
   created_at: string;
   agency?: Agency;
 }

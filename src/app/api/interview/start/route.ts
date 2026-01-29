@@ -48,13 +48,6 @@ export async function POST(request: Request) {
     );
   }
 
-  if (round === 1 && brief && brief.trim().length > 10000) {
-    return NextResponse.json(
-      { error: 'Brief must be less than 10,000 characters' },
-      { status: 400 }
-    );
-  }
-
   // Validate session token (session is created server-side in page.tsx)
   const sessionToken = extractBearerToken(request);
   if (!sessionToken) {

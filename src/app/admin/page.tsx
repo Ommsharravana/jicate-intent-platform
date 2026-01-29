@@ -11,6 +11,24 @@ interface Agency {
   slug: string;
 }
 
+interface PlatformUser {
+  id: string;
+  email: string;
+  role: 'admin' | 'builder';
+}
+
+interface Builder {
+  id: string;
+  email: string;
+  role: 'admin' | 'builder';
+  created_at: string;
+  last_sign_in_at: string | null;
+  assigned_solutions: number;
+}
+
+type UserRole = 'admin' | 'builder';
+type AdminTab = 'solutions' | 'builders';
+
 interface SolutionSpecs {
   totalQuestions: number;
   status: string;
@@ -57,9 +75,10 @@ interface Solution {
   build_report?: BuildReport | null;
   validation_report?: string | null;
   spec_amendments?: string | null;
+  builder_user_id?: string | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | 'assign_builder' | 'create_builder' | 'edit_builder' | 'delete_builder' | 'builder_credentials' | null;
 
 interface ClientCredentials {
   email: string;
@@ -152,8 +171,21 @@ function generateBuildPrompt(specsMarkdown: string, solution: Solution): string 
 export default function AdminDashboard() {
   const [solutions, setSolutions] = useState<Solution[]>([]);
   const [agencies, setAgencies] = useState<Agency[]>([]);
+  const [platformUsers, setPlatformUsers] = useState<PlatformUser[]>([]);
+  const [userRole, setUserRole] = useState<UserRole>('builder');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedBuilderId, setSelectedBuilderId] = useState<string | null>(null);
+  const [builderAssigning, setBuilderAssigning] = useState(false);
+
+  // Tabs and Builders state
+  const [activeTab, setActiveTab] = useState<AdminTab>('solutions');
+  const [builders, setBuilders] = useState<Builder[]>([]);
+  const [buildersLoading, setBuildersLoading] = useState(false);
+  const [selectedBuilder, setSelectedBuilder] = useState<Builder | null>(null);
+  const [newBuilderData, setNewBuilderData] = useState({ email: '', role: 'builder' as UserRole });
+  const [newBuilderCredentials, setNewBuilderCredentials] = useState<{ email: string; password: string } | null>(null);
+  const [builderSaving, setBuilderSaving] = useState(false);
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [selectedSolution, setSelectedSolution] = useState<Solution | null>(null);
   const [specsContent, setSpecsContent] = useState<string | null>(null);
@@ -195,6 +227,8 @@ export default function AdminDashboard() {
       if (data.success) {
         setSolutions(data.solutions);
         setAgencies(data.agencies);
+        setPlatformUsers(data.platformUsers || []);
+        setUserRole(data.role || 'builder');
       } else {
         setError(data.error || 'Failed to fetch solutions');
       }
@@ -206,9 +240,31 @@ export default function AdminDashboard() {
     }
   }, []);
 
+  const fetchBuilders = useCallback(async () => {
+    if (userRole !== 'admin') return;
+    try {
+      setBuildersLoading(true);
+      const res = await fetch('/api/admin/builders');
+      const data = await res.json();
+      if (data.success) {
+        setBuilders(data.builders);
+      }
+    } catch (err) {
+      console.error('Failed to fetch builders:', err);
+    } finally {
+      setBuildersLoading(false);
+    }
+  }, [userRole]);
+
   useEffect(() => {
     fetchSolutions();
   }, [fetchSolutions]);
+
+  useEffect(() => {
+    if (activeTab === 'builders' && userRole === 'admin') {
+      fetchBuilders();
+    }
+  }, [activeTab, userRole, fetchBuilders]);
 
   const handleCreate = async () => {
     // Client-side validation
@@ -551,6 +607,119 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleOpenAssignBuilder = (solution: Solution) => {
+    setSelectedSolution(solution);
+    setSelectedBuilderId(solution.builder_user_id || null);
+    setModalMode('assign_builder');
+  };
+
+  const handleAssignBuilder = async () => {
+    if (!selectedSolution) return;
+    setBuilderAssigning(true);
+
+    try {
+      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/builder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ builder_user_id: selectedBuilderId }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setModalMode(null);
+        fetchSolutions();
+      } else {
+        alert(data.error || 'Failed to assign builder');
+      }
+    } catch (err) {
+      console.error('Failed to assign builder:', err);
+      alert('Failed to connect to server. Please try again.');
+    } finally {
+      setBuilderAssigning(false);
+    }
+  };
+
+  // Helper to get builder email by ID
+  const getBuilderEmail = (builderId: string | null | undefined): string | null => {
+    if (!builderId) return null;
+    const user = platformUsers.find(u => u.id === builderId);
+    return user?.email || null;
+  };
+
+  // Builder CRUD handlers
+  const handleCreateBuilder = async () => {
+    if (!newBuilderData.email.trim()) {
+      alert('Email is required');
+      return;
+    }
+    setBuilderSaving(true);
+    try {
+      const res = await fetch('/api/admin/builders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newBuilderData),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setNewBuilderCredentials(data.credentials);
+        setModalMode('builder_credentials');
+        setNewBuilderData({ email: '', role: 'builder' });
+        fetchBuilders();
+        fetchSolutions(); // Refresh platform users list
+      } else {
+        alert(data.error || 'Failed to create builder');
+      }
+    } catch (err) {
+      console.error('Failed to create builder:', err);
+      alert('Failed to connect to server');
+    } finally {
+      setBuilderSaving(false);
+    }
+  };
+
+  const handleUpdateBuilderRole = async (builderId: string, newRole: UserRole) => {
+    try {
+      const res = await fetch(`/api/admin/builders/${builderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: newRole }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        fetchBuilders();
+        fetchSolutions(); // Refresh platform users
+      } else {
+        alert(data.error || 'Failed to update role');
+      }
+    } catch (err) {
+      console.error('Failed to update role:', err);
+      alert('Failed to connect to server');
+    }
+  };
+
+  const handleDeleteBuilder = async () => {
+    if (!selectedBuilder) return;
+    setBuilderSaving(true);
+    try {
+      const res = await fetch(`/api/admin/builders/${selectedBuilder.id}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (data.success) {
+        setModalMode(null);
+        setSelectedBuilder(null);
+        fetchBuilders();
+        fetchSolutions(); // Refresh assignments
+      } else {
+        alert(data.error || 'Failed to delete user');
+      }
+    } catch (err) {
+      console.error('Failed to delete user:', err);
+      alert('Failed to connect to server');
+    } finally {
+      setBuilderSaving(false);
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed':
@@ -584,48 +753,86 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header with Tabs */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Solutions</h1>
-          <p className="text-sm text-gray-500">{solutions.length} total solutions</p>
+          {userRole === 'admin' ? (
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => setActiveTab('solutions')}
+                className={`text-2xl font-bold ${activeTab === 'solutions' ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
+              >
+                Solutions
+              </button>
+              <span className="text-gray-300">|</span>
+              <button
+                onClick={() => setActiveTab('builders')}
+                className={`text-2xl font-bold ${activeTab === 'builders' ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
+              >
+                Builders
+              </button>
+            </div>
+          ) : (
+            <h1 className="text-2xl font-bold text-gray-900">Solutions</h1>
+          )}
+          <p className="text-sm text-gray-500">
+            {activeTab === 'solutions' ? (
+              <>
+                {solutions.length} {userRole === 'builder' ? 'assigned ' : ''}solutions
+                {userRole === 'builder' && <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">Builder View</span>}
+              </>
+            ) : (
+              <>{builders.length} platform users</>
+            )}
+          </p>
         </div>
-        <Button onClick={openCreateModal}>+ New Solution</Button>
+        {userRole === 'admin' && activeTab === 'solutions' && (
+          <Button onClick={openCreateModal}>+ New Solution</Button>
+        )}
+        {userRole === 'admin' && activeTab === 'builders' && (
+          <Button onClick={() => {
+            setNewBuilderData({ email: '', role: 'builder' });
+            setModalMode('create_builder');
+          }}>+ New Builder</Button>
+        )}
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold">{solutions.length}</div>
-            <div className="text-sm text-gray-500">Total Solutions</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-blue-600">
-              {solutions.filter(p => p.session?.status === 'interviewing').length}
-            </div>
-            <div className="text-sm text-gray-500">In Progress</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-green-600">
-              {solutions.filter(p => p.specs?.status === 'complete').length}
-            </div>
-            <div className="text-sm text-gray-500">Completed</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-gray-600">
-              {solutions.reduce((sum, p) => sum + (p.specs?.totalQuestions || 0), 0)}
-            </div>
-            <div className="text-sm text-gray-500">Total Questions</div>
-          </CardContent>
-        </Card>
-      </div>
+      {/* Solutions Tab Content */}
+      {activeTab === 'solutions' && (
+        <>
+          {/* Stats Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <Card>
+              <CardContent className="pt-6">
+                <div className="text-2xl font-bold">{solutions.length}</div>
+                <div className="text-sm text-gray-500">Total Solutions</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="text-2xl font-bold text-blue-600">
+                  {solutions.filter(p => p.session?.status === 'interviewing').length}
+                </div>
+                <div className="text-sm text-gray-500">In Progress</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="text-2xl font-bold text-green-600">
+                  {solutions.filter(p => p.specs?.status === 'complete').length}
+                </div>
+                <div className="text-sm text-gray-500">Completed</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="text-2xl font-bold text-gray-600">
+                  {solutions.reduce((sum, p) => sum + (p.specs?.totalQuestions || 0), 0)}
+                </div>
+                <div className="text-sm text-gray-500">Total Questions</div>
+              </CardContent>
+            </Card>
+          </div>
 
       {/* Solutions Table */}
       <Card>
@@ -639,6 +846,9 @@ export default function AdminDashboard() {
                 <tr className="border-b">
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Solution</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Client</th>
+                  {userRole === 'admin' && (
+                    <th className="text-left py-3 px-4 font-medium text-gray-600">Builder</th>
+                  )}
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Status</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Progress</th>
                   <th className="text-right py-3 px-4 font-medium text-gray-600">API Cost</th>
@@ -648,8 +858,10 @@ export default function AdminDashboard() {
               <tbody>
                 {solutions.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-gray-500">
-                      No solutions yet. Click &quot;+ New Solution&quot; to create your first solution.
+                    <td colSpan={userRole === 'admin' ? 7 : 6} className="py-8 text-center text-gray-500">
+                      {userRole === 'admin'
+                        ? 'No solutions yet. Click "+ New Solution" to create your first solution.'
+                        : 'No solutions assigned to you yet.'}
                     </td>
                   </tr>
                 )}
@@ -679,6 +891,28 @@ export default function AdminDashboard() {
                       <div>{solution.client_name || '-'}</div>
                       <div className="text-sm text-gray-500">{solution.client_email || ''}</div>
                     </td>
+                    {userRole === 'admin' && (
+                      <td className="py-3 px-4">
+                        {solution.builder_user_id ? (
+                          <div className="text-sm">
+                            <span className="text-gray-700">{getBuilderEmail(solution.builder_user_id)?.split('@')[0]}</span>
+                            <button
+                              onClick={() => handleOpenAssignBuilder(solution)}
+                              className="ml-2 text-blue-600 hover:underline text-xs"
+                            >
+                              change
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => handleOpenAssignBuilder(solution)}
+                            className="text-xs px-2 py-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200"
+                          >
+                            Assign
+                          </button>
+                        )}
+                      </td>
+                    )}
                     <td className="py-3 px-4">
                       <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(solution.session?.status || 'not_started')}`}>
                         {solution.session?.status || 'Not Started'}
@@ -808,6 +1042,92 @@ export default function AdminDashboard() {
           </div>
         </CardContent>
       </Card>
+        </>
+      )}
+
+      {/* Builders Tab Content */}
+      {activeTab === 'builders' && userRole === 'admin' && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Platform Users</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {buildersLoading ? (
+              <div className="py-8 text-center text-gray-500">Loading...</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left py-3 px-4 font-medium text-gray-600">Email</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-600">Role</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-600">Assigned</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-600">Last Login</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-600">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {builders.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-gray-500">
+                          No users yet. Click &quot;+ New Builder&quot; to add a builder.
+                        </td>
+                      </tr>
+                    )}
+                    {builders.map(builder => (
+                      <tr key={builder.id} className="border-b hover:bg-gray-50">
+                        <td className="py-3 px-4">
+                          <div className="font-medium">{builder.email}</div>
+                          <div className="text-xs text-gray-400">{builder.id.slice(0, 8)}...</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <select
+                            value={builder.role}
+                            onChange={(e) => handleUpdateBuilderRole(builder.id, e.target.value as UserRole)}
+                            className={`text-xs px-2 py-1 rounded border ${
+                              builder.role === 'admin'
+                                ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                            }`}
+                          >
+                            <option value="admin">Admin</option>
+                            <option value="builder">Builder</option>
+                          </select>
+                        </td>
+                        <td className="py-3 px-4">
+                          {builder.assigned_solutions > 0 ? (
+                            <span className="text-sm">
+                              {builder.assigned_solutions} solution{builder.assigned_solutions > 1 ? 's' : ''}
+                            </span>
+                          ) : (
+                            <span className="text-gray-400 text-sm">None</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-sm text-gray-500">
+                          {builder.last_sign_in_at
+                            ? new Date(builder.last_sign_in_at).toLocaleDateString()
+                            : 'Never'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <button
+                            onClick={() => {
+                              setSelectedBuilder(builder);
+                              setModalMode('delete_builder');
+                            }}
+                            className="text-sm text-red-600 hover:underline"
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Modal */}
       {modalMode && (
@@ -1427,6 +1747,211 @@ export default function AdminDashboard() {
                   >
                     Close
                   </button>
+                </div>
+              </>
+            )}
+
+            {/* Assign Builder Modal */}
+            {modalMode === 'assign_builder' && selectedSolution && (
+              <>
+                <h2 className="text-xl font-bold mb-1">Assign Builder</h2>
+                <p className="text-sm text-gray-500 mb-4">{selectedSolution.name}</p>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Select Builder
+                    </label>
+                    <select
+                      value={selectedBuilderId || ''}
+                      onChange={(e) => setSelectedBuilderId(e.target.value || null)}
+                      className="w-full border rounded-md px-3 py-2"
+                    >
+                      <option value="">Unassigned</option>
+                      {platformUsers.map(user => (
+                        <option key={user.id} value={user.id}>
+                          {user.email} {user.role === 'admin' ? '(Admin)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Builders can only see and manage their assigned solutions.
+                    </p>
+                  </div>
+
+                  {selectedBuilderId && (
+                    <div className="bg-blue-50 border border-blue-200 rounded p-3 text-sm text-blue-700">
+                      <strong>{platformUsers.find(u => u.id === selectedBuilderId)?.email}</strong> will be able to:
+                      <ul className="list-disc list-inside mt-1 text-blue-600">
+                        <li>View specs and interview progress</li>
+                        <li>Submit build reports</li>
+                        <li>Start validation interviews</li>
+                      </ul>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex justify-end gap-3 mt-6">
+                  <button
+                    onClick={() => setModalMode(null)}
+                    className="px-4 py-2 text-sm border rounded hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleAssignBuilder}
+                    disabled={builderAssigning}
+                    className="px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {builderAssigning ? 'Saving...' : 'Save Assignment'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {/* Create Builder Modal */}
+            {modalMode === 'create_builder' && (
+              <>
+                <h2 className="text-xl font-bold mb-4">Add New Builder</h2>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Email *
+                    </label>
+                    <Input
+                      type="email"
+                      value={newBuilderData.email}
+                      onChange={e => setNewBuilderData({ ...newBuilderData, email: e.target.value })}
+                      placeholder="builder@example.com"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Role
+                    </label>
+                    <select
+                      value={newBuilderData.role}
+                      onChange={e => setNewBuilderData({ ...newBuilderData, role: e.target.value as UserRole })}
+                      className="w-full border rounded-md px-3 py-2"
+                    >
+                      <option value="builder">Builder (can only see assigned solutions)</option>
+                      <option value="admin">Admin (full access)</option>
+                    </select>
+                  </div>
+                  <div className="bg-gray-50 border rounded p-3 text-sm text-gray-600">
+                    A secure password will be auto-generated. Share the credentials with the new user.
+                  </div>
+                </div>
+                <div className="flex justify-end gap-3 mt-6">
+                  <Button variant="outline" onClick={() => setModalMode(null)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={handleCreateBuilder} disabled={builderSaving}>
+                    {builderSaving ? 'Creating...' : 'Create User'}
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {/* Builder Credentials Modal */}
+            {modalMode === 'builder_credentials' && newBuilderCredentials && (
+              <>
+                <h2 className="text-xl font-bold text-green-600 mb-4">User Created Successfully!</h2>
+                <p className="text-gray-600 mb-4">
+                  Share these credentials with the new user. The password will not be shown again.
+                </p>
+                <div className="bg-gray-50 rounded-lg p-4 space-y-3 mb-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500">Email</label>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm">
+                        {newBuilderCredentials.email}
+                      </code>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigator.clipboard.writeText(newBuilderCredentials.email)}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500">Password</label>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm font-mono">
+                        {newBuilderCredentials.password}
+                      </code>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigator.clipboard.writeText(newBuilderCredentials.password)}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500">Login URL</label>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm break-all">
+                        {typeof window !== 'undefined' ? window.location.origin : ''}/admin/login
+                      </code>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigator.clipboard.writeText(
+                          (typeof window !== 'undefined' ? window.location.origin : '') + '/admin/login'
+                        )}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
+                  <p className="text-sm text-yellow-800">
+                    <strong>Important:</strong> Save these credentials now. The password will not be shown again.
+                  </p>
+                </div>
+                <div className="flex justify-end">
+                  <Button onClick={() => {
+                    setModalMode(null);
+                    setNewBuilderCredentials(null);
+                  }}>
+                    Done
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {/* Delete Builder Modal */}
+            {modalMode === 'delete_builder' && selectedBuilder && (
+              <>
+                <h2 className="text-xl font-bold text-red-600 mb-4">Delete User</h2>
+                <p className="text-gray-600 mb-4">
+                  Are you sure you want to delete <strong>{selectedBuilder.email}</strong>?
+                </p>
+                {selectedBuilder.assigned_solutions > 0 && (
+                  <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
+                    <p className="text-sm text-yellow-800">
+                      <strong>Note:</strong> This user has {selectedBuilder.assigned_solutions} assigned solution(s).
+                      These will be unassigned automatically.
+                    </p>
+                  </div>
+                )}
+                <p className="text-red-600 font-medium mb-4">This action cannot be undone.</p>
+                <div className="flex justify-end gap-3">
+                  <Button variant="outline" onClick={() => setModalMode(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    className="bg-red-600 hover:bg-red-700"
+                    onClick={handleDeleteBuilder}
+                    disabled={builderSaving}
+                  >
+                    {builderSaving ? 'Deleting...' : 'Delete User'}
+                  </Button>
                 </div>
               </>
             )}
