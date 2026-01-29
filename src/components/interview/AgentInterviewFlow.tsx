@@ -29,6 +29,17 @@ interface InitialSession {
   sessionToken?: string;
 }
 
+// User context types
+type TechnicalLevel = 'non_technical' | 'somewhat_technical' | 'developer';
+type UserRole = 'business_owner' | 'manager' | 'end_user' | 'developer';
+type Audience = 'myself' | 'my_team' | 'my_customers';
+
+interface UserContext {
+  technical_level: TechnicalLevel;
+  role: UserRole;
+  audience: Audience;
+}
+
 interface AgentInterviewFlowProps {
   solutionSlug: string;
   solutionName: string;
@@ -39,7 +50,7 @@ interface AgentInterviewFlowProps {
   onComplete?: (specs: { markdown: string; summary: string }) => void;
 }
 
-type Step = 'loading' | 'brief' | 'interviewing' | 'complete';
+type Step = 'loading' | 'context' | 'brief' | 'interviewing' | 'complete';
 
 // Territory display names (11 territories from JKKN methodology)
 const TERRITORY_NAMES: Record<string, string> = {
@@ -68,15 +79,20 @@ export function AgentInterviewFlow({
 }: AgentInterviewFlowProps) {
   // Determine initial step based on session state
   const getInitialStep = (): Step => {
-    if (!initialSession) return round === 2 ? 'loading' : 'brief';
+    if (!initialSession) return round === 2 ? 'loading' : 'context'; // Start with context for round 1
     if (initialSession.status === 'completed' || initialSession.status === 'prd_generated') return 'complete';
     if (initialSession.status === 'interviewing' && initialSession.answeredQuestions > 0) return 'loading';
     if (initialSession.brief) return 'loading'; // Has brief, need to resume
-    return round === 2 ? 'loading' : 'brief';
+    return round === 2 ? 'loading' : 'context';
   };
 
   const [step, setStep] = useState<Step>(getInitialStep);
   const [brief, setBrief] = useState(initialSession?.brief || '');
+  const [userContext, setUserContext] = useState<UserContext>({
+    technical_level: 'non_technical',
+    role: 'business_owner',
+    audience: 'my_customers',
+  });
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [confidence, setConfidence] = useState<'must_have' | 'nice_to_have' | 'not_sure'>('must_have');
@@ -176,7 +192,7 @@ export function AgentInterviewFlow({
       const response = await fetch('/api/interview/start', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ solutionSlug, brief, round }),
+        body: JSON.stringify({ solutionSlug, brief, round, userContext }),
       });
 
       const data = await response.json();
@@ -280,9 +296,105 @@ export function AgentInterviewFlow({
           {error && (
             <div className="mt-4">
               <div className="text-sm text-red-600 mb-2">{error}</div>
-              <Button onClick={() => setStep('brief')}>Start Over</Button>
+              <Button onClick={() => setStep('context')}>Start Over</Button>
             </div>
           )}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // Render the context capture step (who is the user)
+  if (step === 'context') {
+    return (
+      <Card className="w-full max-w-2xl mx-auto">
+        <CardHeader>
+          <CardTitle>Quick context before we begin</CardTitle>
+          <CardDescription>
+            Help us ask you better questions by telling us a bit about yourself.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {/* Technical Level */}
+          <div>
+            <label className="block text-sm font-medium mb-2">How technical are you?</label>
+            <div className="grid grid-cols-1 gap-2">
+              {[
+                { value: 'non_technical', label: 'Non-technical', desc: 'I don\'t code, but I know what I want' },
+                { value: 'somewhat_technical', label: 'Somewhat technical', desc: 'I understand tech concepts but don\'t code daily' },
+                { value: 'developer', label: 'Developer', desc: 'I can read and write code' },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  onClick={() => setUserContext({ ...userContext, technical_level: opt.value as TechnicalLevel })}
+                  className={`p-3 text-left border rounded-lg transition-colors ${
+                    userContext.technical_level === opt.value
+                      ? 'border-blue-500 bg-blue-50'
+                      : 'border-gray-200 hover:border-gray-300'
+                  }`}
+                >
+                  <div className="font-medium">{opt.label}</div>
+                  <div className="text-sm text-gray-500">{opt.desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Role */}
+          <div>
+            <label className="block text-sm font-medium mb-2">What&apos;s your role?</label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { value: 'business_owner', label: 'Business Owner / Founder' },
+                { value: 'manager', label: 'Manager / Team Lead' },
+                { value: 'end_user', label: 'End User' },
+                { value: 'developer', label: 'Developer / Technical' },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  onClick={() => setUserContext({ ...userContext, role: opt.value as UserRole })}
+                  className={`p-3 text-left border rounded-lg transition-colors ${
+                    userContext.role === opt.value
+                      ? 'border-blue-500 bg-blue-50'
+                      : 'border-gray-200 hover:border-gray-300'
+                  }`}
+                >
+                  <div className="font-medium text-sm">{opt.label}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Audience */}
+          <div>
+            <label className="block text-sm font-medium mb-2">Who is this solution for?</label>
+            <div className="grid grid-cols-1 gap-2">
+              {[
+                { value: 'myself', label: 'Just me', desc: 'Personal tool or solo use' },
+                { value: 'my_team', label: 'My team / organization', desc: 'Internal use within my company' },
+                { value: 'my_customers', label: 'My customers', desc: 'External users will access this' },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  onClick={() => setUserContext({ ...userContext, audience: opt.value as Audience })}
+                  className={`p-3 text-left border rounded-lg transition-colors ${
+                    userContext.audience === opt.value
+                      ? 'border-blue-500 bg-blue-50'
+                      : 'border-gray-200 hover:border-gray-300'
+                  }`}
+                >
+                  <div className="font-medium">{opt.label}</div>
+                  <div className="text-sm text-gray-500">{opt.desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-4">
+            <Button onClick={() => setStep('brief')} className="w-full">
+              Continue to Brief
+            </Button>
+          </div>
         </CardContent>
       </Card>
     );

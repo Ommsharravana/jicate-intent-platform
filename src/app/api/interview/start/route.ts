@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { runInterviewAgent, InterviewMessage, AgentState, SolutionSpecs, specsToClientSummary, specsToMarkdown } from '@/lib/interview-agent';
 import { getSolutionBySlug, getSessionBySolutionIdWithToken, updateSession, getSessionByRound } from '@/lib/db';
-import type { BuildReport } from '@/types/database';
+import type { BuildReport, UserContext } from '@/types/database';
 
 // Extract Bearer token from Authorization header
 function extractBearerToken(request: Request): string | null {
@@ -19,7 +19,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { solutionSlug, brief, round = 1 } = body;
+  const { solutionSlug, brief, round = 1, userContext } = body as {
+    solutionSlug: string;
+    brief?: string;
+    round?: number;
+    userContext?: UserContext;
+  };
 
   if (!solutionSlug) {
     return NextResponse.json(
@@ -179,12 +184,13 @@ export async function POST(request: Request) {
     effectiveBrief = `Validation interview for ${solution.name}. Checking if the build matches the original specifications.`;
   }
 
-  // Update session with brief (only set started_at on first start, not resume)
+  // Update session with brief and user context (only set started_at on first start, not resume)
   await updateSession(session.id, {
     brief: effectiveBrief,
     brief_word_count: effectiveBrief.split(/\s+/).length,
     status: 'interviewing',
     ...(!session.started_at && { started_at: new Date().toISOString() }),
+    ...(userContext && { user_context: userContext }),
   });
 
   // Start the interview agent and get the first question
@@ -192,8 +198,8 @@ export async function POST(request: Request) {
   let agentState: AgentState | null = null;
 
   try {
-    // Pass solution name and template for specs tracking and custom prompts
-    for await (const message of runInterviewAgent(effectiveBrief, solution.name || 'Untitled Solution', undefined, solution.template || 'generic', validationContext)) {
+    // Pass solution name, template, validation context, and user context
+    for await (const message of runInterviewAgent(effectiveBrief, solution.name || 'Untitled Solution', undefined, solution.template || 'generic', validationContext, userContext)) {
       messages.push(message);
 
       // Capture the agent state from any message that includes it

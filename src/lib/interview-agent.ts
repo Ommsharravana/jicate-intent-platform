@@ -2,7 +2,7 @@
 // Conducts intelligent requirements gathering interviews
 
 import Anthropic from '@anthropic-ai/sdk';
-import type { BuildReport } from '@/types/database';
+import type { BuildReport, UserContext } from '@/types/database';
 
 // Initialize Anthropic client
 const anthropic = new Anthropic();
@@ -792,9 +792,43 @@ This is a **child application** — runs under the MyJKKN umbrella, shares auth,
 5. **Cross-Module Navigation** — How do users get to/from this app within MyJKKN?
 `;
 
-// Build the full system prompt based on template
-function buildSystemPrompt(template: string): string {
+// Format user context for display
+function formatUserContext(ctx: UserContext): string {
+  const technicalLabels: Record<string, string> = {
+    non_technical: 'Non-technical (no coding background)',
+    somewhat_technical: 'Somewhat technical (understands tech concepts)',
+    developer: 'Developer (can read/write code)',
+  };
+  const roleLabels: Record<string, string> = {
+    business_owner: 'Business owner / Founder',
+    manager: 'Manager / Team lead',
+    end_user: 'End user / Individual contributor',
+    developer: 'Developer / Technical staff',
+  };
+  const audienceLabels: Record<string, string> = {
+    myself: 'For themselves only',
+    my_team: 'For their team / organization',
+    my_customers: 'For their customers / external users',
+  };
+
+  return `## User Context (Who You're Interviewing)
+
+- **Technical Level:** ${technicalLabels[ctx.technical_level] || ctx.technical_level}
+- **Role:** ${roleLabels[ctx.role] || ctx.role}
+- **Building For:** ${audienceLabels[ctx.audience] || ctx.audience}
+
+**Adapt your questions based on this context:**
+${ctx.technical_level === 'non_technical' ? '- Use simple, non-technical language. Avoid jargon.\n- Give concrete examples when explaining options.\n' : ''}${ctx.technical_level === 'developer' ? '- You can use technical terms when helpful.\n- They may have strong opinions on implementation - capture them.\n' : ''}${ctx.role === 'business_owner' ? '- Focus on business outcomes, ROI, and growth.\n- They care about the "why" as much as the "what".\n' : ''}${ctx.role === 'end_user' ? '- Focus on usability and day-to-day workflow.\n- They know the current pain points deeply.\n' : ''}${ctx.audience === 'my_customers' ? '- This is customer-facing - UX and reliability are critical.\n- Ask about customer expectations and SLAs.\n' : ''}${ctx.audience === 'myself' ? '- Simpler requirements likely - one primary user.\n- Can make quick decisions without stakeholder alignment.\n' : ''}`;
+}
+
+// Build the full system prompt based on template and user context
+function buildSystemPrompt(template: string, userContext?: UserContext | null): string {
   let prompt = INTERVIEW_SYSTEM_PROMPT;
+
+  // Add user context if provided
+  if (userContext) {
+    prompt += '\n\n' + formatUserContext(userContext);
+  }
 
   if (template.startsWith('myjkkn-')) {
     prompt += '\n\n' + MYJKKN_SHARED_CONTEXT;
@@ -876,7 +910,8 @@ export async function* runInterviewAgent(
   solutionName: string = 'Untitled Solution',
   existingState?: AgentState,
   template: string = 'generic',
-  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null }
+  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null },
+  userContext?: UserContext | null
 ): AsyncGenerator<InterviewMessage> {
   // Initialize or use existing state
   const state: AgentState = existingState || {
@@ -918,7 +953,7 @@ export async function* runInterviewAgent(
     // Build system prompt — base + template-specific additions, or validation prompt
     const systemPrompt = validationContext
       ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments)
-      : buildSystemPrompt(template);
+      : buildSystemPrompt(template, userContext);
 
     // Call Claude with the conversation
     const response = await anthropic.messages.create({
@@ -1088,7 +1123,8 @@ export async function* continueInterview(
   answer: string,
   questionId: string,
   template: string = 'generic',
-  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null }
+  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null },
+  userContext?: UserContext | null
 ): AsyncGenerator<InterviewMessage> {
   // Verify the question ID matches
   if (state.pendingToolUseId !== questionId) {
@@ -1162,7 +1198,7 @@ export async function* continueInterview(
     // Build system prompt — base + template-specific additions, or validation prompt
     const systemPrompt = validationContext
       ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments)
-      : buildSystemPrompt(template);
+      : buildSystemPrompt(template, userContext);
 
     // Continue the conversation
     const response = await anthropic.messages.create({

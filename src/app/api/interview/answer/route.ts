@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { continueInterview, InterviewMessage, AgentState, SolutionSpecs, specsToClientSummary, specsToMarkdown, validationSpecsToReport } from '@/lib/interview-agent';
 import { getSessionBySolutionIdWithToken, updateSession, getSolutionBySlug, getSessionByRound, saveValidationReport } from '@/lib/db';
-import type { BuildReport } from '@/types/database';
+import type { BuildReport, UserContext } from '@/types/database';
 
 // Extract Bearer token from Authorization header
 function extractBearerToken(request: Request): string | null {
@@ -85,12 +85,15 @@ export async function POST(request: Request) {
     }
   }
 
+  // Get user context from session
+  const userContext = session.user_context as UserContext | null;
+
   // Continue the interview with the state from the database
   const messages: InterviewMessage[] = [];
   let updatedState: AgentState | null = null;
 
   try {
-    for await (const message of continueInterview(agentState, fullAnswer, questionId, solution.template || 'generic', validationContext)) {
+    for await (const message of continueInterview(agentState, fullAnswer, questionId, solution.template || 'generic', validationContext, userContext)) {
       messages.push(message);
 
       // Capture updated state

@@ -71,6 +71,17 @@ export interface Solution {
   agency?: Agency;
 }
 
+// User context captured before interview starts
+export type TechnicalLevel = 'non_technical' | 'somewhat_technical' | 'developer';
+export type UserRole = 'business_owner' | 'manager' | 'end_user' | 'developer';
+export type Audience = 'myself' | 'my_team' | 'my_customers';
+
+export interface UserContext {
+  technical_level: TechnicalLevel;
+  role: UserRole;
+  audience: Audience;
+}
+
 export interface Session {
   id: string;
   solution_id: string;
@@ -85,6 +96,7 @@ export interface Session {
   answered_questions: number;
   agent_state: Record<string, unknown>;
   interview_round: number;
+  user_context: UserContext | null;
   started_at: string | null;
   completed_at: string | null;
   submitted_at: string | null;
