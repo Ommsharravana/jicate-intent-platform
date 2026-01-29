@@ -72,6 +72,7 @@ interface Solution {
   session?: Session | null;
   specs?: SolutionSpecs | null;
   apiCost?: ApiCost | null;
+  validationCost?: ApiCost | null; // Cost from FST validation
   build_report?: BuildReport | null;
   validation_report?: string | null;
   spec_amendments?: string | null;
@@ -1005,11 +1006,24 @@ export default function AdminDashboard() {
                       )}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      {solution.apiCost ? (
-                        <div className="text-sm">
-                          <span className="font-medium">${solution.apiCost.totalCost.toFixed(2)}</span>
+                      {solution.apiCost || solution.validationCost ? (
+                        <div className="text-sm space-y-1">
+                          {solution.apiCost && (
+                            <div>
+                              <span className="font-medium">${solution.apiCost.totalCost.toFixed(2)}</span>
+                              <span className="text-xs text-gray-400 ml-1">int</span>
+                            </div>
+                          )}
+                          {solution.validationCost && (
+                            <div>
+                              <span className="font-medium text-purple-600">+${solution.validationCost.totalCost.toFixed(2)}</span>
+                              <span className="text-xs text-gray-400 ml-1">val</span>
+                            </div>
+                          )}
                           <div className="text-xs text-gray-400">
-                            {(solution.apiCost.inputTokens / 1000).toFixed(0)}k in / {(solution.apiCost.outputTokens / 1000).toFixed(0)}k out
+                            {((solution.apiCost?.inputTokens || 0) + (solution.validationCost?.inputTokens || 0)) / 1000 > 0 && (
+                              <>{(((solution.apiCost?.inputTokens || 0) + (solution.validationCost?.inputTokens || 0)) / 1000).toFixed(0)}k in / {(((solution.apiCost?.outputTokens || 0) + (solution.validationCost?.outputTokens || 0)) / 1000).toFixed(0)}k out</>
+                            )}
                           </div>
                         </div>
                       ) : (

@@ -1,6 +1,6 @@
 // AI Validation API - FST Analysis of Intent Capture
 import { NextResponse } from 'next/server';
-import { getSolutionById } from '@/lib/db';
+import { getSolutionById, saveValidationCost } from '@/lib/db';
 import Anthropic from '@anthropic-ai/sdk';
 
 const ALL_TERRITORIES = [
@@ -281,6 +281,18 @@ Format your response as JSON:
       messages: [
         { role: 'user', content: validationPrompt }
       ]
+    });
+
+    // Track and save validation cost (Sonnet pricing: $3/M input, $15/M output)
+    const inputTokens = response.usage.input_tokens;
+    const outputTokens = response.usage.output_tokens;
+    const totalCost = (inputTokens * 3 / 1_000_000) + (outputTokens * 15 / 1_000_000);
+
+    await saveValidationCost(id, {
+      inputTokens,
+      outputTokens,
+      totalCost,
+      validatedAt: new Date().toISOString(),
     });
 
     // Parse the response

@@ -57,6 +57,14 @@ export interface BuildReport {
   submitted_at: string;
 }
 
+// Validation cost tracking (FST analysis API calls)
+export interface ValidationCost {
+  inputTokens: number;
+  outputTokens: number;
+  totalCost: number;
+  validatedAt: string;
+}
+
 export interface Solution {
   id: string;
   agency_id: string;
@@ -69,6 +77,7 @@ export interface Solution {
   status: 'active' | 'completed' | 'expired' | 'archived';
   build_report: BuildReport | null;
   validation_report: string | null;
+  validation_cost?: ValidationCost | null; // Cost from FST validation analysis
   spec_amendments: string | null; // Changes/additions after initial interview
   builder_user_id: string | null; // Legacy: single builder (kept for backward compatibility)
   builder_user_ids?: string[]; // Multiple assigned builders (from junction table)

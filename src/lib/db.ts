@@ -704,6 +704,11 @@ export interface SolutionWithSession extends Solution {
     outputTokens: number;
     totalCost: number; // USD
   } | null;
+  validationCost?: {
+    inputTokens: number;
+    outputTokens: number;
+    totalCost: number; // USD
+  } | null;
   validationStatus?: 'none' | 'in_progress' | 'complete';
 }
 
@@ -800,11 +805,15 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
       validationStatus = 'in_progress';
     }
 
+    // Extract validation cost if present
+    const validationCost = solution.validation_cost as { inputTokens: number; outputTokens: number; totalCost: number } | null;
+
     return {
       ...solution,
       session,
       specs,
       apiCost,
+      validationCost,
       validationStatus,
     };
   });
@@ -871,6 +880,26 @@ export async function updateSolution(
   }
 
   return data as Solution;
+}
+
+// Save validation cost for a solution (FST analysis)
+export async function saveValidationCost(
+  solutionId: string,
+  cost: { inputTokens: number; outputTokens: number; totalCost: number; validatedAt: string }
+): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('intent_solutions')
+    .update({ validation_cost: cost })
+    .eq('id', solutionId);
+
+  if (error) {
+    console.error('Failed to save validation cost:', error);
+    return false;
+  }
+
+  return true;
 }
 
 export async function deleteSolution(solutionId: string): Promise<boolean> {
@@ -1237,6 +1266,9 @@ export async function getSolutionsForUser(userId: string, role: PlatformRole): P
       validationStatus = 'in_progress';
     }
 
+    // Extract validation cost if present
+    const validationCost = solution.validation_cost as { inputTokens: number; outputTokens: number; totalCost: number } | null;
+
     return {
       ...solution,
       builder_user_id: solution.builder_user_id || null,
@@ -1244,6 +1276,7 @@ export async function getSolutionsForUser(userId: string, role: PlatformRole): P
       session,
       specs,
       apiCost,
+      validationCost,
       validationStatus,
     };
   });
