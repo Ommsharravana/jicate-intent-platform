@@ -40,6 +40,7 @@ export interface SolutionSpecs {
   status: 'interviewing' | 'complete';
   features: Record<string, FeatureSpec>;
   totalQuestions: number;
+  brief?: string; // Original client brief/description
 }
 
 export interface FeatureSpec {
@@ -80,6 +81,13 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
   md += `Template: ${specs.template || 'generic'}\n`;
   md += `Total Questions: ${specs.totalQuestions}\n\n`;
   md += `---\n\n`;
+
+  // Include original client brief if present
+  if (specs.brief) {
+    md += `## Client Brief\n\n`;
+    md += `${specs.brief}\n\n`;
+    md += `---\n\n`;
+  }
 
   // MyJKKN header section
   if (isMyJKKN) {
@@ -925,6 +933,7 @@ export async function* runInterviewAgent(
       status: 'interviewing',
       features: {},
       totalQuestions: 0,
+      brief, // Store original client brief
     },
     currentFeature: null,
     currentTerritory: null,
