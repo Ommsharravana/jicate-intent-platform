@@ -176,7 +176,7 @@ export default function AdminDashboard() {
   const [userRole, setUserRole] = useState<UserRole>('builder');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedBuilderId, setSelectedBuilderId] = useState<string | null>(null);
+  const [selectedBuilderIds, setSelectedBuilderIds] = useState<string[]>([]);
   const [builderAssigning, setBuilderAssigning] = useState(false);
 
   // Tabs and Builders state
@@ -612,29 +612,38 @@ export default function AdminDashboard() {
 
   const handleOpenAssignBuilder = (solution: Solution) => {
     setSelectedSolution(solution);
-    setSelectedBuilderId(solution.builder_user_id || null);
+    setSelectedBuilderIds(solution.builder_user_ids || []);
     setModalMode('assign_builder');
   };
 
-  const handleAssignBuilder = async () => {
+  const handleToggleBuilderForSolution = async (builderId: string) => {
     if (!selectedSolution) return;
     setBuilderAssigning(true);
+
+    const isCurrentlyAssigned = selectedBuilderIds.includes(builderId);
+    const action = isCurrentlyAssigned ? 'remove' : 'add';
 
     try {
       const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/builder`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ builder_user_id: selectedBuilderId }),
+        body: JSON.stringify({ builder_user_id: builderId, action }),
       });
       const data = await res.json();
       if (data.success) {
-        setModalMode(null);
+        // Update local state immediately for responsiveness
+        if (isCurrentlyAssigned) {
+          setSelectedBuilderIds(prev => prev.filter(id => id !== builderId));
+        } else {
+          setSelectedBuilderIds(prev => [...prev, builderId]);
+        }
         fetchSolutions();
+        fetchBuilders();
       } else {
-        alert(data.error || 'Failed to assign builder');
+        alert(data.error || 'Failed to update assignment');
       }
     } catch (err) {
-      console.error('Failed to assign builder:', err);
+      console.error('Failed to update assignment:', err);
       alert('Failed to connect to server. Please try again.');
     } finally {
       setBuilderAssigning(false);
@@ -933,14 +942,16 @@ export default function AdminDashboard() {
                     </td>
                     {userRole === 'admin' && (
                       <td className="py-3 px-4">
-                        {solution.builder_user_id ? (
+                        {(solution.builder_user_ids?.length || 0) > 0 ? (
                           <div className="text-sm">
-                            <span className="text-gray-700">{getBuilderEmail(solution.builder_user_id)?.split('@')[0]}</span>
+                            <span className="text-gray-700">
+                              {solution.builder_user_ids?.map(id => getBuilderEmail(id)?.split('@')[0]).filter(Boolean).join(', ') || '-'}
+                            </span>
                             <button
                               onClick={() => handleOpenAssignBuilder(solution)}
                               className="ml-2 text-blue-600 hover:underline text-xs"
                             >
-                              change
+                              edit
                             </button>
                           </div>
                         ) : (
@@ -1799,60 +1810,59 @@ export default function AdminDashboard() {
               </>
             )}
 
-            {/* Assign Builder Modal */}
+            {/* Assign Builders Modal */}
             {modalMode === 'assign_builder' && selectedSolution && (
               <>
-                <h2 className="text-xl font-bold mb-1">Assign Builder</h2>
-                <p className="text-sm text-gray-500 mb-4">{selectedSolution.name}</p>
+                <h2 className="text-xl font-bold mb-1">Assign Builders</h2>
+                <p className="text-sm text-gray-500 mb-4">
+                  {selectedSolution.name} — Click to assign/unassign builders
+                </p>
 
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Select Builder
-                    </label>
-                    <select
-                      value={selectedBuilderId || ''}
-                      onChange={(e) => setSelectedBuilderId(e.target.value || null)}
-                      className="w-full border rounded-md px-3 py-2"
-                    >
-                      <option value="">Unassigned</option>
-                      {platformUsers.map(user => (
-                        <option key={user.id} value={user.id}>
-                          {user.email} {user.role === 'admin' ? '(Admin)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-xs text-gray-500 mt-1">
-                      Builders can only see and manage their assigned clients.
-                    </p>
-                  </div>
+                <div className="space-y-2 max-h-[60vh] overflow-y-auto">
+                  {platformUsers.length === 0 ? (
+                    <p className="text-gray-500 text-center py-4">No builders available</p>
+                  ) : (
+                    platformUsers.map(user => {
+                      const isAssigned = selectedBuilderIds.includes(user.id);
 
-                  {selectedBuilderId && (
-                    <div className="bg-blue-50 border border-blue-200 rounded p-3 text-sm text-blue-700">
-                      <strong>{platformUsers.find(u => u.id === selectedBuilderId)?.email}</strong> will be able to:
-                      <ul className="list-disc list-inside mt-1 text-blue-600">
-                        <li>View specs and interview progress</li>
-                        <li>Submit build reports</li>
-                        <li>Start validation interviews</li>
-                      </ul>
-                    </div>
+                      return (
+                        <div
+                          key={user.id}
+                          className={`flex items-center justify-between p-3 rounded-lg border ${
+                            isAssigned
+                              ? 'bg-blue-50 border-blue-200'
+                              : 'bg-white border-gray-200 hover:border-blue-300'
+                          }`}
+                        >
+                          <div className="flex-1">
+                            <div className="font-medium">{user.email}</div>
+                            <div className="text-xs text-gray-500">
+                              {user.role === 'admin' ? 'Admin' : 'Builder'}
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => handleToggleBuilderForSolution(user.id)}
+                            disabled={builderAssigning}
+                            className={`px-3 py-1.5 text-sm rounded ${
+                              builderAssigning
+                                ? 'opacity-50 cursor-wait'
+                                : isAssigned
+                                ? 'bg-blue-600 text-white hover:bg-blue-700'
+                                : 'bg-gray-100 text-gray-700 hover:bg-blue-100 hover:text-blue-700'
+                            }`}
+                          >
+                            {isAssigned ? 'Assigned ✓' : 'Assign'}
+                          </button>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
 
-                <div className="flex justify-end gap-3 mt-6">
-                  <button
-                    onClick={() => setModalMode(null)}
-                    className="px-4 py-2 text-sm border rounded hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleAssignBuilder}
-                    disabled={builderAssigning}
-                    className="px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    {builderAssigning ? 'Saving...' : 'Save Assignment'}
-                  </button>
+                <div className="flex justify-end mt-6">
+                  <Button onClick={() => setModalMode(null)}>
+                    Done
+                  </Button>
                 </div>
               </>
             )}
