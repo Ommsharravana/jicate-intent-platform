@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -49,6 +49,9 @@ export function FollowUpFlow({
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [customText, setCustomText] = useState('');
 
+  // Track previous index to prevent writing old selections to new question on navigation
+  const prevIndexRef = useRef(currentIndex);
+
   // Fetch follow-up questions on mount
   useEffect(() => {
     const fetchFollowUp = async () => {
@@ -94,7 +97,9 @@ export function FollowUpFlow({
     fetchFollowUp();
   }, [solutionId]);
 
-  // Reset selection when question changes
+  // Reset selection when question changes (navigation)
+  // Note: intentionally excluding 'answers' from deps to prevent feedback loop
+  // This effect should only run on navigation, not when answers update
   useEffect(() => {
     const currentQuestion = questions[currentIndex];
     if (currentQuestion) {
@@ -115,12 +120,20 @@ export function FollowUpFlow({
         setCustomText('');
       }
     }
-  }, [currentIndex, questions, answers]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentIndex, questions]);
 
   // Update answer when selections change
   useEffect(() => {
     const currentQuestion = questions[currentIndex];
     if (!currentQuestion) return;
+
+    // Skip if we just navigated - let reset effect handle the initial state
+    // This prevents old selections from being written to the new question
+    if (prevIndexRef.current !== currentIndex) {
+      prevIndexRef.current = currentIndex;
+      return;
+    }
 
     if (selectedOptions.length > 0) {
       const hasSomethingElse = selectedOptions.includes('Something else...');
