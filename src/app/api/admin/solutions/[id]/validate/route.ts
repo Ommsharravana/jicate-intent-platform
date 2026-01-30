@@ -332,8 +332,11 @@ Format your response as JSON:
       };
     }
 
-    // Get the intent capture score
-    const intentScore = validation.intentCaptureScore ?? coverage.overall;
+    // Get the intent capture score (validate it's a proper number)
+    let intentScore = validation.intentCaptureScore;
+    if (typeof intentScore !== 'number' || isNaN(intentScore) || intentScore < 0 || intentScore > 100) {
+      intentScore = coverage.overall;
+    }
 
     // If score < 100%, generate follow-up questions for gaps
     let followUpQuestions: FollowUpQuestion[] = [];
@@ -464,6 +467,10 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
 
     if (updateError) {
       console.error('Failed to save validation state:', updateError);
+      return NextResponse.json({
+        error: 'Validation analysis completed but failed to save results. Please try again.',
+        details: updateError.message
+      }, { status: 500 });
     }
 
     // Check if there are pending questions from the current cycle

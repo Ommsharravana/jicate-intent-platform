@@ -199,6 +199,14 @@ export function DeepDiveFlow({
   };
 
   const handleFinish = async () => {
+    // Check current question for "Something else" validation first
+    const currentQuestion = questions[currentIndex];
+    if (currentQuestion && selectedOptions.includes('Something else...') && !customText.trim()) {
+      setError('Please describe your answer for "Something else"');
+      return;
+    }
+
+    // Validate all answers
     const unanswered = questions.filter(q => !answers[q.id]?.trim());
     if (unanswered.length > 0) {
       setError(`Please answer all questions. ${unanswered.length} remaining.`);
