@@ -1,6 +1,6 @@
 // Client Follow-up API - Client fetches pending follow-up questions
 import { NextResponse } from 'next/server';
-import { getSessionBySolutionIdWithToken } from '@/lib/db';
+import { createServerClient as createSupabaseServerClient } from '@supabase/ssr';
 import { createServerClient } from '@/lib/supabase';
 import { cookies } from 'next/headers';
 import type { ValidationState, ValidationCycle, FollowUpQuestion } from '@/types/database';
@@ -13,30 +13,53 @@ export async function GET(
   const { id } = await params;
 
   try {
-    // Get client session from cookie
+    // Use Supabase auth to verify client
     const cookieStore = await cookies();
-    const sessionToken = cookieStore.get('interview_session')?.value;
+    const supabaseAuth = createSupabaseServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return cookieStore.getAll();
+          },
+          setAll(cookiesToSet) {
+            try {
+              cookiesToSet.forEach(({ name, value, options }) => {
+                cookieStore.set(name, value, options);
+              });
+            } catch {
+              // Ignore - can't set cookies in API routes
+            }
+          },
+        },
+      }
+    );
 
-    if (!sessionToken) {
+    const { data: { user } } = await supabaseAuth.auth.getUser();
+
+    if (!user) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
-    // Verify client owns a session for this solution
-    const session = await getSessionBySolutionIdWithToken(id, sessionToken);
-    if (!session) {
-      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
-    }
-
-    // Fetch solution to get validation_state
+    // Verify user has access to this solution (check user metadata for solution slug)
     const supabase = createServerClient();
-    const { data: solution, error } = await supabase
+    const { data: solution, error: solutionError } = await supabase
       .from('intent_solutions')
-      .select('validation_state')
+      .select('id, slug, validation_state')
       .eq('id', id)
       .single();
 
-    if (error || !solution) {
+    if (solutionError || !solution) {
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
+    }
+
+    const userSolutionSlug = user.user_metadata?.solution_slug;
+    const userRole = user.user_metadata?.role;
+
+    // Allow admins or users with matching solution slug
+    if (userRole !== 'admin' && userSolutionSlug !== solution.slug) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
     const validationState = solution.validation_state as ValidationState | null;
@@ -81,18 +104,33 @@ export async function POST(
   const { id } = await params;
 
   try {
-    // Get client session from cookie
+    // Use Supabase auth to verify client
     const cookieStore = await cookies();
-    const sessionToken = cookieStore.get('interview_session')?.value;
+    const supabaseAuth = createSupabaseServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return cookieStore.getAll();
+          },
+          setAll(cookiesToSet) {
+            try {
+              cookiesToSet.forEach(({ name, value, options }) => {
+                cookieStore.set(name, value, options);
+              });
+            } catch {
+              // Ignore - can't set cookies in API routes
+            }
+          },
+        },
+      }
+    );
 
-    if (!sessionToken) {
+    const { data: { user } } = await supabaseAuth.auth.getUser();
+
+    if (!user) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-    }
-
-    // Verify client owns a session for this solution
-    const session = await getSessionBySolutionIdWithToken(id, sessionToken);
-    if (!session) {
-      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
     const body = await request.json();
@@ -106,12 +144,20 @@ export async function POST(
     const supabase = createServerClient();
     const { data: solution, error: solutionError } = await supabase
       .from('intent_solutions')
-      .select('validation_state')
+      .select('id, slug, validation_state')
       .eq('id', id)
       .single();
 
     if (solutionError || !solution) {
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
+    }
+
+    // Verify user has access to this solution
+    const userSolutionSlug = user.user_metadata?.solution_slug;
+    const userRole = user.user_metadata?.role;
+
+    if (userRole !== 'admin' && userSolutionSlug !== solution.slug) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
     const validationState = solution.validation_state as ValidationState | null;
@@ -171,8 +217,18 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to save answers' }, { status: 500 });
     }
 
+    // Fetch the session to update agent_state specs
+    const { data: session } = await supabase
+      .from('intent_sessions')
+      .select('id, agent_state')
+      .eq('solution_id', id)
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single();
+
     // Also append answers to the session's agent_state specs
-    const agentState = session.agent_state as {
+    const agentState = session?.agent_state as {
       specs?: {
         solutionName: string;
         features: Record<string, {
@@ -220,14 +276,16 @@ export async function POST(
       }
 
       // Save updated agent_state
-      const { error: sessionError } = await supabase
-        .from('intent_sessions')
-        .update({ agent_state: agentState })
-        .eq('id', session.id);
+      if (session?.id) {
+        const { error: sessionError } = await supabase
+          .from('intent_sessions')
+          .update({ agent_state: agentState })
+          .eq('id', session.id);
 
-      if (sessionError) {
-        console.error('Failed to update specs with follow-up answers:', sessionError);
-        // Non-critical, continue
+        if (sessionError) {
+          console.error('Failed to update specs with follow-up answers:', sessionError);
+          // Non-critical, continue
+        }
       }
     }
 
