@@ -184,7 +184,7 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
     });
 
     // Parse response
-    const responseText = response.content[0].type === 'text' ? response.content[0].text : '';
+    const responseText = response.content[0]?.type === 'text' ? response.content[0].text : '';
 
     let questions: DeepDiveQuestion[] = [];
     try {

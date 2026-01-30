@@ -311,7 +311,7 @@ Format your response as JSON:
     });
 
     // Parse the response
-    const responseText = response.content[0].type === 'text' ? response.content[0].text : '';
+    const responseText = response.content[0]?.type === 'text' ? response.content[0].text : '';
 
     // Extract JSON from response
     let validation;
@@ -407,7 +407,7 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
       });
 
       // Parse questions
-      const qResponseText = questionResponse.content[0].type === 'text' ? questionResponse.content[0].text : '';
+      const qResponseText = questionResponse.content[0]?.type === 'text' ? questionResponse.content[0].text : '';
       try {
         const jsonMatch = qResponseText.match(/\[[\s\S]*\]/);
         if (jsonMatch) {
