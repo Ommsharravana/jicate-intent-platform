@@ -75,9 +75,10 @@ export async function GET(
 
     // Get the latest cycle
     const latestCycle = validationState.cycles[validationState.cycles.length - 1];
+    const questions = latestCycle.questions || [];
 
     // Check for unanswered questions
-    const pendingQuestions = latestCycle.questions.filter(q => !q.answer);
+    const pendingQuestions = questions.filter(q => !q.answer);
 
     return NextResponse.json({
       success: true,
@@ -85,8 +86,8 @@ export async function GET(
       cycleNumber: latestCycle.cycleNumber,
       hasPendingQuestions: pendingQuestions.length > 0,
       pendingQuestions: pendingQuestions,
-      totalQuestions: latestCycle.questions.length,
-      answeredCount: latestCycle.questions.length - pendingQuestions.length,
+      totalQuestions: questions.length,
+      answeredCount: questions.length - pendingQuestions.length,
       isComplete: latestCycle.answersSubmittedAt !== null,
     });
 
@@ -175,7 +176,8 @@ export async function POST(
     }
 
     // Update questions with answers
-    const updatedQuestions: FollowUpQuestion[] = latestCycle.questions.map(q => {
+    const cycleQuestions = latestCycle.questions || [];
+    const updatedQuestions: FollowUpQuestion[] = cycleQuestions.map(q => {
       const answerObj = answers.find(a => a.questionId === q.id);
       if (answerObj) {
         return {
