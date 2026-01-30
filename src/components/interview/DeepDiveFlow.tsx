@@ -132,12 +132,11 @@ export function DeepDiveFlow({
         answerParts.push(`Something else: ${customText.trim()}`);
       }
 
-      if (answerParts.length > 0) {
-        setAnswers(prev => ({
-          ...prev,
-          [currentQuestion.id]: answerParts.join(', ')
-        }));
-      }
+      // Update answer (even if empty, to handle "Something else..." without text)
+      setAnswers(prev => ({
+        ...prev,
+        [currentQuestion.id]: answerParts.length > 0 ? answerParts.join(', ') : ''
+      }));
     } else {
       // Clear answer when no options selected
       setAnswers(prev => ({
@@ -149,6 +148,8 @@ export function DeepDiveFlow({
 
   const handleOptionSelect = (option: DeepDiveQuestionOption) => {
     const currentQuestion = questions[currentIndex];
+    if (!currentQuestion) return;
+
     const isMultiSelect = currentQuestion.allowMultiSelect === true; // Default to single-select
 
     if (isMultiSelect) {
@@ -169,6 +170,8 @@ export function DeepDiveFlow({
 
   const handleSubmitAnswer = () => {
     const currentQuestion = questions[currentIndex];
+    if (!currentQuestion) return;
+
     const answer = answers[currentQuestion.id];
 
     if (!answer?.trim()) {

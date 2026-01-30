@@ -131,12 +131,11 @@ export function FollowUpFlow({
         answerParts.push(`Something else: ${customText.trim()}`);
       }
 
-      if (answerParts.length > 0) {
-        setAnswers(prev => ({
-          ...prev,
-          [currentQuestion.id]: answerParts.join(', ')
-        }));
-      }
+      // Update answer (even if empty, to handle "Something else..." without text)
+      setAnswers(prev => ({
+        ...prev,
+        [currentQuestion.id]: answerParts.length > 0 ? answerParts.join(', ') : ''
+      }));
     } else {
       // Clear answer when no options selected
       setAnswers(prev => ({
@@ -148,6 +147,8 @@ export function FollowUpFlow({
 
   const handleOptionSelect = (option: FollowUpQuestionOption) => {
     const currentQuestion = questions[currentIndex];
+    if (!currentQuestion) return;
+
     const isMultiSelect = currentQuestion.allowMultiSelect === true; // Default to single-select
 
     if (isMultiSelect) {
@@ -170,6 +171,8 @@ export function FollowUpFlow({
 
   const handleSubmitAnswer = () => {
     const currentQuestion = questions[currentIndex];
+    if (!currentQuestion) return;
+
     const answer = answers[currentQuestion.id];
 
     if (!answer?.trim()) {
