@@ -218,7 +218,9 @@ export async function POST(
     }
 
     // Fetch the session to update agent_state specs
-    const { data: session } = await supabase
+    // First try to find session by user_id (for Supabase auth users)
+    let session = null;
+    const { data: sessionByUser } = await supabase
       .from('intent_sessions')
       .select('id, agent_state')
       .eq('solution_id', id)
@@ -226,6 +228,23 @@ export async function POST(
       .order('created_at', { ascending: false })
       .limit(1)
       .single();
+
+    if (sessionByUser) {
+      session = sessionByUser;
+    } else {
+      // Fallback: find the most recent session for this solution (legacy sessions without user_id)
+      const { data: sessionByClient } = await supabase
+        .from('intent_sessions')
+        .select('id, agent_state')
+        .eq('solution_id', id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .single();
+
+      if (sessionByClient) {
+        session = sessionByClient;
+      }
+    }
 
     // Also append answers to the session's agent_state specs
     const agentState = session?.agent_state as {

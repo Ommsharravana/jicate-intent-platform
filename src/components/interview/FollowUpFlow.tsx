@@ -120,7 +120,9 @@ export function FollowUpFlow({
   // Update answer when selections change
   useEffect(() => {
     const currentQuestion = questions[currentIndex];
-    if (currentQuestion && selectedOptions.length > 0) {
+    if (!currentQuestion) return;
+
+    if (selectedOptions.length > 0) {
       const hasSomethingElse = selectedOptions.includes('Something else...');
       const regularSelections = selectedOptions.filter(o => o !== 'Something else...');
 
@@ -135,12 +137,18 @@ export function FollowUpFlow({
           [currentQuestion.id]: answerParts.join(', ')
         }));
       }
+    } else {
+      // Clear answer when no options selected
+      setAnswers(prev => ({
+        ...prev,
+        [currentQuestion.id]: ''
+      }));
     }
   }, [selectedOptions, customText, currentIndex, questions]);
 
   const handleOptionSelect = (option: FollowUpQuestionOption) => {
     const currentQuestion = questions[currentIndex];
-    const isMultiSelect = currentQuestion.allowMultiSelect !== false; // Default to true
+    const isMultiSelect = currentQuestion.allowMultiSelect === true; // Default to single-select
 
     if (isMultiSelect) {
       // Toggle selection
@@ -285,7 +293,7 @@ export function FollowUpFlow({
   const progressPercent = questions.length > 0 ? (answeredCount / questions.length) * 100 : 0;
   const isLastQuestion = currentIndex === questions.length - 1;
   const hasAnswer = answers[currentQuestion.id]?.trim();
-  const isMultiSelect = currentQuestion.allowMultiSelect !== false; // Default to true
+  const isMultiSelect = currentQuestion.allowMultiSelect === true; // Default to single-select
   const hasSomethingElse = selectedOptions.includes('Something else...');
 
   // Build options with "Something else..." at the end

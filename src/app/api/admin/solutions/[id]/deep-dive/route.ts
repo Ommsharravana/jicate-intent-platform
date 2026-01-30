@@ -5,12 +5,19 @@ import { getServerSession } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
 
+interface DeepDiveQuestionOption {
+  label: string;
+  description: string;
+}
+
 interface DeepDiveQuestion {
   id: string;
   gap: string;
   question: string;
   context: string;
   territory: string;
+  options?: DeepDiveQuestionOption[];
+  allowMultiSelect?: boolean;
 }
 
 interface DeepDiveData {
@@ -183,7 +190,28 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
     try {
       const jsonMatch = responseText.match(/\[[\s\S]*\]/);
       if (jsonMatch) {
-        questions = JSON.parse(jsonMatch[0]);
+        const parsedQuestions = JSON.parse(jsonMatch[0]);
+
+        // Validate and ensure each question has options
+        questions = parsedQuestions.map((q: DeepDiveQuestion, idx: number) => {
+          // Ensure options array exists and has at least 2 options
+          if (!q.options || !Array.isArray(q.options) || q.options.length < 2) {
+            // Generate fallback options based on the question context
+            q.options = [
+              { label: 'Yes', description: 'This applies to our use case' },
+              { label: 'No', description: 'This does not apply' },
+              { label: 'Partially', description: 'This applies in some cases' }
+            ];
+            console.warn(`Deep dive question ${idx + 1} missing options, using fallback`);
+          }
+
+          // Ensure allowMultiSelect has a value (default to false for safety)
+          if (q.allowMultiSelect === undefined) {
+            q.allowMultiSelect = false;
+          }
+
+          return q;
+        });
       }
     } catch {
       return NextResponse.json({

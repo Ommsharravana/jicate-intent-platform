@@ -102,12 +102,19 @@ export interface ValidationState {
 }
 
 // Legacy: Deep dive questions (for backward compatibility during migration)
+export interface DeepDiveQuestionOption {
+  label: string;
+  description: string;
+}
+
 export interface DeepDiveQuestion {
   id: string;
   gap: string;
   question: string;
   context: string;
   territory: string;
+  options?: DeepDiveQuestionOption[];  // Multiple choice options
+  allowMultiSelect?: boolean;  // True if user can select multiple options
 }
 
 export interface DeepDiveData {
