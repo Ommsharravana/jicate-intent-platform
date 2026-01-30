@@ -59,6 +59,22 @@ interface BuildReport {
   submitted_at: string;
 }
 
+// Validation cycle tracking
+interface ValidationCycle {
+  cycleNumber: number;
+  score: number;
+  gaps: string[];
+  questions: { id: string; answer?: string }[];
+  createdAt: string;
+  answersSubmittedAt: string | null;
+}
+
+interface ValidationState {
+  currentScore: number;
+  lastEvaluatedAt: string;
+  cycles: ValidationCycle[];
+}
+
 interface Solution {
   id: string;
   name: string;
@@ -73,6 +89,7 @@ interface Solution {
   specs?: SolutionSpecs | null;
   apiCost?: ApiCost | null;
   validationCost?: ApiCost | null; // Cost from FST validation
+  validation_state?: ValidationState | null; // Iterative validation cycles
   build_report?: BuildReport | null;
   validation_report?: string | null;
   spec_amendments?: string | null;
@@ -915,6 +932,7 @@ export default function AdminDashboard() {
                   )}
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Status</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Progress</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-600">Validation</th>
                   <th className="text-right py-3 px-4 font-medium text-gray-600">API Cost</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Actions</th>
                 </tr>
@@ -922,7 +940,7 @@ export default function AdminDashboard() {
               <tbody>
                 {solutions.length === 0 && (
                   <tr>
-                    <td colSpan={userRole === 'admin' ? 7 : 6} className="py-8 text-center text-gray-500">
+                    <td colSpan={userRole === 'admin' ? 8 : 7} className="py-8 text-center text-gray-500">
                       {userRole === 'admin'
                         ? 'No clients yet. Click "+ New Client" to add your first client.'
                         : 'No clients assigned to you yet.'}
@@ -1016,6 +1034,58 @@ export default function AdminDashboard() {
                         </div>
                       ) : (
                         <span className="text-gray-400">-</span>
+                      )}
+                    </td>
+                    {/* Validation Cycles Column */}
+                    <td className="py-3 px-4">
+                      {solution.validation_state && solution.validation_state.cycles.length > 0 ? (
+                        <div className="space-y-1">
+                          {/* Current Score */}
+                          <div className="flex items-center gap-2">
+                            <div className={`text-sm font-bold ${
+                              solution.validation_state.currentScore >= 100 ? 'text-green-600' :
+                              solution.validation_state.currentScore >= 80 ? 'text-blue-600' :
+                              solution.validation_state.currentScore >= 50 ? 'text-orange-600' : 'text-red-600'
+                            }`}>
+                              {solution.validation_state.currentScore}%
+                            </div>
+                            <span className="text-xs text-gray-400">score</span>
+                          </div>
+                          {/* Cycle Progress */}
+                          <div className="flex gap-1">
+                            {solution.validation_state.cycles.map((cycle, idx) => {
+                              const hasAnswers = cycle.answersSubmittedAt !== null;
+                              const pendingCount = cycle.questions.filter(q => !q.answer).length;
+                              return (
+                                <div
+                                  key={idx}
+                                  className={`w-5 h-5 rounded text-xs flex items-center justify-center font-medium ${
+                                    hasAnswers
+                                      ? 'bg-green-100 text-green-700'
+                                      : pendingCount > 0
+                                      ? 'bg-orange-100 text-orange-700'
+                                      : 'bg-gray-100 text-gray-500'
+                                  }`}
+                                  title={`Cycle ${cycle.cycleNumber}: ${cycle.score}% - ${hasAnswers ? 'Answered' : `${pendingCount} pending`}`}
+                                >
+                                  {cycle.cycleNumber}
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {/* Pending Questions */}
+                          {(() => {
+                            const latestCycle = solution.validation_state.cycles[solution.validation_state.cycles.length - 1];
+                            const pending = latestCycle?.questions.filter(q => !q.answer).length || 0;
+                            return pending > 0 ? (
+                              <div className="text-xs text-orange-600">
+                                {pending} pending
+                              </div>
+                            ) : null;
+                          })()}
+                        </div>
+                      ) : (
+                        <span className="text-gray-400 text-xs">-</span>
                       )}
                     </td>
                     <td className="py-3 px-4 text-right">
