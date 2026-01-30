@@ -65,6 +65,12 @@ export interface ValidationCost {
   validatedAt: string;
 }
 
+// Follow-up question option (same format as interview)
+export interface FollowUpQuestionOption {
+  label: string;
+  description: string;
+}
+
 // Follow-up question for validation cycle
 export interface FollowUpQuestion {
   id: string;
@@ -72,6 +78,8 @@ export interface FollowUpQuestion {
   question: string;
   context: string;
   territory: string;
+  options: FollowUpQuestionOption[];  // Multiple choice options like cycle 1
+  allowMultiSelect?: boolean;  // True if user can select multiple options
   answer?: string;
   answeredAt?: string;
 }

@@ -5,6 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
+import { Check } from 'lucide-react';
+
+interface FollowUpQuestionOption {
+  label: string;
+  description: string;
+}
 
 interface FollowUpQuestion {
   id: string;
@@ -12,6 +18,8 @@ interface FollowUpQuestion {
   question: string;
   context: string;
   territory: string;
+  options?: FollowUpQuestionOption[];
+  allowMultiSelect?: boolean;
 }
 
 interface FollowUpFlowProps {
@@ -36,6 +44,10 @@ export function FollowUpFlow({
   const [isSaving, setIsSaving] = useState(false);
   const [currentScore, setCurrentScore] = useState(0);
   const [cycleNumber, setCycleNumber] = useState(1);
+
+  // Multi-select state
+  const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
+  const [customText, setCustomText] = useState('');
 
   // Fetch follow-up questions on mount
   useEffect(() => {
@@ -82,12 +94,84 @@ export function FollowUpFlow({
     fetchFollowUp();
   }, [solutionId]);
 
+  // Reset selection when question changes
+  useEffect(() => {
+    const currentQuestion = questions[currentIndex];
+    if (currentQuestion) {
+      const existingAnswer = answers[currentQuestion.id];
+      if (existingAnswer) {
+        // Parse existing answer back to selections
+        const parts = existingAnswer.split(', ');
+        const customPart = parts.find(p => p.startsWith('Something else: '));
+        const optionParts = parts.filter(p => !p.startsWith('Something else: '));
+
+        setSelectedOptions([
+          ...optionParts,
+          ...(customPart ? ['Something else...'] : [])
+        ]);
+        setCustomText(customPart ? customPart.replace('Something else: ', '') : '');
+      } else {
+        setSelectedOptions([]);
+        setCustomText('');
+      }
+    }
+  }, [currentIndex, questions, answers]);
+
+  // Update answer when selections change
+  useEffect(() => {
+    const currentQuestion = questions[currentIndex];
+    if (currentQuestion && selectedOptions.length > 0) {
+      const hasSomethingElse = selectedOptions.includes('Something else...');
+      const regularSelections = selectedOptions.filter(o => o !== 'Something else...');
+
+      let answerParts = [...regularSelections];
+      if (hasSomethingElse && customText.trim()) {
+        answerParts.push(`Something else: ${customText.trim()}`);
+      }
+
+      if (answerParts.length > 0) {
+        setAnswers(prev => ({
+          ...prev,
+          [currentQuestion.id]: answerParts.join(', ')
+        }));
+      }
+    }
+  }, [selectedOptions, customText, currentIndex, questions]);
+
+  const handleOptionSelect = (option: FollowUpQuestionOption) => {
+    const currentQuestion = questions[currentIndex];
+    const isMultiSelect = currentQuestion.allowMultiSelect !== false; // Default to true
+
+    if (isMultiSelect) {
+      // Toggle selection
+      setSelectedOptions(prev =>
+        prev.includes(option.label)
+          ? prev.filter(o => o !== option.label)
+          : [...prev, option.label]
+      );
+    } else {
+      // Single select - replace
+      if (option.label === 'Something else...') {
+        setSelectedOptions(['Something else...']);
+      } else {
+        setSelectedOptions([option.label]);
+        setCustomText('');
+      }
+    }
+  };
+
   const handleSubmitAnswer = () => {
     const currentQuestion = questions[currentIndex];
     const answer = answers[currentQuestion.id];
 
     if (!answer?.trim()) {
-      setError('Please provide an answer before continuing');
+      setError('Please select at least one answer before continuing');
+      return;
+    }
+
+    // Check if "Something else" is selected but no text provided
+    if (selectedOptions.includes('Something else...') && !customText.trim()) {
+      setError('Please describe your answer for "Something else"');
       return;
     }
 
@@ -110,7 +194,6 @@ export function FollowUpFlow({
     const unanswered = questions.filter(q => !answers[q.id]?.trim());
     if (unanswered.length > 0) {
       setError(`Please answer all questions. ${unanswered.length} remaining.`);
-      // Go to first unanswered
       const firstUnansweredIndex = questions.findIndex(q => !answers[q.id]?.trim());
       setCurrentIndex(firstUnansweredIndex);
       return;
@@ -160,7 +243,7 @@ export function FollowUpFlow({
 
   // No questions state
   if (step === 'no_questions') {
-    return null; // Don't render anything if no questions
+    return null;
   }
 
   // Complete state
@@ -201,7 +284,15 @@ export function FollowUpFlow({
   const answeredCount = Object.values(answers).filter(a => a?.trim()).length;
   const progressPercent = questions.length > 0 ? (answeredCount / questions.length) * 100 : 0;
   const isLastQuestion = currentIndex === questions.length - 1;
-  const canProceed = answers[currentQuestion.id]?.trim();
+  const hasAnswer = answers[currentQuestion.id]?.trim();
+  const isMultiSelect = currentQuestion.allowMultiSelect !== false; // Default to true
+  const hasSomethingElse = selectedOptions.includes('Something else...');
+
+  // Build options with "Something else..." at the end
+  const displayOptions: FollowUpQuestionOption[] = [
+    ...(currentQuestion.options || []),
+    { label: 'Something else...', description: 'I have a different answer' }
+  ];
 
   return (
     <Card className="w-full max-w-2xl mx-auto border-orange-200 bg-orange-50/30">
@@ -225,6 +316,9 @@ export function FollowUpFlow({
             Gap: {currentQuestion.gap}
           </div>
           <CardTitle className="text-lg">{currentQuestion.question}</CardTitle>
+          {isMultiSelect && (
+            <p className="text-sm text-muted-foreground mt-1">Select all that apply</p>
+          )}
           {currentQuestion.context && (
             <p className="text-sm text-gray-500 mt-2 italic">
               Why this matters: {currentQuestion.context}
@@ -233,17 +327,62 @@ export function FollowUpFlow({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4">
-        <Textarea
-          placeholder="Describe your answer in detail..."
-          value={answers[currentQuestion.id] || ''}
-          onChange={(e) => setAnswers(prev => ({
-            ...prev,
-            [currentQuestion.id]: e.target.value
-          }))}
-          className="min-h-[120px]"
-          disabled={isSaving}
-        />
+      <CardContent className="space-y-3">
+        {/* Multiple Choice Options */}
+        {displayOptions.map((option, idx) => {
+          const isSelected = selectedOptions.includes(option.label);
+          return (
+            <button
+              key={idx}
+              onClick={() => handleOptionSelect(option)}
+              disabled={isSaving}
+              className={`w-full p-4 rounded-lg border text-left transition-all ${
+                isSaving ? 'opacity-50 cursor-not-allowed' : ''
+              } ${
+                isSelected
+                  ? 'border-orange-500 bg-orange-50 ring-2 ring-orange-200'
+                  : 'border-gray-200 bg-white hover:border-orange-300'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                {isMultiSelect ? (
+                  // Checkbox style for multi-select
+                  <div className={`w-5 h-5 rounded border-2 flex items-center justify-center mt-0.5 flex-shrink-0 ${
+                    isSelected ? 'border-orange-500 bg-orange-500' : 'border-gray-400'
+                  }`}>
+                    {isSelected && (
+                      <Check className="w-3 h-3 text-white" strokeWidth={3} />
+                    )}
+                  </div>
+                ) : (
+                  // Radio style for single-select
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center mt-0.5 flex-shrink-0 ${
+                    isSelected ? 'border-orange-500 bg-orange-500' : 'border-gray-400'
+                  }`}>
+                    {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
+                  </div>
+                )}
+                <div>
+                  <div className="font-medium text-gray-900">{option.label}</div>
+                  <div className="text-sm text-gray-500 mt-0.5">{option.description}</div>
+                </div>
+              </div>
+            </button>
+          );
+        })}
+
+        {/* Custom input for "Something else" */}
+        {hasSomethingElse && (
+          <div className="space-y-2 pt-2 pl-8">
+            <Textarea
+              placeholder="Please describe your answer..."
+              value={customText}
+              onChange={(e) => setCustomText(e.target.value)}
+              className="min-h-[80px]"
+              disabled={isSaving}
+            />
+          </div>
+        )}
 
         {error && (
           <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-2">
@@ -264,7 +403,7 @@ export function FollowUpFlow({
             {!isLastQuestion && (
               <Button
                 onClick={handleSubmitAnswer}
-                disabled={!canProceed || isSaving}
+                disabled={!hasAnswer || isSaving}
               >
                 Next
               </Button>

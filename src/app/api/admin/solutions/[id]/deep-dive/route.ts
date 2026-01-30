@@ -127,7 +127,14 @@ ${recommendations.map((r, i) => `${i + 1}. ${r}`).join('\n')}
 
 ## Your Task
 
-Generate 2-3 targeted follow-up questions for EACH critical gap. These questions should:
+Generate 2-3 targeted follow-up questions for EACH critical gap.
+
+IMPORTANT: Each question MUST have 3-4 MULTIPLE CHOICE OPTIONS - the same format as the initial interview.
+- Options should be concrete, specific choices (not vague)
+- The user will select from these options (like a survey)
+- Always include "Something else..." as the last option (we add this automatically, don't include it)
+
+These questions should:
 1. Be specific and actionable - the CLIENT (not a developer) will answer these
 2. Help clarify the exact business requirements and workflows
 3. Use simple language a business user can understand
@@ -140,11 +147,23 @@ Return JSON array:
     "gap": "<which gap this addresses - short summary>",
     "question": "<the specific question in plain language>",
     "context": "<why this question matters - helps client understand importance>",
-    "territory": "<true_goal|who_when|happy_path|sad_path|recovery|edge_cases|permissions|what_they_see|connections|success>"
+    "territory": "<true_goal|who_when|happy_path|sad_path|recovery|edge_cases|permissions|what_they_see|connections|success>",
+    "options": [
+      { "label": "Option 1", "description": "Explanation of what this option means" },
+      { "label": "Option 2", "description": "Explanation of what this option means" },
+      { "label": "Option 3", "description": "Explanation of what this option means" }
+    ],
+    "allowMultiSelect": true or false
   }
 ]
 
-Generate questions that a non-technical client can answer. Be specific, not generic.`;
+IMPORTANT about allowMultiSelect:
+- Set to TRUE when multiple options can apply (e.g., "Which features do you need?", "Who should have access?")
+- Set to FALSE when only one option makes sense (e.g., "What is the primary goal?", "How often?")
+- Default to TRUE when in doubt - it's better to allow multiple selections
+
+Generate questions that a non-technical client can answer. Be specific, not generic.
+CRITICAL: Every question MUST have the "options" array with 3-4 concrete choices.`;
 
     const response = await anthropic.messages.create({
       model: 'claude-sonnet-4-20250514',
