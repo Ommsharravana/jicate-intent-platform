@@ -1,8 +1,8 @@
-// Deep Dive Answers API - Save answers and append to specs
+// Deep Dive Answers API - Client submits answers
 import { NextResponse } from 'next/server';
-import { getSolutionById } from '@/lib/db';
-import { getServerSession } from '@/lib/auth';
+import { getSessionBySolutionIdWithToken } from '@/lib/db';
 import { createServerClient } from '@/lib/supabase';
+import { cookies } from 'next/headers';
 
 interface DeepDiveAnswer {
   questionId: string;
@@ -12,7 +12,21 @@ interface DeepDiveAnswer {
   territory: string;
 }
 
-// POST /api/admin/solutions/[id]/deep-dive/answers - Save deep dive answers
+interface DeepDiveData {
+  enabled: boolean;
+  enabledAt: string;
+  enabledBy: string;
+  questions: Array<{
+    id: string;
+    gap: string;
+    question: string;
+    context: string;
+    territory: string;
+  }>;
+  completedAt: string | null;
+}
+
+// POST /api/admin/solutions/[id]/deep-dive/answers - Client saves deep dive answers
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -20,24 +34,41 @@ export async function POST(
   const { id } = await params;
 
   try {
-    // Auth check
-    const session = await getServerSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    // Get client session from cookie
+    const cookieStore = await cookies();
+    const sessionToken = cookieStore.get('interview_session')?.value;
+
+    if (!sessionToken) {
+      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
-    const solution = await getSolutionById(id);
-    if (!solution) {
+    // Verify client owns a session for this solution by checking token match
+    // This also ensures we get the correct session (their round 1 session)
+    const session = await getSessionBySolutionIdWithToken(id, sessionToken);
+    if (!session) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+    }
+
+    // Fetch solution to get deep dive questions
+    const supabase = createServerClient();
+    const { data: solution, error: solutionError } = await supabase
+      .from('intent_solutions')
+      .select('deep_dive_questions')
+      .eq('id', id)
+      .single();
+
+    if (solutionError || !solution) {
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
     }
 
-    // Check if user is admin or assigned builder
-    const isAdmin = session.role === 'admin';
-    const isAssignedBuilder = solution.builder_user_ids?.includes(session.user.id) ||
-                              solution.builder_user_id === session.user.id;
+    // Check deep dive is enabled
+    const deepDive = solution.deep_dive_questions as DeepDiveData | null;
+    if (!deepDive?.enabled) {
+      return NextResponse.json({ error: 'Deep dive not enabled' }, { status: 400 });
+    }
 
-    if (!isAdmin && !isAssignedBuilder) {
-      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+    if (deepDive.completedAt) {
+      return NextResponse.json({ error: 'Deep dive already completed' }, { status: 400 });
     }
 
     const body = await request.json();
@@ -47,12 +78,8 @@ export async function POST(
       return NextResponse.json({ error: 'No answers provided' }, { status: 400 });
     }
 
-    // Get existing session with agent_state
-    if (!solution.session?.id) {
-      return NextResponse.json({ error: 'No interview session found' }, { status: 400 });
-    }
-
-    const agentState = solution.session.agent_state as {
+    // Use the verified session's agent_state
+    const agentState = session.agent_state as {
       specs?: {
         solutionName: string;
         features: Record<string, {
@@ -72,7 +99,6 @@ export async function POST(
     }
 
     // Append deep dive answers to specs
-    // Create a "Deep Dive Clarifications" feature if it doesn't exist
     const deepDiveFeatureKey = 'deep_dive_clarifications';
 
     if (!agentState.specs.features[deepDiveFeatureKey]) {
@@ -102,21 +128,56 @@ export async function POST(
       agentState.specs.totalQuestions++;
     }
 
-    // Save updated agent_state
-    const supabase = createServerClient();
-    const { error } = await supabase
+    // Mark deep dive as completed
+    const updatedDeepDive: DeepDiveData = {
+      ...deepDive,
+      completedAt: new Date().toISOString(),
+    };
+
+    // Save updated agent_state and mark deep dive complete
+    const { error: sessionError } = await supabase
       .from('intent_sessions')
       .update({ agent_state: agentState })
-      .eq('id', solution.session.id);
+      .eq('id', session.id);
 
-    if (error) {
-      console.error('Failed to save deep dive answers:', error);
+    if (sessionError) {
+      console.error('Failed to save deep dive answers:', sessionError);
       return NextResponse.json({ error: 'Failed to save answers' }, { status: 500 });
+    }
+
+    const { error: updateSolutionError } = await supabase
+      .from('intent_solutions')
+      .update({ deep_dive_questions: updatedDeepDive })
+      .eq('id', id);
+
+    if (updateSolutionError) {
+      // Critical: Answers saved but deep dive not marked complete
+      // Log error but still return success since answers ARE saved
+      // The UI will show complete state, and if user returns, the fetch will
+      // show completedAt is null but we've already appended answers to specs
+      console.error('Failed to mark deep dive complete:', updateSolutionError);
+
+      // Try to mark it complete one more time
+      const { error: retryError } = await supabase
+        .from('intent_solutions')
+        .update({ deep_dive_questions: updatedDeepDive })
+        .eq('id', id);
+
+      if (retryError) {
+        console.error('Retry also failed:', retryError);
+        // Return partial success - answers saved but status not updated
+        return NextResponse.json({
+          success: true,
+          partial: true,
+          message: `${answers.length} answers saved but status update failed. Please contact support if you see this message again.`,
+          updatedQuestionCount: agentState.specs.totalQuestions
+        });
+      }
     }
 
     return NextResponse.json({
       success: true,
-      message: `${answers.length} deep dive answers appended to specs`,
+      message: `${answers.length} deep dive answers saved to specs`,
       updatedQuestionCount: agentState.specs.totalQuestions
     });
 

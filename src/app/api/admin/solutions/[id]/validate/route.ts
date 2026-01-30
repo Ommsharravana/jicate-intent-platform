@@ -1,8 +1,10 @@
-// AI Validation API - FST Analysis of Intent Capture
+// AI Validation API - FST Analysis of Intent Capture + Iterative Question Generation
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveValidationCost } from '@/lib/db';
 import { getServerSession } from '@/lib/auth';
+import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
+import type { ValidationState, ValidationCycle, FollowUpQuestion } from '@/types/database';
 
 const ALL_TERRITORIES = [
   'true_goal',
@@ -330,10 +332,119 @@ Format your response as JSON:
       };
     }
 
+    // Get the intent capture score
+    const intentScore = validation.intentCaptureScore ?? coverage.overall;
+
+    // If score < 100%, generate follow-up questions for gaps
+    let followUpQuestions: FollowUpQuestion[] = [];
+    const gaps = validation.criticalGaps || coverage.gaps;
+    const recommendations = validation.recommendations || [];
+
+    if (intentScore < 100 && gaps.length > 0) {
+      // Generate targeted questions for gaps
+      const questionPrompt = `You are an expert requirements analyst. A solution has been validated but gaps were identified.
+
+## Solution: ${specs.solutionName}
+
+## Critical Gaps Identified:
+${gaps.map((g: string, i: number) => `${i + 1}. ${g}`).join('\n')}
+
+## Recommendations:
+${recommendations.map((r: string, i: number) => `${i + 1}. ${r}`).join('\n')}
+
+## Your Task
+Generate 2-3 targeted follow-up questions for EACH critical gap. These questions should:
+1. Be specific and actionable - the CLIENT (not a developer) will answer these
+2. Help clarify the exact business requirements and workflows
+3. Use simple language a business user can understand
+4. Focus on WHO, WHAT, WHEN, HOW, and WHAT-IF from their perspective
+
+Return JSON array:
+[
+  {
+    "id": "gap1_q1",
+    "gap": "<which gap this addresses - short summary>",
+    "question": "<the specific question in plain language>",
+    "context": "<why this question matters - helps client understand importance>",
+    "territory": "<true_goal|who_when|happy_path|sad_path|recovery|edge_cases|permissions|what_they_see|connections|success>"
+  }
+]
+
+Generate questions that a non-technical client can answer. Be specific, not generic.`;
+
+      const questionResponse = await anthropic.messages.create({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 3000,
+        messages: [{ role: 'user', content: questionPrompt }]
+      });
+
+      // Track additional API cost for question generation
+      const qInputTokens = questionResponse.usage.input_tokens;
+      const qOutputTokens = questionResponse.usage.output_tokens;
+      const qTotalCost = (qInputTokens * 3 / 1_000_000) + (qOutputTokens * 15 / 1_000_000);
+
+      await saveValidationCost(id, {
+        inputTokens: qInputTokens,
+        outputTokens: qOutputTokens,
+        totalCost: qTotalCost,
+        validatedAt: new Date().toISOString(),
+      });
+
+      // Parse questions
+      const qResponseText = questionResponse.content[0].type === 'text' ? questionResponse.content[0].text : '';
+      try {
+        const jsonMatch = qResponseText.match(/\[[\s\S]*\]/);
+        if (jsonMatch) {
+          followUpQuestions = JSON.parse(jsonMatch[0]);
+        }
+      } catch {
+        console.error('Failed to parse follow-up questions');
+      }
+    }
+
+    // Build validation state
+    const existingState = solution.validation_state as ValidationState | null;
+    const cycleNumber = (existingState?.cycles?.length || 0) + 1;
+
+    const newCycle: ValidationCycle = {
+      cycleNumber,
+      score: intentScore,
+      gaps: gaps,
+      questions: followUpQuestions,
+      createdAt: new Date().toISOString(),
+      answersSubmittedAt: null,
+    };
+
+    const validationState: ValidationState = {
+      currentScore: intentScore,
+      lastEvaluatedAt: new Date().toISOString(),
+      cycles: [...(existingState?.cycles || []), newCycle],
+    };
+
+    // Save validation state to solution
+    const supabase = createServerClient();
+    const { error: updateError } = await supabase
+      .from('intent_solutions')
+      .update({ validation_state: validationState })
+      .eq('id', id);
+
+    if (updateError) {
+      console.error('Failed to save validation state:', updateError);
+    }
+
+    // Check if there are pending questions from the current cycle
+    const pendingQuestions = followUpQuestions.filter(q => !q.answer);
+
     return NextResponse.json({
       success: true,
       coverage,
       validation,
+      validationState: {
+        currentScore: intentScore,
+        cycleNumber,
+        pendingQuestions: pendingQuestions.length,
+        totalCycles: validationState.cycles.length,
+      },
       specs: {
         totalQuestions: specs.totalQuestions,
         featuresCount: Object.keys(specs.features).length,

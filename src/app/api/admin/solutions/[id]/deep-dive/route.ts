@@ -1,7 +1,8 @@
-// Deep Dive API - Generate targeted questions for validation gaps
+// Deep Dive API - Enable deep dive interview for client
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveValidationCost } from '@/lib/db';
 import { getServerSession } from '@/lib/auth';
+import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
 
 interface DeepDiveQuestion {
@@ -12,7 +13,58 @@ interface DeepDiveQuestion {
   territory: string;
 }
 
-// POST /api/admin/solutions/[id]/deep-dive - Generate deep dive questions from gaps
+interface DeepDiveData {
+  enabled: boolean;
+  enabledAt: string;
+  enabledBy: string;
+  questions: DeepDiveQuestion[];
+  completedAt: string | null;
+}
+
+// GET /api/admin/solutions/[id]/deep-dive - Get deep dive status
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+
+  try {
+    const session = await getServerSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const solution = await getSolutionById(id);
+    if (!solution) {
+      return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
+    }
+
+    // Check access
+    const isAdmin = session.role === 'admin';
+    const isAssignedBuilder = solution.builder_user_ids?.includes(session.user.id) ||
+                              solution.builder_user_id === session.user.id;
+
+    if (!isAdmin && !isAssignedBuilder) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+    }
+
+    const deepDive = solution.deep_dive_questions as DeepDiveData | null;
+
+    return NextResponse.json({
+      success: true,
+      deepDive: deepDive || null,
+      isEnabled: deepDive?.enabled || false,
+      isCompleted: !!deepDive?.completedAt,
+      questionCount: deepDive?.questions?.length || 0,
+    });
+
+  } catch (error) {
+    console.error('Get deep dive error:', error);
+    return NextResponse.json({ error: 'Failed to get deep dive status' }, { status: 500 });
+  }
+}
+
+// POST /api/admin/solutions/[id]/deep-dive - Enable deep dive for client
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -76,23 +128,23 @@ ${recommendations.map((r, i) => `${i + 1}. ${r}`).join('\n')}
 ## Your Task
 
 Generate 2-3 targeted follow-up questions for EACH critical gap. These questions should:
-1. Be specific and actionable
-2. Help clarify the exact implementation details needed
-3. Use FST (First Principles + Systems Thinking) methodology
-4. Focus on WHO, WHAT, WHEN, HOW, and WHAT-IF
+1. Be specific and actionable - the CLIENT (not a developer) will answer these
+2. Help clarify the exact business requirements and workflows
+3. Use simple language a business user can understand
+4. Focus on WHO, WHAT, WHEN, HOW, and WHAT-IF from their perspective
 
 Return JSON array:
 [
   {
     "id": "gap1_q1",
-    "gap": "<which gap this addresses>",
-    "question": "<the specific question>",
-    "context": "<why this question matters>",
+    "gap": "<which gap this addresses - short summary>",
+    "question": "<the specific question in plain language>",
+    "context": "<why this question matters - helps client understand importance>",
     "territory": "<true_goal|who_when|happy_path|sad_path|recovery|edge_cases|permissions|what_they_see|connections|success>"
   }
 ]
 
-Generate questions that will fill the gaps and make the specs buildable. Be specific, not generic.`;
+Generate questions that a non-technical client can answer. Be specific, not generic.`;
 
     const response = await anthropic.messages.create({
       model: 'claude-sonnet-4-20250514',
@@ -128,15 +180,78 @@ Generate questions that will fill the gaps and make the specs buildable. Be spec
       }, { status: 500 });
     }
 
+    // Validate questions were generated
+    if (!questions || questions.length === 0) {
+      return NextResponse.json({
+        error: 'No questions were generated. Please try again.',
+        rawResponse: responseText
+      }, { status: 500 });
+    }
+
+    // Store deep dive data on solution
+    const deepDiveData: DeepDiveData = {
+      enabled: true,
+      enabledAt: new Date().toISOString(),
+      enabledBy: session.user.id,
+      questions,
+      completedAt: null,
+    };
+
+    const supabase = createServerClient();
+    const { error } = await supabase
+      .from('intent_solutions')
+      .update({ deep_dive_questions: deepDiveData })
+      .eq('id', id);
+
+    if (error) {
+      console.error('Failed to save deep dive:', error);
+      return NextResponse.json({ error: 'Failed to enable deep dive' }, { status: 500 });
+    }
+
     return NextResponse.json({
       success: true,
-      questions,
-      gaps,
+      message: `Deep dive enabled with ${questions.length} questions. Client can now access it.`,
+      questionCount: questions.length,
       apiCost: { inputTokens, outputTokens, totalCost }
     });
 
   } catch (error) {
     console.error('Deep dive error:', error);
-    return NextResponse.json({ error: 'Failed to generate deep dive questions' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to enable deep dive' }, { status: 500 });
+  }
+}
+
+// DELETE /api/admin/solutions/[id]/deep-dive - Disable deep dive
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+
+  try {
+    const session = await getServerSession();
+    if (!session || session.role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
+    const supabase = createServerClient();
+    const { error } = await supabase
+      .from('intent_solutions')
+      .update({ deep_dive_questions: null })
+      .eq('id', id);
+
+    if (error) {
+      console.error('Failed to disable deep dive:', error);
+      return NextResponse.json({ error: 'Failed to disable deep dive' }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: 'Deep dive disabled',
+    });
+
+  } catch (error) {
+    console.error('Disable deep dive error:', error);
+    return NextResponse.json({ error: 'Failed to disable deep dive' }, { status: 500 });
   }
 }

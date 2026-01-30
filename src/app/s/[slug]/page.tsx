@@ -3,7 +3,9 @@ import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { getSolutionBySlug, getOrCreateSession } from '@/lib/db';
 import { AgentInterviewFlow } from '@/components/interview/AgentInterviewFlow';
+import { FollowUpFlow } from '@/components/interview/FollowUpFlow';
 import { LogoutButton } from '@/components/interview/LogoutButton';
+import type { ValidationState } from '@/types/database';
 
 export default async function InterviewPage({
   params,
@@ -65,6 +67,16 @@ export default async function InterviewPage({
   // Create session for tracking (pass user ID for persistence)
   const session = await getOrCreateSession(solution.id, user.id, round);
 
+  // Check validation state for follow-up questions
+  const validationState = solution.validation_state as ValidationState | null;
+  const interviewComplete = session.status === 'completed' || session.status === 'prd_generated';
+
+  // Check if there are pending follow-up questions
+  const latestCycle = validationState?.cycles?.[validationState.cycles.length - 1];
+  const hasPendingFollowUp = latestCycle &&
+    latestCycle.questions.some(q => !q.answer) &&
+    !latestCycle.answersSubmittedAt;
+
   return (
     <main className="min-h-screen bg-gray-50 py-12 px-4">
       <div className="max-w-4xl mx-auto">
@@ -106,6 +118,39 @@ export default async function InterviewPage({
             sessionToken: session.session_token,
           }}
         />
+
+        {/* Follow-up Questions - shown inline when interview is complete and follow-up questions exist */}
+        {interviewComplete && hasPendingFollowUp && (
+          <div className="mt-8">
+            <div className="text-center mb-4">
+              <h3 className="text-lg font-semibold text-orange-800">
+                Additional Clarifications Needed
+              </h3>
+              <p className="text-orange-700 text-sm">
+                Our team identified {latestCycle?.questions.filter(q => !q.answer).length || 0} questions to clarify your requirements.
+                Current validation score: {validationState?.currentScore || 0}%
+              </p>
+            </div>
+            <FollowUpFlow
+              solutionId={solution.id}
+              solutionName={solution.name}
+            />
+          </div>
+        )}
+
+        {/* Validation Score Badge - shown when interview complete and validation has been done */}
+        {interviewComplete && validationState && !hasPendingFollowUp && (
+          <div className="mt-8 p-4 bg-green-50 border border-green-200 rounded-lg text-center">
+            <div className="text-green-700 text-sm">
+              <span className="font-medium">Validation Score: {validationState.currentScore}%</span>
+              {validationState.cycles.length > 0 && (
+                <span className="text-green-600 ml-2">
+                  ({validationState.cycles.length} evaluation cycle{validationState.cycles.length > 1 ? 's' : ''})
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </main>
   );

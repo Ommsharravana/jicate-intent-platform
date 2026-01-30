@@ -65,6 +65,51 @@ export interface ValidationCost {
   validatedAt: string;
 }
 
+// Follow-up question for validation cycle
+export interface FollowUpQuestion {
+  id: string;
+  gap: string;
+  question: string;
+  context: string;
+  territory: string;
+  answer?: string;
+  answeredAt?: string;
+}
+
+// Validation cycle - one round of evaluate → questions → answers
+export interface ValidationCycle {
+  cycleNumber: number;
+  score: number;
+  gaps: string[];
+  questions: FollowUpQuestion[];
+  createdAt: string;
+  answersSubmittedAt: string | null;
+}
+
+// Iterative validation state - replaces deep_dive_questions
+export interface ValidationState {
+  currentScore: number;  // 0-100
+  lastEvaluatedAt: string;
+  cycles: ValidationCycle[];
+}
+
+// Legacy: Deep dive questions (for backward compatibility during migration)
+export interface DeepDiveQuestion {
+  id: string;
+  gap: string;
+  question: string;
+  context: string;
+  territory: string;
+}
+
+export interface DeepDiveData {
+  enabled: boolean;
+  enabledAt: string;
+  enabledBy: string;
+  questions: DeepDiveQuestion[];
+  completedAt: string | null;
+}
+
 export interface Solution {
   id: string;
   agency_id: string;
@@ -79,6 +124,8 @@ export interface Solution {
   validation_report: string | null;
   validation_cost?: ValidationCost | null; // Cost from FST validation analysis
   spec_amendments: string | null; // Changes/additions after initial interview
+  validation_state?: ValidationState | null; // Iterative validation state (score, cycles, questions)
+  deep_dive_questions?: DeepDiveData | null; // Legacy: deep dive questions (deprecated)
   builder_user_id: string | null; // Legacy: single builder (kept for backward compatibility)
   builder_user_ids?: string[]; // Multiple assigned builders (from junction table)
   builder_emails?: string[]; // Builder emails for display

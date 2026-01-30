@@ -96,6 +96,8 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     build_report: data.build_report || null,
     validation_report: data.validation_report || null,
     spec_amendments: data.spec_amendments || null,
+    validation_state: data.validation_state || null,
+    deep_dive_questions: data.deep_dive_questions || null,
     builder_user_id: data.builder_user_id || null,
     created_at: data.created_at,
     agency: data.agency,

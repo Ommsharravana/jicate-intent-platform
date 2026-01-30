@@ -212,18 +212,13 @@ export default function AdminDashboard() {
   const [specAmendments, setSpecAmendments] = useState<string>('');
   const [amendmentsSaving, setAmendmentsSaving] = useState(false);
 
-  // Deep Dive state
-  const [deepDiveQuestions, setDeepDiveQuestions] = useState<Array<{
-    id: string;
-    gap: string;
-    question: string;
-    context: string;
-    territory: string;
-  }>>([]);
-  const [deepDiveAnswers, setDeepDiveAnswers] = useState<Record<string, string>>({});
-  const [deepDiveLoading, setDeepDiveLoading] = useState(false);
-  const [deepDiveSaving, setDeepDiveSaving] = useState(false);
-  const [deepDiveMode, setDeepDiveMode] = useState(false);
+  // Validation state (iterative validation with follow-up questions)
+  const [validationStateData, setValidationStateData] = useState<{
+    currentScore: number;
+    cycleNumber: number;
+    pendingQuestions: number;
+    totalCycles: number;
+  } | null>(null);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -455,15 +450,20 @@ export default function AdminDashboard() {
     setSelectedSolution(solution);
     setValidationResult(null);
     setValidationLoading(true);
+    setValidationStateData(null);
     setModalMode('validate');
 
     try {
-      const res = await fetch(`/api/admin/solutions/${solution.id}/validate`, {
+      const validationRes = await fetch(`/api/admin/solutions/${solution.id}/validate`, {
         method: runFullValidation ? 'POST' : 'GET',
       });
-      const data = await res.json();
+      const data = await validationRes.json();
       if (data.success) {
         setValidationResult(data);
+        // Set validation state data if available (from POST response)
+        if (data.validationState) {
+          setValidationStateData(data.validationState);
+        }
       } else {
         alert(data.error || 'Failed to validate solution');
         setModalMode(null);
@@ -474,97 +474,6 @@ export default function AdminDashboard() {
       setModalMode(null);
     } finally {
       setValidationLoading(false);
-    }
-  };
-
-  // Deep Dive: Generate targeted questions from gaps
-  const handleStartDeepDive = async () => {
-    if (!selectedSolution || !validationResult) return;
-
-    const gaps = validationResult.validation?.criticalGaps || validationResult.coverage.gaps;
-    const recommendations = validationResult.validation?.recommendations || [];
-
-    if (gaps.length === 0) {
-      alert('No gaps identified to address');
-      return;
-    }
-
-    setDeepDiveLoading(true);
-    setDeepDiveMode(true);
-    setDeepDiveQuestions([]);
-    setDeepDiveAnswers({});
-
-    try {
-      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/deep-dive`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gaps, recommendations }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setDeepDiveQuestions(data.questions);
-        // Initialize empty answers
-        const initialAnswers: Record<string, string> = {};
-        data.questions.forEach((q: { id: string }) => {
-          initialAnswers[q.id] = '';
-        });
-        setDeepDiveAnswers(initialAnswers);
-      } else {
-        alert(data.error || 'Failed to generate deep dive questions');
-        setDeepDiveMode(false);
-      }
-    } catch (err) {
-      console.error('Deep dive error:', err);
-      alert('Failed to start deep dive');
-      setDeepDiveMode(false);
-    } finally {
-      setDeepDiveLoading(false);
-    }
-  };
-
-  // Deep Dive: Save answers and append to specs
-  const handleSaveDeepDive = async () => {
-    if (!selectedSolution || deepDiveQuestions.length === 0) return;
-
-    // Check that all questions have answers
-    const unanswered = deepDiveQuestions.filter(q => !deepDiveAnswers[q.id]?.trim());
-    if (unanswered.length > 0) {
-      alert(`Please answer all questions. ${unanswered.length} unanswered.`);
-      return;
-    }
-
-    setDeepDiveSaving(true);
-
-    try {
-      const answers = deepDiveQuestions.map(q => ({
-        questionId: q.id,
-        gap: q.gap,
-        question: q.question,
-        answer: deepDiveAnswers[q.id],
-        territory: q.territory,
-      }));
-
-      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/deep-dive/answers`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ answers }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        alert(`Deep dive complete! ${answers.length} clarifications added to specs.`);
-        setDeepDiveMode(false);
-        setDeepDiveQuestions([]);
-        setDeepDiveAnswers({});
-        // Re-run validation to see improved score
-        handleValidate(selectedSolution, true);
-      } else {
-        alert(data.error || 'Failed to save deep dive answers');
-      }
-    } catch (err) {
-      console.error('Save deep dive error:', err);
-      alert('Failed to save deep dive answers');
-    } finally {
-      setDeepDiveSaving(false);
     }
   };
 
@@ -1672,109 +1581,101 @@ export default function AdminDashboard() {
                         </ul>
                       </div>
                     )}
-                  </div>
-                )}
 
-                {/* Deep Dive Mode - Q&A Interface */}
-                {deepDiveMode && (
-                  <div className="mt-6 border-t pt-6">
-                    <h3 className="font-bold text-lg mb-4 text-purple-700">Deep Dive: Address Gaps</h3>
+                    {/* Validation Cycle Status Section */}
+                    {validationResult.validation && (
+                      <div className="mt-4 border-t pt-4">
+                        <h3 className="font-medium mb-3">Iterative Validation</h3>
 
-                    {deepDiveLoading && (
-                      <div className="py-8 text-center">
-                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600 mx-auto mb-4" />
-                        <div className="text-gray-600">Generating targeted questions...</div>
-                      </div>
-                    )}
-
-                    {!deepDiveLoading && deepDiveQuestions.length > 0 && (
-                      <div className="space-y-6 max-h-[40vh] overflow-y-auto">
-                        {deepDiveQuestions.map((q, index) => (
-                          <div key={q.id} className="bg-gray-50 rounded-lg p-4">
-                            <div className="flex items-start gap-2 mb-2">
-                              <span className="bg-purple-100 text-purple-700 text-xs px-2 py-1 rounded">
-                                Q{index + 1}
+                        {/* Show validation state info after running evaluation */}
+                        {validationStateData && (
+                          <div className={`rounded-lg p-4 ${
+                            validationStateData.currentScore >= 100
+                              ? 'bg-green-50 border border-green-200'
+                              : validationStateData.pendingQuestions > 0
+                              ? 'bg-blue-50 border border-blue-200'
+                              : 'bg-orange-50 border border-orange-200'
+                          }`}>
+                            <div className="flex items-center gap-2 mb-2">
+                              <span className={`text-2xl font-bold ${
+                                validationStateData.currentScore >= 100 ? 'text-green-700' :
+                                validationStateData.currentScore >= 80 ? 'text-blue-700' :
+                                validationStateData.currentScore >= 50 ? 'text-orange-700' : 'text-red-700'
+                              }`}>
+                                {validationStateData.currentScore}%
                               </span>
-                              <span className="text-xs text-gray-500 bg-gray-200 px-2 py-1 rounded">
-                                {q.territory}
+                              <span className="text-sm text-gray-600">
+                                Intent Capture Score
                               </span>
+                              {validationStateData.totalCycles > 1 && (
+                                <span className="text-xs text-gray-500">
+                                  (Cycle {validationStateData.cycleNumber})
+                                </span>
+                              )}
                             </div>
-                            <p className="text-sm text-gray-500 mb-1">Gap: {q.gap}</p>
-                            <p className="font-medium mb-2">{q.question}</p>
-                            <p className="text-xs text-gray-400 mb-3">{q.context}</p>
-                            <textarea
-                              value={deepDiveAnswers[q.id] || ''}
-                              onChange={(e) => setDeepDiveAnswers(prev => ({
-                                ...prev,
-                                [q.id]: e.target.value
-                              }))}
-                              placeholder="Enter your answer..."
-                              className="w-full border rounded-lg p-3 text-sm min-h-[80px]"
-                            />
+
+                            {validationStateData.currentScore >= 100 ? (
+                              <p className="text-sm text-green-600">
+                                Specs are complete! Ready for PRD generation.
+                              </p>
+                            ) : validationStateData.pendingQuestions > 0 ? (
+                              <>
+                                <p className="text-sm text-blue-700 mb-2">
+                                  {validationStateData.pendingQuestions} follow-up questions generated for the client.
+                                  They will see these questions at their interview page.
+                                </p>
+                                <a
+                                  href={`/s/${selectedSolution.slug}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sm text-blue-700 hover:underline"
+                                >
+                                  View client interview page →
+                                </a>
+                              </>
+                            ) : (
+                              <p className="text-sm text-orange-700">
+                                Run &quot;Full AI Validation&quot; to generate follow-up questions for gaps.
+                              </p>
+                            )}
                           </div>
-                        ))}
+                        )}
+
+                        {/* If no validation state yet, show prompt to run full validation */}
+                        {!validationStateData && (
+                          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                            <p className="text-sm text-gray-600">
+                              Run &quot;Full AI Validation&quot; to analyze specs and generate targeted follow-up questions for the client.
+                              The process will iterate until specs reach 100% completion.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     )}
-
-                    <div className="flex justify-between mt-4">
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setDeepDiveMode(false);
-                          setDeepDiveQuestions([]);
-                          setDeepDiveAnswers({});
-                        }}
-                      >
-                        Cancel Deep Dive
-                      </Button>
-                      <Button
-                        onClick={handleSaveDeepDive}
-                        disabled={deepDiveSaving || deepDiveQuestions.length === 0}
-                        className="bg-purple-600 hover:bg-purple-700 text-white"
-                      >
-                        {deepDiveSaving ? 'Saving...' : 'Save & Re-validate'}
-                      </Button>
-                    </div>
                   </div>
                 )}
 
                 {/* Action Buttons */}
-                {!deepDiveMode && (
-                  <div className="flex justify-between mt-6">
-                    <div className="flex gap-2">
-                      {!validationLoading && validationResult && !validationResult.validation && (
-                        <Button
-                          variant="outline"
-                          onClick={() => handleValidate(selectedSolution, true)}
-                          className="text-purple-600 border-purple-200 hover:bg-purple-50"
-                        >
-                          Run Full AI Analysis
-                        </Button>
-                      )}
-                      {/* Deep Dive button - shown when validation has gaps */}
-                      {!validationLoading && validationResult?.validation &&
-                       ((validationResult.validation.criticalGaps?.length ?? 0) > 0 ||
-                        validationResult.coverage.gaps.length > 0) && (
-                        <Button
-                          variant="outline"
-                          onClick={handleStartDeepDive}
-                          className="text-orange-600 border-orange-200 hover:bg-orange-50"
-                        >
-                          Deep Dive: Address Gaps
-                        </Button>
-                      )}
-                    </div>
-                    <Button onClick={() => {
-                      setModalMode(null);
-                      setValidationResult(null);
-                      setDeepDiveMode(false);
-                      setDeepDiveQuestions([]);
-                      setDeepDiveAnswers({});
-                    }}>
-                      Close
-                    </Button>
+                <div className="flex justify-between mt-6">
+                  <div className="flex gap-2">
+                    {!validationLoading && validationResult && !validationResult.validation && (
+                      <Button
+                        variant="outline"
+                        onClick={() => handleValidate(selectedSolution, true)}
+                        className="text-purple-600 border-purple-200 hover:bg-purple-50"
+                      >
+                        Run Full AI Analysis
+                      </Button>
+                    )}
                   </div>
-                )}
+                  <Button onClick={() => {
+                    setModalMode(null);
+                    setValidationResult(null);
+                    setValidationStateData(null);
+                  }}>
+                    Close
+                  </Button>
+                </div>
               </>
             )}
 
