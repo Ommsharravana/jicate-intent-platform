@@ -107,8 +107,8 @@ export function DeepDiveFlow({
     if (currentQuestion) {
       const existingAnswer = answers[currentQuestion.id];
       if (existingAnswer) {
-        // Parse existing answer back to selections (use ' || ' delimiter to avoid issues with commas in labels)
-        const parts = existingAnswer.split(' || ');
+        // Parse existing answer back to selections (use '<|SEP|>' delimiter to avoid issues with commas in labels)
+        const parts = existingAnswer.split('<|SEP|>');
         const customPart = parts.find(p => p.startsWith('Something else: '));
         const optionParts = parts.filter(p => !p.startsWith('Something else: '));
 
@@ -147,10 +147,10 @@ export function DeepDiveFlow({
       }
 
       // Update answer (even if empty, to handle "Something else..." without text)
-      // Use ' || ' delimiter to avoid issues with commas in option labels
+      // Use '<|SEP|>' delimiter to avoid issues with commas in option labels
       setAnswers(prev => ({
         ...prev,
-        [currentQuestion.id]: answerParts.length > 0 ? answerParts.join(' || ') : ''
+        [currentQuestion.id]: answerParts.length > 0 ? answerParts.join('<|SEP|>') : ''
       }));
     } else {
       // Clear answer when no options selected
