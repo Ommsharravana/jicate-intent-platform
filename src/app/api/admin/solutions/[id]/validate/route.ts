@@ -413,26 +413,52 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
         if (jsonMatch) {
           const parsedQuestions = JSON.parse(jsonMatch[0]);
 
-          // Validate and ensure each question has options
-          followUpQuestions = parsedQuestions.map((q: FollowUpQuestion, idx: number) => {
-            // Ensure options array exists and has at least 2 options
-            if (!q.options || !Array.isArray(q.options) || q.options.length < 2) {
-              // Generate fallback options based on the question context
-              q.options = [
-                { label: 'Yes', description: 'This applies to our use case' },
-                { label: 'No', description: 'This does not apply' },
-                { label: 'Partially', description: 'This applies in some cases' }
-              ];
-              console.warn(`Question ${idx + 1} missing options, using fallback`);
-            }
+          // Validate parsed data is an array
+          if (!Array.isArray(parsedQuestions)) {
+            console.error('Parsed questions is not an array');
+          } else {
+            // Validate and ensure each question has proper structure
+            followUpQuestions = parsedQuestions
+              .filter((q): q is FollowUpQuestion =>
+                q && typeof q === 'object' && typeof q.question === 'string'
+              )
+              .map((q: FollowUpQuestion, idx: number) => {
+                // Ensure options array exists with valid option objects
+                const hasValidOptions = q.options &&
+                  Array.isArray(q.options) &&
+                  q.options.length >= 2 &&
+                  q.options.every(opt => opt && typeof opt.label === 'string');
 
-            // Ensure allowMultiSelect has a value (default to false for safety)
-            if (q.allowMultiSelect === undefined) {
-              q.allowMultiSelect = false;
-            }
+                if (!hasValidOptions) {
+                  // Generate fallback options
+                  q.options = [
+                    { label: 'Yes', description: 'This applies to our use case' },
+                    { label: 'No', description: 'This does not apply' },
+                    { label: 'Partially', description: 'This applies in some cases' }
+                  ];
+                  console.warn(`Question ${idx + 1} missing/invalid options, using fallback`);
+                } else if (q.options) {
+                  // Ensure each option has a description
+                  q.options = q.options.map(opt => ({
+                    label: opt.label,
+                    description: opt.description || opt.label
+                  }));
+                }
 
-            return q;
-          });
+                // Ensure allowMultiSelect has a value (default to false for safety)
+                if (q.allowMultiSelect === undefined) {
+                  q.allowMultiSelect = false;
+                }
+
+                // Ensure required string fields have defaults
+                q.id = q.id || `q_${idx + 1}`;
+                q.gap = q.gap || 'General clarification';
+                q.context = q.context || '';
+                q.territory = q.territory || 'clarifications';
+
+                return q;
+              });
+          }
         }
       } catch (parseError) {
         console.error('Failed to parse follow-up questions:', parseError);
