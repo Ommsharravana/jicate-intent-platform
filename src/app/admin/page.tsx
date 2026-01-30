@@ -1055,7 +1055,7 @@ export default function AdminDashboard() {
                           <div className="flex gap-1">
                             {solution.validation_state.cycles.map((cycle, idx) => {
                               const hasAnswers = cycle.answersSubmittedAt !== null;
-                              const pendingCount = cycle.questions.filter(q => !q.answer).length;
+                              const pendingCount = (cycle.questions || []).filter(q => !q.answer).length;
                               return (
                                 <div
                                   key={idx}
@@ -1076,7 +1076,7 @@ export default function AdminDashboard() {
                           {/* Pending Questions */}
                           {(() => {
                             const latestCycle = solution.validation_state.cycles[solution.validation_state.cycles.length - 1];
-                            const pending = latestCycle?.questions.filter(q => !q.answer).length || 0;
+                            const pending = (latestCycle?.questions || []).filter(q => !q.answer).length;
                             return pending > 0 ? (
                               <div className="text-xs text-orange-600">
                                 {pending} pending
