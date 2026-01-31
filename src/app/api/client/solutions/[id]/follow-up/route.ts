@@ -64,7 +64,7 @@ export async function GET(
 
     const validationState = solution.validation_state as ValidationState | null;
 
-    if (!validationState || validationState.cycles.length === 0) {
+    if (!validationState || !validationState.cycles || validationState.cycles.length === 0) {
       return NextResponse.json({
         success: true,
         hasPendingQuestions: false,
@@ -163,7 +163,7 @@ export async function POST(
 
     const validationState = solution.validation_state as ValidationState | null;
 
-    if (!validationState || validationState.cycles.length === 0) {
+    if (!validationState || !validationState.cycles || validationState.cycles.length === 0) {
       return NextResponse.json({ error: 'No validation cycle found' }, { status: 400 });
     }
 
