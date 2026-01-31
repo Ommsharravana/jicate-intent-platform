@@ -1091,8 +1091,10 @@ export default function AdminDashboard() {
                           {/* Cycle Progress */}
                           <div className="flex gap-1">
                             {solution.validation_state.cycles.map((cycle, idx) => {
-                              const hasAnswers = cycle.answersSubmittedAt !== null;
+                              // Use truthy check - answersSubmittedAt could be null OR undefined
+                              const hasAnswers = !!cycle.answersSubmittedAt;
                               const pendingCount = (cycle.questions || []).filter(q => !q.answer).length;
+                              const cycleScore = typeof cycle.score === 'number' ? cycle.score : 0;
                               return (
                                 <div
                                   key={idx}
@@ -1103,7 +1105,7 @@ export default function AdminDashboard() {
                                       ? 'bg-orange-100 text-orange-700'
                                       : 'bg-gray-100 text-gray-500'
                                   }`}
-                                  title={`Cycle ${cycle.cycleNumber}: ${cycle.score}% - ${hasAnswers ? 'Answered' : `${pendingCount} pending`}`}
+                                  title={`Cycle ${cycle.cycleNumber}: ${cycleScore}% - ${hasAnswers ? 'Answered' : `${pendingCount} pending`}`}
                                 >
                                   {cycle.cycleNumber}
                                 </div>
