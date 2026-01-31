@@ -74,7 +74,7 @@ export default async function InterviewPage({
   // Check if there are pending follow-up questions
   const latestCycle = validationState?.cycles?.[validationState.cycles.length - 1];
   const hasPendingFollowUp = latestCycle &&
-    latestCycle.questions.some(q => !q.answer) &&
+    (latestCycle.questions || []).some(q => !q.answer) &&
     !latestCycle.answersSubmittedAt;
 
   return (
@@ -127,7 +127,7 @@ export default async function InterviewPage({
                 Additional Clarifications Needed
               </h3>
               <p className="text-orange-700 text-sm">
-                Our team identified {latestCycle?.questions.filter(q => !q.answer).length || 0} questions to clarify your requirements.
+                Our team identified {(latestCycle?.questions || []).filter(q => !q.answer).length} questions to clarify your requirements.
                 Current validation score: {validationState?.currentScore || 0}%
               </p>
             </div>
