@@ -1028,7 +1028,8 @@ export default function AdminDashboard() {
                             );
                           }
                           // All validation cycles answered - show if score < 100
-                          if (vs.currentScore < 100) {
+                          const score = typeof vs.currentScore === 'number' ? vs.currentScore : 0;
+                          if (score < 100) {
                             return (
                               <div className="mt-1">
                                 <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">
@@ -1067,17 +1068,24 @@ export default function AdminDashboard() {
                     </td>
                     {/* Validation Cycles Column */}
                     <td className="py-3 px-4">
-                      {solution.validation_state && solution.validation_state.cycles.length > 0 ? (
+                      {solution.validation_state && solution.validation_state.cycles?.length > 0 ? (
                         <div className="space-y-1">
                           {/* Current Score */}
                           <div className="flex items-center gap-2">
-                            <div className={`text-sm font-bold ${
-                              solution.validation_state.currentScore >= 100 ? 'text-green-600' :
-                              solution.validation_state.currentScore >= 80 ? 'text-blue-600' :
-                              solution.validation_state.currentScore >= 50 ? 'text-orange-600' : 'text-red-600'
-                            }`}>
-                              {solution.validation_state.currentScore}%
-                            </div>
+                            {(() => {
+                              const score = typeof solution.validation_state.currentScore === 'number'
+                                ? solution.validation_state.currentScore
+                                : 0;
+                              return (
+                                <div className={`text-sm font-bold ${
+                                  score >= 100 ? 'text-green-600' :
+                                  score >= 80 ? 'text-blue-600' :
+                                  score >= 50 ? 'text-orange-600' : 'text-red-600'
+                                }`}>
+                                  {score}%
+                                </div>
+                              );
+                            })()}
                             <span className="text-xs text-gray-400">score</span>
                           </div>
                           {/* Cycle Progress */}
