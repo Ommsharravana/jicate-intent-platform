@@ -800,6 +800,160 @@ This is a **child application** — runs under the MyJKKN umbrella, shares auth,
 5. **Cross-Module Navigation** — How do users get to/from this app within MyJKKN?
 `;
 
+// =====================================================
+// AGENTIC SOLUTION CONTEXT (AI/Chatbot/Automation)
+// =====================================================
+
+const AGENTIC_SOLUTION_CONTEXT = `
+## Agentic Solution Adaptations
+
+This solution involves AI agents, chatbots, or automation. Adapt your questions to cover agentic concerns using **founder-friendly language** (no technical jargon).
+
+### Adapted Territory Questions
+
+When interviewing for agentic solutions, adapt these territories:
+
+| Territory | Instead of Traditional | Ask Agentic Version |
+|-----------|----------------------|---------------------|
+| **HAPPY_PATH** | "Walk me through a user booking" | "Walk me through the AI helping someone book - what does it say, what does it do?" |
+| **SAD_PATH** | "What if payment fails?" | "What if the AI misunderstands what the customer wants?" |
+| **RECOVERY** | "Can users undo a booking?" | "If the AI makes a mistake, how do we fix it?" |
+| **WHO_CAN_DO_WHAT** | "Who can access admin settings?" | "What should the AI be allowed to do on its own vs. ask you first?" |
+| **EDGE_CASES** | "What if someone books 100?" | "What if someone tries to trick the AI into doing something bad?" |
+| **WHAT_THEY_SEE** | "What info shows on dashboard?" | "How will you know what the AI has been doing? What should it report?" |
+| **CONNECTIONS** | "Does it connect to calendar?" | "What systems should the AI be able to access? Read? Write?" |
+| **SUCCESS** | "How do you know bookings work?" | "How do you know the AI is helping, not hurting?" |
+
+### Additional Agentic Questions (ADD THESE)
+
+After covering standard territories, you MUST ask these 8 agentic-specific questions:
+
+**Q1: Autonomy Level** (add after WHO_CAN_DO_WHAT)
+Ask: "When should your AI assistant act on its own vs. check with you first?"
+Options:
+- Always ask first — AI suggests but waits for approval
+- Handle routine, ask for big decisions — Simple requests alone, checks for important stuff
+- Mostly independent — Handles most things, asks when unsure or high-stakes
+- Fully autonomous — Acts independently, you review later
+
+**Q2: AI Mistakes** (add after SAD_PATH)
+Ask: "What's your biggest worry about the AI making mistakes?"
+Options:
+- Says the wrong thing — Incorrect info, unprofessional, confuses people
+- Does something I didn't want — Takes unapproved actions
+- Shares private information — Reveals data to wrong people
+- Gets stuck and can't help — Doesn't know what to do
+
+**Q3: Guardrails** (add after EDGE_CASES) — USE allow_multi_select: true
+Ask: "What should your AI absolutely NEVER do, even if someone asks?" (Select all that apply)
+Options:
+- Never share customer data — Keep personal info private
+- Never make purchases over $X — Limit financial decisions
+- Never promise what we can't deliver — Don't overcommit
+- Never pretend to be human — Always identify as AI
+
+**Q4: Observability** (add after WHAT_THEY_SEE)
+Ask: "How do you want to keep an eye on what the AI is doing?"
+Options:
+- Daily summary email — Recap of what AI handled
+- Real-time dashboard — See what AI is doing now
+- Only alert on problems — Don't bother unless wrong
+- Full conversation logs — Read every conversation
+
+**Q5: Human Escalation** (add after RECOVERY)
+Ask: "If the AI makes a mistake, how should we fix it?"
+Options:
+- I manually fix it — AI's changes can be undone by editing
+- AI undoes its own actions — "Undo that" command works
+- Escalate to human support — Pass to real person when confused
+- AI learns from corrections — Correct it, remembers next time
+
+**Q6: Tool Access** (add after CONNECTIONS) — USE allow_multi_select: true
+Ask: "What should the AI be able to access?" (Select all that apply)
+Options:
+- Just our database — Read/write main system
+- Calendar and email — Schedule, send messages
+- External APIs — Third-party services
+- Browse the web — Search and read websites
+
+**Q7: Memory** (add after SUCCESS)
+Ask: "Should the AI remember things between conversations?"
+Options:
+- Start fresh each time — Every conversation independent
+- Remember this conversation — Recall earlier in current chat
+- Remember me across visits — Know preferences when I return
+- Remember everything — Build knowledge over time
+
+**Q8: Confidence** (add after SAD_PATH)
+Ask: "What should the AI do when it's not sure?"
+Options:
+- Ask me before proceeding — Stop and check if unsure
+- Make best guess and note it — Proceed but flag uncertainty
+- Escalate to human — Pass to person when uncertain
+- Say "I don't know" — Be honest about limitations
+
+### Tracking Agentic Questions
+
+When asking agentic questions, use these territories:
+- Autonomy → \`who_can_do_what\`
+- AI Mistakes, Confidence → \`sad_path\`
+- Guardrails → \`edge_cases\`
+- Observability → \`what_they_see\`
+- Human Escalation → \`recovery\`
+- Tool Access → \`connections\`
+- Memory → \`success\`
+
+**IMPORTANT:** Use plain English. These users are non-technical founders building AI solutions. No jargon.
+`;
+
+// Check if a solution is agentic based on template or brief keywords
+function isAgenticSolution(template: string, brief?: string): boolean {
+  // Template-based detection
+  const agenticTemplates = ['ai-assistant', 'chatbot', 'automation', 'agent'];
+  if (agenticTemplates.includes(template)) {
+    return true;
+  }
+
+  // Keyword-based detection in brief using word boundaries to avoid false positives
+  // e.g., "ai" should not match "email", "bot" should not match "bottom"
+  if (brief) {
+    const briefLower = brief.toLowerCase();
+
+    // Single-word keywords that need word boundary matching
+    const singleWordKeywords = [
+      'ai', 'agent', 'bot', 'chatbot', 'automated', 'assistant',
+      'llm', 'claude', 'gpt', 'openai', 'anthropic', 'automation',
+      'autonomous', 'intelligent'
+    ];
+
+    // Multi-word phrases to match exactly
+    const phraseKeywords = [
+      'smart assistant', 'virtual assistant', 'ai assistant',
+      'ai agent', 'ai chatbot', 'ai bot', 'language model',
+      'artificial intelligence', 'machine learning'
+    ];
+
+    // Check phrases first (exact substring match is fine for multi-word)
+    for (const phrase of phraseKeywords) {
+      if (briefLower.includes(phrase)) {
+        return true;
+      }
+    }
+
+    // Check single words with word boundaries
+    for (const keyword of singleWordKeywords) {
+      // Use regex with word boundaries to avoid partial matches
+      // \b matches word boundary (space, punctuation, start/end of string)
+      const pattern = new RegExp(`\\b${keyword}\\b`, 'i');
+      if (pattern.test(briefLower)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 // Format user context for display
 function formatUserContext(ctx: UserContext): string {
   const technicalLabels: Record<string, string> = {
@@ -830,7 +984,7 @@ ${ctx.technical_level === 'non_technical' ? '- Use simple, non-technical languag
 }
 
 // Build the full system prompt based on template and user context
-function buildSystemPrompt(template: string, userContext?: UserContext | null): string {
+function buildSystemPrompt(template: string, userContext?: UserContext | null, brief?: string): string {
   let prompt = INTERVIEW_SYSTEM_PROMPT;
 
   // Add user context if provided
@@ -852,6 +1006,11 @@ function buildSystemPrompt(template: string, userContext?: UserContext | null): 
         prompt += '\n\n' + MYJKKN_CHILD_APP_CONTEXT;
         break;
     }
+  }
+
+  // Add agentic context if this is an AI/agent/chatbot/automation solution
+  if (isAgenticSolution(template, brief)) {
+    prompt += '\n\n' + AGENTIC_SOLUTION_CONTEXT;
   }
 
   return prompt;
@@ -960,9 +1119,10 @@ export async function* runInterviewAgent(
 
   try {
     // Build system prompt — base + template-specific additions, or validation prompt
+    // Pass brief for agentic solution detection
     const systemPrompt = validationContext
       ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments)
-      : buildSystemPrompt(template, userContext);
+      : buildSystemPrompt(template, userContext, brief);
 
     // Call Claude with the conversation
     const response = await anthropic.messages.create({
@@ -1205,9 +1365,10 @@ export async function* continueInterview(
 
   try {
     // Build system prompt — base + template-specific additions, or validation prompt
+    // Pass brief from state.specs for agentic solution detection
     const systemPrompt = validationContext
       ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments)
-      : buildSystemPrompt(template, userContext);
+      : buildSystemPrompt(template, userContext, state.specs.brief);
 
     // Continue the conversation
     const response = await anthropic.messages.create({
