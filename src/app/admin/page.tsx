@@ -998,19 +998,48 @@ export default function AdminDashboard() {
                       </td>
                     )}
                     <td className="py-3 px-4">
-                      <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(solution.session?.status || 'not_started')}`}>
-                        {solution.session?.status || 'Not Started'}
-                      </span>
-                      {solution.build_report && !solution.validation_report && (
-                        <span className="ml-1 text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-600">
-                          Reported
+                      <div className="space-y-1">
+                        <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(solution.session?.status || 'not_started')}`}>
+                          {solution.session?.status || 'Not Started'}
                         </span>
-                      )}
-                      {solution.validation_report && (
-                        <span className="ml-1 text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-600">
-                          Loop Closed
-                        </span>
-                      )}
+                        {solution.build_report && !solution.validation_report && (
+                          <span className="ml-1 text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-600">
+                            Reported
+                          </span>
+                        )}
+                        {solution.validation_report && (
+                          <span className="ml-1 text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-600">
+                            Loop Closed
+                          </span>
+                        )}
+                        {/* Show validation status if there are pending questions */}
+                        {(() => {
+                          const vs = solution.validation_state;
+                          if (!vs || !vs.cycles || vs.cycles.length === 0) return null;
+                          const latestCycle = vs.cycles[vs.cycles.length - 1];
+                          const pendingCount = (latestCycle?.questions || []).filter(q => !q.answer).length;
+                          if (pendingCount > 0) {
+                            return (
+                              <div className="mt-1">
+                                <span className="text-xs px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 font-medium">
+                                  ⏳ Awaiting Client ({pendingCount})
+                                </span>
+                              </div>
+                            );
+                          }
+                          // All validation cycles answered - show if score < 100
+                          if (vs.currentScore < 100) {
+                            return (
+                              <div className="mt-1">
+                                <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">
+                                  Ready to re-validate
+                                </span>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+                      </div>
                     </td>
                     <td className="py-3 px-4">
                       {solution.specs ? (
