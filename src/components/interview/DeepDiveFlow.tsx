@@ -141,9 +141,11 @@ export function DeepDiveFlow({
       const hasSomethingElse = selectedOptions.includes('Something else...');
       const regularSelections = selectedOptions.filter(o => o !== 'Something else...');
 
-      let answerParts = [...regularSelections];
+      // Sanitize all parts by removing the delimiter to prevent parsing issues
+      let answerParts = regularSelections.map(s => s.replace(/<\|SEP\|>/g, ''));
       if (hasSomethingElse && customText.trim()) {
-        answerParts.push(`Something else: ${customText.trim()}`);
+        const sanitizedCustomText = customText.trim().replace(/<\|SEP\|>/g, '');
+        answerParts.push(`Something else: ${sanitizedCustomText}`);
       }
 
       // Update answer (even if empty, to handle "Something else..." without text)
