@@ -143,7 +143,7 @@ export default async function InterviewPage({
           <div className="mt-8 p-4 bg-green-50 border border-green-200 rounded-lg text-center">
             <div className="text-green-700 text-sm">
               <span className="font-medium">Validation Score: {validationState.currentScore ?? 0}%</span>
-              {validationState.cycles.length > 0 && (
+              {(validationState.cycles?.length ?? 0) > 0 && (
                 <span className="text-green-600 ml-2">
                   ({validationState.cycles.length} evaluation cycle{validationState.cycles.length > 1 ? 's' : ''})
                 </span>
