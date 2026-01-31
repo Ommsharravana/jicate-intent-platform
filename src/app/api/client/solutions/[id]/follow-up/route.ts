@@ -88,7 +88,7 @@ export async function GET(
       pendingQuestions: pendingQuestions,
       totalQuestions: questions.length,
       answeredCount: questions.length - pendingQuestions.length,
-      isComplete: latestCycle.answersSubmittedAt !== null,
+      isComplete: !!latestCycle.answersSubmittedAt,
     });
 
   } catch (error) {
