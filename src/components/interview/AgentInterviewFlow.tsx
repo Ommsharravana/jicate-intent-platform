@@ -44,11 +44,20 @@ interface AgentInterviewFlowProps {
   solutionSlug: string;
   solutionName: string;
   agencyName: string;
+  template?: string; // Solution template for calculating question depth
   isAdmin?: boolean; // Admin sees full specs, client sees summary
   round?: number; // 1 = initial interview, 2 = validation
   initialSession?: InitialSession; // For resuming sessions
   onComplete?: (specs: { markdown: string; summary: string }) => void;
 }
+
+// Questions per capability by template type (for progress estimation)
+const TEMPLATE_QUESTIONS_PER_CAP: Record<string, number> = {
+  'service-software': 15,  // 5 questions * ~3 territories
+  'service-training': 9,   // 3 questions * ~3 territories
+  'service-content': 6,    // 2 questions * ~3 territories
+  'generic': 15,
+};
 
 type Step = 'loading' | 'context' | 'brief' | 'interviewing' | 'complete';
 
@@ -72,6 +81,7 @@ export function AgentInterviewFlow({
   solutionSlug,
   solutionName,
   agencyName,
+  template = 'generic',
   isAdmin = false,
   round = 1,
   initialSession,
@@ -445,9 +455,10 @@ export function AgentInterviewFlow({
     const territoryName = TERRITORY_NAMES[currentQuestion.territory] || currentQuestion.territory;
     const hasCapabilityInfo = currentQuestion.capabilityNumber && currentQuestion.totalCapabilities;
 
-    // Estimate progress based on capabilities and territories (5 per capability, ~3 questions each)
+    // Estimate progress based on capabilities and questions per capability (varies by template)
     // Use Math.max to prevent division by zero if totalCapabilities is 0
-    const estimatedTotal = Math.max((currentQuestion.totalCapabilities || 5), 1) * 15;
+    const questionsPerCap = TEMPLATE_QUESTIONS_PER_CAP[template] || 15;
+    const estimatedTotal = Math.max((currentQuestion.totalCapabilities || 5), 1) * questionsPerCap;
     const progressPercent = Math.min((answeredCount / estimatedTotal) * 100, 95);
 
     return (

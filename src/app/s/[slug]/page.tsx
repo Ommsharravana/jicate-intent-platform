@@ -110,6 +110,7 @@ export default async function InterviewPage({
           solutionSlug={slug}
           solutionName={solution.name}
           agencyName={solution.agency?.name || 'Agency'}
+          template={solution.template || 'generic'}
           round={round}
           initialSession={{
             status: session.status,
