@@ -48,6 +48,15 @@ export async function POST(request: Request) {
     );
   }
 
+  // Maximum length validation to prevent DoS and excessive API costs
+  const MAX_BRIEF_LENGTH = 50000;
+  if (round === 1 && brief && brief.length > MAX_BRIEF_LENGTH) {
+    return NextResponse.json(
+      { error: `Brief exceeds maximum length of ${MAX_BRIEF_LENGTH} characters` },
+      { status: 400 }
+    );
+  }
+
   // Validate session token (session is created server-side in page.tsx)
   const sessionToken = extractBearerToken(request);
   if (!sessionToken) {
