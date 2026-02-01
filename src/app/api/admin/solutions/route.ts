@@ -64,7 +64,16 @@ export async function POST(request: Request) {
     }
 
     // Validate template if provided
-    const validTemplates = ['generic', 'myjkkn-module', 'myjkkn-standalone', 'myjkkn-child-app'];
+    const validTemplates = [
+      'generic',
+      'myjkkn-module',
+      'myjkkn-standalone',
+      'myjkkn-child-app',
+      // JICATE Services templates
+      'service-software',
+      'service-training',
+      'service-content',
+    ];
     if (template && !validTemplates.includes(template)) {
       return NextResponse.json(
         { error: `Invalid template. Must be one of: ${validTemplates.join(', ')}` },
