@@ -101,6 +101,10 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     builder_user_id: data.builder_user_id || null,
     created_at: data.created_at,
     agency: data.agency,
+    // Service-specific fields
+    service_type: data.service_type || 'software',
+    estimated_questions_min: data.estimated_questions_min || 60,
+    estimated_questions_max: data.estimated_questions_max || 100,
   };
 }
 

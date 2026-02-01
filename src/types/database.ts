@@ -27,7 +27,105 @@ export type SolutionTemplate =
   | 'generic'
   | 'myjkkn-module'
   | 'myjkkn-standalone'
-  | 'myjkkn-child-app';
+  | 'myjkkn-child-app'
+  | 'service-software'
+  | 'service-training'
+  | 'service-content';
+
+// Service types for JICATE Services Hub
+export type ServiceType = 'software' | 'training' | 'content';
+
+// Partner status for discount pricing
+export type PartnerStatus = 'standard' | 'yi' | 'alumni' | 'mou' | 'referral';
+
+// Training program types
+export type TrainingType =
+  | 'assessment'
+  | 'phase1_champion'
+  | 'phase2_implementation'
+  | 'phase3_training'
+  | 'workshop'
+  | 'full_journey';
+
+// Training track (community vs corporate)
+export type TrainingTrack = 'track_a' | 'track_b';
+
+// Content order types
+export type ContentOrderType =
+  | 'video'
+  | 'social_media'
+  | 'presentation'
+  | 'writing'
+  | 'branding'
+  | 'podcast'
+  | 'package';
+
+// AI readiness level for training
+export type AIReadinessLevel = 'beginner' | 'intermediate' | 'advanced';
+
+// Training details captured during interview
+export interface TrainingDetails {
+  type: TrainingType;
+  track: TrainingTrack;
+  participant_count: number;
+  location_preference: 'on_site' | 'remote' | 'hybrid';
+  scheduled_dates?: string[];
+  industry_context?: string;
+  ai_readiness_level: AIReadinessLevel;
+  outcomes?: string[];
+  special_requirements?: string;
+}
+
+// Content order details captured during interview
+export interface ContentDetails {
+  order_type: ContentOrderType;
+  quantity: number;
+  style_references?: string[];
+  brand_guidelines_url?: string;
+  deadline?: string;
+  revision_rounds: number;
+  target_audience?: string;
+  distribution_channels?: string[];
+  style_preference?: 'professional' | 'casual' | 'bold' | 'educational';
+  language?: 'english' | 'tamil' | 'both';
+}
+
+// Interview depth configuration by service type
+export interface InterviewDepthConfig {
+  minQuestionsPerCapability: number;
+  maxQuestionsPerCapability: number;
+  territories: Territory[];
+  focusAreas: string[];
+}
+
+export const SERVICE_INTERVIEW_DEPTHS: Record<ServiceType, InterviewDepthConfig> = {
+  software: {
+    minQuestionsPerCapability: 14,
+    maxQuestionsPerCapability: 20,
+    territories: [
+      'true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path',
+      'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'
+    ],
+    focusAreas: ['architecture', 'security', 'integration', 'performance', 'scalability']
+  },
+  training: {
+    minQuestionsPerCapability: 5,
+    maxQuestionsPerCapability: 8,
+    territories: [
+      'true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path',
+      'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'
+    ],
+    focusAreas: ['learning_outcomes', 'participant_profile', 'delivery_format', 'assessment', 'follow_up']
+  },
+  content: {
+    minQuestionsPerCapability: 3,
+    maxQuestionsPerCapability: 5,
+    territories: [
+      'true_goal', 'who_when', 'what_they_see', 'who_can_do_what', 'connections', 'success'
+    ],
+    focusAreas: ['audience', 'style', 'distribution', 'quality', 'timeline']
+  }
+};
 
 export type AnswerType = 'selected' | 'custom' | 'multi_select';
 
@@ -146,6 +244,10 @@ export interface Solution {
   builder_emails?: string[]; // Builder emails for display
   created_at: string;
   agency?: Agency;
+  // Service type fields
+  service_type: ServiceType;
+  estimated_questions_min: number;
+  estimated_questions_max: number;
 }
 
 // Junction table for many-to-many builder assignments
@@ -188,6 +290,15 @@ export interface Session {
   solution?: Solution;
   capabilities?: Capability[];
   questions?: Question[];
+  // Service-specific fields
+  service_type: ServiceType;
+  training_details?: TrainingDetails | null;
+  content_details?: ContentDetails | null;
+  // Partner pricing
+  partner_status: PartnerStatus;
+  partner_discount: number;
+  base_price?: number | null;
+  final_price?: number | null;
 }
 
 export interface Capability {

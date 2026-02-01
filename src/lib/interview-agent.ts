@@ -101,6 +101,201 @@ export interface AgentState {
   totalOutputTokens: number;
 }
 
+// =====================================================
+// SERVICE-SPECIFIC OUTPUT GENERATORS
+// =====================================================
+
+// Generate Training Brief from interview specs
+export function specsToTrainingBrief(specs: SolutionSpecs, partnerStatus: string = 'standard'): string {
+  const partnerDiscount = ['yi', 'alumni', 'mou', 'referral'].includes(partnerStatus) ? 0.5 : 0;
+
+  let md = `# Training Brief: ${specs.solutionName}\n\n`;
+  md += `Generated: ${specs.generatedAt}\n`;
+  md += `Status: ${specs.status === 'complete' ? 'Interview Complete' : 'In Progress'}\n\n`;
+  md += `---\n\n`;
+
+  // Client section from brief
+  if (specs.brief) {
+    md += `## Client Request\n\n`;
+    md += `${specs.brief}\n\n`;
+    md += `---\n\n`;
+  }
+
+  // Extract training details from interview answers
+  md += `## Program Details\n\n`;
+
+  // Scan answers for training-specific info
+  let participantCount = 'TBD';
+  let aiReadiness = 'TBD';
+  let format = 'TBD';
+  let outcomes: string[] = [];
+
+  for (const feature of Object.values(specs.features)) {
+    for (const [territory, data] of Object.entries(feature.territories)) {
+      for (const qa of data.questions) {
+        const answer = qa.a.toLowerCase();
+        // Extract participant count
+        if (qa.q.toLowerCase().includes('how many') || qa.q.toLowerCase().includes('people')) {
+          participantCount = qa.a;
+        }
+        // Extract AI readiness
+        if (qa.q.toLowerCase().includes('comfort level') || qa.q.toLowerCase().includes('readiness')) {
+          aiReadiness = qa.a;
+        }
+        // Extract format
+        if (qa.q.toLowerCase().includes('format') || qa.q.toLowerCase().includes('on-site') || qa.q.toLowerCase().includes('remote')) {
+          format = qa.a;
+        }
+        // Extract outcomes
+        if (territory === 'true_goal' || territory === 'success') {
+          outcomes.push(qa.a);
+        }
+      }
+    }
+  }
+
+  md += `| Field | Value |\n`;
+  md += `|-------|-------|\n`;
+  md += `| Participants | ${participantCount} |\n`;
+  md += `| AI Readiness | ${aiReadiness} |\n`;
+  md += `| Format | ${format} |\n`;
+  md += `| Partner Status | ${partnerStatus} |\n`;
+  if (partnerDiscount > 0) {
+    md += `| Partner Discount | ${partnerDiscount * 100}% |\n`;
+  }
+  md += `\n`;
+
+  // Objectives section
+  md += `## Objectives\n\n`;
+  if (outcomes.length > 0) {
+    outcomes.slice(0, 5).forEach((outcome, i) => {
+      md += `${i + 1}. ${outcome}\n`;
+    });
+  } else {
+    md += `_To be extracted from interview_\n`;
+  }
+  md += `\n`;
+
+  // All Q&A by territory
+  md += `---\n\n`;
+  md += `## Interview Details\n\n`;
+
+  for (const [, feature] of Object.entries(specs.features)) {
+    md += `### ${feature.name}\n\n`;
+    for (const [territory, data] of Object.entries(feature.territories)) {
+      if (data.questions.length > 0) {
+        md += `#### ${formatTerritoryName(territory)}\n`;
+        for (const qa of data.questions) {
+          md += `- **Q:** ${qa.q}\n`;
+          md += `  **A:** ${qa.a}\n`;
+        }
+        md += `\n`;
+      }
+    }
+  }
+
+  md += `---\n\n`;
+  md += `*Generated from Intent Interview - ${specs.totalQuestions} questions answered*\n`;
+
+  return md;
+}
+
+// Generate Content Order Brief from interview specs
+export function specsToOrderBrief(specs: SolutionSpecs, partnerStatus: string = 'standard'): string {
+  const partnerDiscount = ['yi', 'alumni', 'mou', 'referral'].includes(partnerStatus) ? 0.5 : 0;
+
+  let md = `# Content Order Brief: ${specs.solutionName}\n\n`;
+  md += `Generated: ${specs.generatedAt}\n`;
+  md += `Status: ${specs.status === 'complete' ? 'Interview Complete' : 'In Progress'}\n\n`;
+  md += `---\n\n`;
+
+  // Client request
+  if (specs.brief) {
+    md += `## Client Request\n\n`;
+    md += `${specs.brief}\n\n`;
+    md += `---\n\n`;
+  }
+
+  // Extract content details from interview answers
+  md += `## Order Details\n\n`;
+
+  let orderType = 'TBD';
+  let quantity = 'TBD';
+  let deadline = 'TBD';
+  let style = 'TBD';
+  let audience = 'TBD';
+  let revisions = '2';
+
+  for (const feature of Object.values(specs.features)) {
+    for (const [, data] of Object.entries(feature.territories)) {
+      for (const qa of data.questions) {
+        const q = qa.q.toLowerCase();
+        // Extract order type
+        if (q.includes('purpose') || q.includes('type')) {
+          orderType = qa.a;
+        }
+        // Extract quantity
+        if (q.includes('quantity') || q.includes('how many')) {
+          quantity = qa.a;
+        }
+        // Extract deadline
+        if (q.includes('deadline') || q.includes('when')) {
+          deadline = qa.a;
+        }
+        // Extract style
+        if (q.includes('style') || q.includes('tone')) {
+          style = qa.a;
+        }
+        // Extract audience
+        if (q.includes('audience') || q.includes('who is')) {
+          audience = qa.a;
+        }
+        // Extract revisions
+        if (q.includes('revision')) {
+          revisions = qa.a;
+        }
+      }
+    }
+  }
+
+  md += `| Field | Value |\n`;
+  md += `|-------|-------|\n`;
+  md += `| Content Type | ${orderType} |\n`;
+  md += `| Quantity | ${quantity} |\n`;
+  md += `| Target Audience | ${audience} |\n`;
+  md += `| Style | ${style} |\n`;
+  md += `| Deadline | ${deadline} |\n`;
+  md += `| Revision Rounds | ${revisions} |\n`;
+  md += `| Partner Status | ${partnerStatus} |\n`;
+  if (partnerDiscount > 0) {
+    md += `| Partner Discount | ${partnerDiscount * 100}% |\n`;
+  }
+  md += `\n`;
+
+  // All Q&A
+  md += `---\n\n`;
+  md += `## Interview Details\n\n`;
+
+  for (const [, feature] of Object.entries(specs.features)) {
+    md += `### ${feature.name}\n\n`;
+    for (const [territory, data] of Object.entries(feature.territories)) {
+      if (data.questions.length > 0) {
+        md += `#### ${formatTerritoryName(territory)}\n`;
+        for (const qa of data.questions) {
+          md += `- **Q:** ${qa.q}\n`;
+          md += `  **A:** ${qa.a}\n`;
+        }
+        md += `\n`;
+      }
+    }
+  }
+
+  md += `---\n\n`;
+  md += `*Generated from Intent Interview - ${specs.totalQuestions} questions answered*\n`;
+
+  return md;
+}
+
 // Convert specs to markdown format
 export function specsToMarkdown(specs: SolutionSpecs): string {
   const isMyJKKN = specs.template?.startsWith('myjkkn-');
@@ -179,6 +374,9 @@ function formatTemplateName(template: string): string {
     'myjkkn-module': 'MyJKKN Module',
     'myjkkn-standalone': 'MyJKKN Standalone App',
     'myjkkn-child-app': 'MyJKKN Child App',
+    'service-software': 'JICATE Software Solution',
+    'service-training': 'JICATE Training Program',
+    'service-content': 'JICATE Content Order',
   };
   return names[template] || template;
 }
@@ -837,6 +1035,203 @@ This is a **child application** — runs under the MyJKKN umbrella, shares auth,
 `;
 
 // =====================================================
+// JICATE SERVICE TEMPLATES (Training & Content)
+// =====================================================
+
+// Training Service Context - for corporate AI training programs
+const SERVICE_TRAINING_CONTEXT = `
+## JICATE Training Service Interview
+
+This is an **AI Training Program** for corporate clients through JICATE Solutions.
+
+### Interview Depth: 20-30 Questions Total
+Ask 5-8 questions per capability. Be focused but thorough.
+Cover all 11 territories but adapt questions for training context.
+
+### Training-Specific Questions to Ask
+
+**TRUE_GOAL (2-3 questions)**
+- What transformation do you want for your team?
+- What AI capability gap are you trying to close?
+- Is this about awareness (understanding AI) or action (using AI daily)?
+
+**WHO_WHEN (3-4 questions)**
+- Who are the participants? (Leadership, IT, Operations, Mixed)
+- How many people need training?
+- What's their current AI comfort level?
+- Preferred format: On-site, remote, or hybrid?
+
+**CURRENT_STATE (2-3 questions)**
+- What AI tools is your team already using?
+- What's prevented building AI capability internally?
+- Any failed AI initiatives we should learn from?
+
+**HAPPY_PATH (3-4 questions)**
+- Walk me through an ideal training day
+- Theory/concepts or hands-on building?
+- What real problems should we work on during training?
+
+**SAD_PATH (2-3 questions)**
+- What if participants have very different skill levels?
+- What if AI tools change after training?
+- What's your biggest worry about this investment?
+
+**RECOVERY (1-2 questions)**
+- Will participants have access to trainers after the program?
+- Do you want ongoing support/office hours?
+
+**EDGE_CASES (1-2 questions)**
+- Any participants who might resist AI?
+- Confidentiality concerns about training exercises?
+
+**WHO_CAN_DO_WHAT (2-3 questions)**
+- Who approves the participant list?
+- Who receives progress reports?
+- Who decides if training was successful?
+
+**WHAT_THEY_SEE (2-3 questions)**
+- What deliverables do you expect at the end?
+  - Certificates, Assessment reports, Playbooks, Recordings?
+- How should we track progress during the program?
+
+**CONNECTIONS (1-2 questions)**
+- Connect to existing HR/LMS systems?
+- After training, want our team for implementation support?
+
+**SUCCESS (2-3 questions)**
+- How will you measure if training worked?
+- What would make you say "This was worth it" in 3 months?
+
+### Track Types
+- **Track A (Community)**: Schools, NGOs, Yi chapters - 60-20-20 revenue split
+- **Track B (Corporate)**: Companies - 30-20-30-20 revenue split (cohort-dept-jicate-institution)
+
+### Pricing Reference
+| Program | Price |
+|---------|-------|
+| Assessment | ₹50K |
+| Phase 1: Champion (2 months) | ₹1.5L |
+| Phase 2: Implementation (3 months) | ₹3L |
+| Phase 3: IT Training | ₹2L + ₹25K/month |
+| Full Journey | ₹6-8L |
+| Workshops | ₹8K-25K |
+
+**Partner Pricing:** 50% off for Yi, Alumni (3+ hires), MoU partners, Referral partners (2+ referrals)
+`;
+
+// Content Service Context - for content production orders
+const SERVICE_CONTENT_CONTEXT = `
+## JICATE Content Service Interview
+
+This is a **Content Production Order** through JICATE's AI Production House (700 trained learners).
+
+### Interview Depth: 10-15 Questions Total
+Be efficient. Focus on what's needed to deliver quality content.
+Cover 6 priority territories: true_goal, who_when, what_they_see, who_can_do_what, connections, success.
+
+### Content-Specific Questions to Ask
+
+**TRUE_GOAL (2-3 questions)**
+- What's the main purpose of this content?
+  - Marketing/Sales, Internal communication, Thought leadership, Community engagement
+- What action do you want viewers/readers to take?
+
+**WHO_WHEN (2-3 questions)**
+- Who is the primary audience?
+- Where will this be published/shared?
+  - Social media (which platforms?), Website, Internal, Client presentations
+- What's your deadline?
+
+**WHAT_THEY_SEE (3-4 questions)**
+- Examples of content you like? (links or descriptions)
+- Preferred style: Professional, Casual, Bold, Educational?
+- For video: What length? (Under 60s, 1-3 min, 3+ min)
+- Tamil language needed?
+
+**WHO_CAN_DO_WHAT (2-3 questions)**
+- Who approves final content?
+- How many revision rounds? (1, 2, 3+)
+
+**CONNECTIONS (1-2 questions)**
+- Brand guidelines to follow?
+- Existing assets to use (logos, footage, photos)?
+
+**SUCCESS (1-2 questions)**
+- How will you know this content succeeded?
+- Specific metrics you're tracking? (views, engagement, conversions)
+
+### Content Types & Pricing Reference
+| Content Type | Price Range |
+|--------------|-------------|
+| Corporate Video (2-3 min) | ₹25K-40K |
+| Social Media (20 posts/month) | ₹10K-15K |
+| Presentation (30 slides) | ₹5K-8K |
+| Content Writing (10 articles) | ₹12K-18K |
+| Logo + Brand Kit | ₹8K-15K |
+| Podcast (per episode) | ₹5K-8K |
+
+**Partner Pricing:** 50% off for Yi, Alumni (3+ hires), MoU partners, Referral partners (2+ referrals)
+
+### Quality Standards
+- 2 revision rounds included
+- Tamil language support available
+- Content delivered via secure portal
+`;
+
+// Software Service Context - for custom software solutions
+const SERVICE_SOFTWARE_CONTEXT = `
+## JICATE Software Solution Interview
+
+This is a **Custom Software Solution** being built by JICATE Solutions.
+
+### Interview Depth: 60-100 Questions Total
+This is the full deep interview. Ask 14-20 questions per capability.
+Cover all 11 territories thoroughly.
+
+### Software-Specific Additions
+
+In addition to standard territories, probe:
+
+**ARCHITECTURE (in CONNECTIONS territory)**
+- Cloud platform preference? (Vercel, AWS, on-premise)
+- Performance requirements? (Users, concurrent sessions, data volume)
+- Mobile app or web only?
+
+**SECURITY (in WHO_CAN_DO_WHAT territory)**
+- Data sensitivity level?
+- Compliance requirements? (GDPR, HIPAA, etc.)
+- Authentication needs? (SSO, MFA, magic links)
+
+**INTEGRATION (in CONNECTIONS territory)**
+- Existing systems to connect? (ERP, CRM, Tally, etc.)
+- APIs to consume or expose?
+- Data migration from legacy systems?
+
+**MAINTENANCE (in SUCCESS territory)**
+- Who maintains post-launch?
+- SLA expectations? (Uptime, response time)
+- AMC (Annual Maintenance Contract) expectations?
+
+### Development Model
+- JICATE builds MVP in 24-48 hours
+- Iterative refinement based on feedback
+- 40-40-20 revenue split (JICATE-Department-Institution)
+
+### Pricing Reference
+| Component | Amount |
+|-----------|--------|
+| Development (one-time) | ₹3.5-5L |
+| AMC (annual) | ₹50-75K |
+
+### Payment Terms
+| Milestone | % |
+|-----------|---|
+| MoU Signing | 40% |
+| Deployment | 40% |
+| Acceptance | 20% |
+`;
+
+// =====================================================
 // AGENTIC SOLUTION CONTEXT (AI/Chatbot/Automation)
 // =====================================================
 
@@ -1025,6 +1420,7 @@ function buildSystemPrompt(template: string, userContext?: UserContext | null, b
     prompt += '\n\n' + formatUserContext(userContext);
   }
 
+  // MyJKKN templates
   if (template.startsWith('myjkkn-')) {
     prompt += '\n\n' + MYJKKN_SHARED_CONTEXT;
 
@@ -1041,7 +1437,37 @@ function buildSystemPrompt(template: string, userContext?: UserContext | null, b
     }
   }
 
+  // JICATE Service templates
+  if (template.startsWith('service-')) {
+    switch (template) {
+      case 'service-software':
+        prompt += '\n\n' + SERVICE_SOFTWARE_CONTEXT;
+        break;
+      case 'service-training':
+        prompt += '\n\n' + SERVICE_TRAINING_CONTEXT;
+        // Override the depth instruction for training (20-30 questions)
+        prompt = prompt.replace(
+          '14-20 questions PER FEATURE',
+          '5-8 questions PER FEATURE (20-30 total for training services)'
+        );
+        break;
+      case 'service-content':
+        prompt += '\n\n' + SERVICE_CONTENT_CONTEXT;
+        // Override the depth instruction for content (10-15 questions)
+        prompt = prompt.replace(
+          '14-20 questions PER FEATURE',
+          '3-5 questions PER FEATURE (10-15 total for content services)'
+        );
+        prompt = prompt.replace(
+          'For a typical solution with 4-6 features = **60-100+ total questions**',
+          'For content orders, aim for **10-15 total questions** covering key requirements.'
+        );
+        break;
+    }
+  }
+
   // Add agentic context if this is an AI/agent/chatbot/automation solution
+  // Applies to all templates including service templates
   if (isAgenticSolution(template, brief)) {
     prompt += '\n\n' + AGENTIC_SOLUTION_CONTEXT;
   }

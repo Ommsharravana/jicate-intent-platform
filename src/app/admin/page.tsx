@@ -965,7 +965,10 @@ export default function AdminDashboard() {
                         <span className="inline-block px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs rounded mt-1">
                           {solution.template === 'myjkkn-module' ? 'Module' :
                            solution.template === 'myjkkn-standalone' ? 'Standalone' :
-                           solution.template === 'myjkkn-child-app' ? 'Child App' : solution.template}
+                           solution.template === 'myjkkn-child-app' ? 'Child App' :
+                           solution.template === 'service-software' ? 'Software' :
+                           solution.template === 'service-training' ? 'Training' :
+                           solution.template === 'service-content' ? 'Content' : solution.template}
                         </span>
                       )}
                     </td>
@@ -1396,13 +1399,25 @@ export default function AdminDashboard() {
                           onChange={e => setFormData({ ...formData, template: e.target.value })}
                           className="w-full border rounded-md px-3 py-2"
                         >
-                          <option value="generic">Generic Solution</option>
-                          <option value="myjkkn-module">MyJKKN Module</option>
-                          <option value="myjkkn-standalone">MyJKKN Standalone App</option>
-                          <option value="myjkkn-child-app">MyJKKN Child App</option>
+                          <optgroup label="Generic">
+                            <option value="generic">Generic Solution</option>
+                          </optgroup>
+                          <optgroup label="JICATE Services">
+                            <option value="service-software">Software Solution (60-100 questions)</option>
+                            <option value="service-training">Training Program (20-30 questions)</option>
+                            <option value="service-content">Content Order (10-15 questions)</option>
+                          </optgroup>
+                          <optgroup label="MyJKKN Platform">
+                            <option value="myjkkn-module">MyJKKN Module</option>
+                            <option value="myjkkn-standalone">MyJKKN Standalone App</option>
+                            <option value="myjkkn-child-app">MyJKKN Child App</option>
+                          </optgroup>
                         </select>
                         <p className="text-xs text-gray-500 mt-1">
                           {formData.template === 'generic' && 'Standard interview for any solution'}
+                          {formData.template === 'service-software' && 'Full deep interview for custom software solutions (60-100 questions)'}
+                          {formData.template === 'service-training' && 'Focused interview for AI training programs (20-30 questions)'}
+                          {formData.template === 'service-content' && 'Quick interview for content/media orders (10-15 questions)'}
                           {formData.template === 'myjkkn-module' && 'Interview tailored for MyJKKN platform modules with 5-layer architecture'}
                           {formData.template === 'myjkkn-standalone' && 'Interview for standalone apps that may share MyJKKN data'}
                           {formData.template === 'myjkkn-child-app' && 'Interview for child apps within the MyJKKN umbrella'}
