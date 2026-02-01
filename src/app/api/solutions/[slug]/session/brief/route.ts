@@ -73,10 +73,11 @@ export async function POST(
     started_at: session.started_at || new Date().toISOString(),
   });
 
-  // Analyze brief and create capabilities
+  // Analyze brief and create capabilities (pass template for service-specific question depth)
   const { capabilities, estimatedQuestions } = await analyzeAndCreateCapabilities(
     session.id,
-    trimmedBrief
+    trimmedBrief,
+    solution.template
   );
 
   return NextResponse.json({

@@ -256,18 +256,30 @@ export async function updateSession(sessionId: string, updates: Partial<Session>
 // CAPABILITY FUNCTIONS
 // =====================================================
 
+// Service-type specific question depths
+const SERVICE_QUESTION_DEPTHS: Record<string, number> = {
+  'service-software': 5,   // 60-100 questions (default deep interview)
+  'service-training': 3,   // 20-30 questions (training programs)
+  'service-content': 2,    // 10-15 questions (content orders)
+  'generic': 5,            // Default
+};
+
 export async function analyzeAndCreateCapabilities(
   sessionId: string,
-  brief: string
+  brief: string,
+  template?: string
 ): Promise<{ capabilities: Capability[]; estimatedQuestions: number }> {
   const supabase = getSupabase();
+
+  // Determine questions per capability based on template
+  const questionsPerCapability = SERVICE_QUESTION_DEPTHS[template || 'generic'] || 5;
 
   // Check if capabilities already exist for this session
   const existingCaps = await getCapabilities(sessionId);
   if (existingCaps.length > 0) {
     return {
       capabilities: existingCaps,
-      estimatedQuestions: existingCaps.length * 5,
+      estimatedQuestions: existingCaps.length * questionsPerCapability,
     };
   }
 
@@ -296,16 +308,16 @@ export async function analyzeAndCreateCapabilities(
     answered_count: number;
   }> = [];
 
-  capabilityTemplates.forEach((template) => {
-    if (template.keywords.some(kw => briefLower.includes(kw))) {
+  capabilityTemplates.forEach((capTemplate) => {
+    if (capTemplate.keywords.some(kw => briefLower.includes(kw))) {
       detectedCapabilities.push({
         session_id: sessionId,
-        name: template.name,
-        description: template.description,
-        user_type: template.userType,
+        name: capTemplate.name,
+        description: capTemplate.description,
+        user_type: capTemplate.userType,
         order_index: detectedCapabilities.length,
         status: 'pending',
-        question_count: 5,
+        question_count: questionsPerCapability,
         answered_count: 0,
       });
     }
@@ -326,7 +338,7 @@ export async function analyzeAndCreateCapabilities(
         user_type: def.userType,
         order_index: detectedCapabilities.length,
         status: 'pending',
-        question_count: 5,
+        question_count: questionsPerCapability,
         answered_count: 0,
       });
     });
@@ -341,7 +353,7 @@ export async function analyzeAndCreateCapabilities(
 
   return {
     capabilities: capabilities as Capability[],
-    estimatedQuestions: capabilities.length * 5,
+    estimatedQuestions: capabilities.length * questionsPerCapability,
   };
 }
 
