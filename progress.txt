@@ -1,8 +1,64 @@
 # Intent Interview Platform - Progress Log
 
-## Session: 2026-02-02
+## Session: 2026-02-02 (Continued)
 
 ### Completed This Session
+
+---
+
+**3-Tier Role System Implementation**
+
+1. **Commits**:
+   - `85c250e` - fix: Show role-based message for admin/builder instead of blank redirect
+   - `6d70e94` - feat: Rename Admin role to Super Admin for clearer differentiation
+   - `a7f8d13` - feat: Implement 3-tier role system (Super Admin / Full Access / Assigned Only)
+   - `fcdfc8f` - fix: Both Full Access and Assigned Only roles now see only assigned solutions
+
+2. **Role Hierarchy**:
+
+   | Role | DB Value | Display Name | Who |
+   |------|----------|--------------|-----|
+   | Super Admin | `superadmin` | Super Admin | director@jkkn.ac.in only (auto-detected by email) |
+   | Full Access | `admin` | Full Access | Staff who can edit/manage assigned solutions |
+   | Assigned Only | `builder` | Assigned Only | Staff who can only view assigned solutions |
+
+3. **Permission Matrix**:
+
+   | Permission | Super Admin | Full Access | Assigned Only |
+   |------------|-------------|-------------|---------------|
+   | See ALL clients | YES | NO | NO |
+   | See assigned clients | YES | YES | YES |
+   | See Builders tab | YES | NO | NO |
+   | Create new clients | YES | NO | NO |
+   | Assign staff to clients | YES | NO | NO |
+   | Edit client details | YES | YES (assigned) | NO |
+   | Reset client session | YES | YES (assigned) | NO |
+   | Delete client | YES | YES (assigned) | NO |
+   | Run FST validation | YES | YES (assigned) | NO |
+   | View/Copy Build Prompt | YES | YES (assigned) | NO |
+   | Submit Build Report | YES | YES (assigned) | NO |
+   | View interview progress | YES | YES | YES |
+   | Create/delete staff | YES | NO | NO |
+   | Change user roles | YES | NO | NO |
+
+4. **Files Modified**:
+   - `src/types/database.ts` - Added superadmin role, ROLE_DISPLAY_NAMES, getEffectiveRole()
+   - `src/lib/auth.ts` - Updated role detection with email check for Super Admin
+   - `src/lib/db.ts` - getSolutionsForUser() now filters for both admin and builder
+   - `src/app/admin/page.tsx` - Role-based UI visibility (Builders tab, New Client, action buttons)
+   - `src/app/s/[slug]/page.tsx` - Role-specific access messages with color coding
+   - `src/app/api/admin/solutions/route.ts` - Super Admin only for create
+   - `src/app/api/admin/builders/route.ts` - Super Admin only for list/create
+   - `src/app/api/admin/builders/[id]/route.ts` - Super Admin only for update/delete
+
+5. **Production Tested**:
+   - director@jkkn.ac.in (Super Admin): Sees all 7 clients, Builders tab visible, + New Client visible
+   - hodtfd@jkkn.ac.in (Full Access): Sees only 1 assigned client (raagamexports), no Builders tab
+   - Interview page shows role-specific access message with correct rights listed
+
+---
+
+**Earlier This Session**
 
 **Agentic Territory Adaptations - Full Implementation**
 
@@ -16,67 +72,44 @@
    - Multi-select support for Guardrails (Q3) and Tool Access (Q6)
    - Founder-friendly language (non-technical phrasing)
    - Pre-compiled regex patterns for performance
-   - VALID_TERRITORIES constant with TypeScript type safety
    - Prompt injection prevention (brief wrapped in XML delimiters)
    - DoS prevention (MAX_BRIEF_LENGTH = 50k validation)
-   - Agentic context added to validation interviews
-
-3. **Files Modified**:
-   - `src/lib/interview-agent.ts` - Core agentic detection and questions
-   - `src/app/api/interview/start/route.ts` - Brief length validation
-
-4. **Production Tested**:
-   - Deployed to https://intent-interview-platform.vercel.app
-   - Tested with "ai-customer-bot" solution
-   - Verified agentic questions appear:
-     - Autonomy Level (who_can_do_what)
-     - AI Mistakes (sad_path)
-     - Confidence (recovery)
-     - Guardrails with multi-select (edge_cases)
-   - Multi-select working correctly
-
-### Agentic Keywords Detected
-Single words: ai, agent, bot, chatbot, automated, assistant, llm, claude, gpt, openai, anthropic, automation, autonomous, intelligent, copilot, gemini, llama, mistral, agentic, conversational, nlp, generative
-
-Phrases: smart assistant, virtual assistant, ai assistant, ai agent, ai chatbot, ai bot, language model, artificial intelligence, machine learning, voice assistant, ai powered, ai-powered
 
 ---
 
-**Loading Timeout Fix - User Experience Improvement**
+**Loading Timeout Fix**
 
-1. **Issue Reported**: User on mobile saw blank white page while loading (slow network)
-
-2. **Committed & Pushed**:
+1. **Commits**:
    - `ebf9ce2` - fix: Add loading timeout with retry button on interview login
+   - `0233d0e` - fix: Force show login form after timeout
+   - `cc15a4e` - fix: Add timeout to AgentInterviewFlow
 
-3. **Features Added**:
-   - 8-second loading timeout detection
-   - "Taking longer than expected..." message when timeout hits
-   - Retry button to re-trigger auth check
-   - Animated spinner during normal loading
-   - Better error handling in auth check
+2. **Features Added**:
+   - 8-second loading timeout on interview login
+   - 10-second loading timeout on interview flow
+   - Amber warning message when timeout hits
+   - Retry and Start Fresh buttons
 
-4. **File Modified**:
-   - `src/app/interview/login/page.tsx`
+---
 
-5. **Production Tested**:
-   - Interview login page loads correctly
-   - Admin login tested with `hodtfd@jkkn.ac.in` - SUCCESS
-   - Builder can see assigned client (raagamexports)
+### Current User Roles
 
-### Credentials Verified Working
-| User | Role | Access |
-|------|------|--------|
-| admin@raagamexports.com | Client | /s/raagamexports interview |
-| hodtfd@jkkn.ac.in | Builder | Admin panel (assigned clients only) |
-| srinidhir23utf@jkkn.ac.in | Builder | Admin panel (assigned clients only) |
+| Email | Role | Display Name | Access |
+|-------|------|--------------|--------|
+| director@jkkn.ac.in | superadmin | Super Admin | All clients, all features |
+| hodtfd@jkkn.ac.in | admin | Full Access | Assigned clients (raagamexports) |
+| keerthika_j@jkkn.ac.in | builder | Assigned Only | Assigned clients (view only) |
+| srinidhir23utf@jkkn.ac.in | builder | Assigned Only | Assigned clients (view only) |
+| ceo@jkkn.ac.in | builder | Assigned Only | Assigned clients (view only) |
+| isvarya@jkkn.ac.in | builder | Assigned Only | Assigned clients (view only) |
 
 ### Project Status
 - Build: PASSING
 - Tests: N/A (no test suite)
 - Production: DEPLOYED & VERIFIED
+- URL: https://intent-interview-platform.vercel.app
 
 ### Next Session
-- Consider adding more agentic templates to template detection
-- Monitor production for any edge cases
-- Consider adding same timeout/retry to admin login page
+- Test Assigned Only role to verify view-only access
+- Consider adding more granular permissions if needed
+- Monitor production for edge cases with role system
