@@ -1,6 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+
+// Loading timeout in milliseconds (10 seconds for API calls)
+const LOADING_TIMEOUT_MS = 10000;
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -97,6 +100,8 @@ export function AgentInterviewFlow({
   };
 
   const [step, setStep] = useState<Step>(getInitialStep);
+  const [loadingTimedOut, setLoadingTimedOut] = useState(false);
+  const loadingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [brief, setBrief] = useState(initialSession?.brief || '');
   const [userContext, setUserContext] = useState<UserContext>({
     technical_level: 'non_technical',
@@ -181,6 +186,26 @@ export function AgentInterviewFlow({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run on mount
+
+  // Timeout for loading state - show "Start Over" button after timeout
+  useEffect(() => {
+    if (step === 'loading') {
+      loadingTimeoutRef.current = setTimeout(() => {
+        setLoadingTimedOut(true);
+      }, LOADING_TIMEOUT_MS);
+    } else {
+      setLoadingTimedOut(false);
+      if (loadingTimeoutRef.current) {
+        clearTimeout(loadingTimeoutRef.current);
+      }
+    }
+
+    return () => {
+      if (loadingTimeoutRef.current) {
+        clearTimeout(loadingTimeoutRef.current);
+      }
+    };
+  }, [step]);
 
   // Start the interview with the brief
   const handleSubmitBrief = async () => {
@@ -301,8 +326,28 @@ export function AgentInterviewFlow({
     return (
       <Card className="w-full max-w-2xl mx-auto">
         <CardContent className="py-12 text-center">
-          <div className="text-lg text-gray-600 mb-2">Resuming your interview...</div>
-          <div className="text-sm text-blue-600 animate-pulse">{thinkingStatus || 'Loading...'}</div>
+          {loadingTimedOut ? (
+            <div className="space-y-4">
+              <div className="text-lg text-gray-600">Taking longer than expected...</div>
+              <p className="text-sm text-gray-500">
+                This might be due to a slow connection.
+              </p>
+              <div className="flex justify-center gap-3">
+                <Button onClick={() => resumeSession()} variant="outline">
+                  Retry
+                </Button>
+                <Button onClick={() => setStep('context')}>
+                  Start Fresh
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto mb-4"></div>
+              <div className="text-lg text-gray-600 mb-2">Resuming your interview...</div>
+              <div className="text-sm text-blue-600 animate-pulse">{thinkingStatus || 'Loading...'}</div>
+            </>
+          )}
           {error && (
             <div className="mt-4">
               <div className="text-sm text-red-600 mb-2">{error}</div>
