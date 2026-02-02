@@ -59,23 +59,18 @@ function ClientLoginContent() {
     checkAuth();
   }, [checkAuth]);
 
-  // Timeout for loading state
+  // Timeout for loading state - force show login form after timeout
   useEffect(() => {
     if (!checkingAuth) return;
 
     const timeout = setTimeout(() => {
-      if (checkingAuth) {
-        setLoadingTimedOut(true);
-      }
+      // Force show login form after timeout instead of staying stuck
+      setCheckingAuth(false);
+      setLoadingTimedOut(true);
     }, LOADING_TIMEOUT_MS);
 
     return () => clearTimeout(timeout);
   }, [checkingAuth]);
-
-  const handleRetry = () => {
-    setLoadingTimedOut(false);
-    checkAuth();
-  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,22 +109,10 @@ function ClientLoginContent() {
   if (checkingAuth) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 p-4">
-        {loadingTimedOut ? (
-          <div className="text-center space-y-4">
-            <div className="text-gray-600">Taking longer than expected...</div>
-            <p className="text-sm text-gray-500">
-              This might be due to a slow connection. Please try again.
-            </p>
-            <Button onClick={handleRetry} variant="outline">
-              Retry
-            </Button>
-          </div>
-        ) : (
-          <div className="text-center space-y-2">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
-            <div className="text-gray-500">Loading...</div>
-          </div>
-        )}
+        <div className="text-center space-y-2">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
+          <div className="text-gray-500">Loading...</div>
+        </div>
       </div>
     );
   }
@@ -173,6 +156,11 @@ function ClientLoginContent() {
                 disabled={loading}
               />
             </div>
+            {loadingTimedOut && !error && (
+              <div className="text-sm text-amber-700 bg-amber-50 p-3 rounded-md">
+                Connection was slow. Please sign in to continue.
+              </div>
+            )}
             {error && (
               <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">
                 {error}
