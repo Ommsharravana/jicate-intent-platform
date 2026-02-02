@@ -130,7 +130,33 @@ export const SERVICE_INTERVIEW_DEPTHS: Record<ServiceType, InterviewDepthConfig>
 export type AnswerType = 'selected' | 'custom' | 'multi_select';
 
 // Platform user roles (stored in Supabase user_metadata.role)
-export type PlatformRole = 'admin' | 'builder';
+// - superadmin: Full access (auto-detected for director@jkkn.ac.in)
+// - admin: Full Access - can edit/manage assigned solutions
+// - builder: Assigned Only - can only view assigned solutions
+export type PlatformRole = 'superadmin' | 'admin' | 'builder';
+
+// Super Admin email - auto-promoted regardless of stored role
+export const SUPER_ADMIN_EMAIL = 'director@jkkn.ac.in';
+
+// Display names for roles
+export const ROLE_DISPLAY_NAMES: Record<PlatformRole, string> = {
+  superadmin: 'Super Admin',
+  admin: 'Full Access',
+  builder: 'Assigned Only',
+};
+
+// Check if email is Super Admin
+export function isSuperAdminEmail(email: string | undefined | null): boolean {
+  return email?.toLowerCase() === SUPER_ADMIN_EMAIL;
+}
+
+// Get effective role (checks email for Super Admin first)
+export function getEffectiveRole(email: string | undefined | null, storedRole: PlatformRole | undefined): PlatformRole {
+  if (isSuperAdminEmail(email)) {
+    return 'superadmin';
+  }
+  return storedRole || 'builder'; // Default to most restrictive
+}
 
 export interface QuestionOption {
   label: string;

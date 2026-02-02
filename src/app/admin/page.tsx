@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL } from '@/types/database';
 
 interface Agency {
   id: string;
@@ -14,20 +15,29 @@ interface Agency {
 interface PlatformUser {
   id: string;
   email: string;
-  role: 'admin' | 'builder';
+  role: 'superadmin' | 'admin' | 'builder';
 }
 
 interface Builder {
   id: string;
   email: string;
-  role: 'admin' | 'builder';
+  role: 'superadmin' | 'admin' | 'builder';
   created_at: string;
   last_sign_in_at: string | null;
   assigned_solutions: number;
 }
 
-type UserRole = 'admin' | 'builder';
+// Role hierarchy: superadmin > admin > builder
+// - superadmin: Full platform access (only director@jkkn.ac.in)
+// - admin: Full Access - can edit/manage assigned solutions
+// - builder: Assigned Only - can only view assigned solutions
+type UserRole = 'superadmin' | 'admin' | 'builder';
 type AdminTab = 'solutions' | 'builders';
+
+// Helper to check if user is Super Admin
+const isSuperAdmin = (role: UserRole) => role === 'superadmin';
+// Helper to check if user has Full Access (admin or superadmin)
+const hasFullAccess = (role: UserRole) => role === 'superadmin' || role === 'admin';
 
 interface SolutionSpecs {
   totalQuestions: number;
@@ -270,7 +280,7 @@ export default function AdminDashboard() {
   }, []);
 
   const fetchBuilders = useCallback(async () => {
-    if (userRole !== 'admin') return;
+    if (!isSuperAdmin(userRole)) return;
     try {
       setBuildersLoading(true);
       const res = await fetch('/api/admin/builders');
@@ -290,7 +300,7 @@ export default function AdminDashboard() {
   }, [fetchSolutions]);
 
   useEffect(() => {
-    if (activeTab === 'builders' && userRole === 'admin') {
+    if (activeTab === 'builders' && isSuperAdmin(userRole)) {
       fetchBuilders();
     }
   }, [activeTab, userRole, fetchBuilders]);
@@ -837,7 +847,7 @@ export default function AdminDashboard() {
       {/* Header with Tabs */}
       <div className="flex justify-between items-center">
         <div>
-          {userRole === 'admin' ? (
+          {isSuperAdmin(userRole) ? (
             <div className="flex items-center gap-4">
               <button
                 onClick={() => setActiveTab('solutions')}
@@ -859,18 +869,22 @@ export default function AdminDashboard() {
           <p className="text-sm text-gray-500">
             {activeTab === 'solutions' ? (
               <>
-                {solutions.length} {userRole === 'builder' ? 'assigned ' : ''}client{solutions.length !== 1 ? 's' : ''}
-                {userRole === 'builder' && <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">Builder View</span>}
+                {solutions.length} {!isSuperAdmin(userRole) ? 'assigned ' : ''}client{solutions.length !== 1 ? 's' : ''}
+                {!isSuperAdmin(userRole) && (
+                  <span className={`ml-2 text-xs px-2 py-0.5 rounded ${hasFullAccess(userRole) ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
+                    {ROLE_DISPLAY_NAMES[userRole]}
+                  </span>
+                )}
               </>
             ) : (
               <>{builders.length} builder{builders.length !== 1 ? 's' : ''}</>
             )}
           </p>
         </div>
-        {userRole === 'admin' && activeTab === 'solutions' && (
+        {isSuperAdmin(userRole) && activeTab === 'solutions' && (
           <Button onClick={openCreateModal}>+ New Client</Button>
         )}
-        {userRole === 'admin' && activeTab === 'builders' && (
+        {isSuperAdmin(userRole) && activeTab === 'builders' && (
           <Button onClick={() => {
             setNewBuilderData({ email: '', role: 'builder' });
             setModalMode('create_builder');
@@ -927,7 +941,7 @@ export default function AdminDashboard() {
                 <tr className="border-b">
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Client</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Contact</th>
-                  {userRole === 'admin' && (
+                  {isSuperAdmin(userRole) && (
                     <th className="text-left py-3 px-4 font-medium text-gray-600">Builder</th>
                   )}
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Status</th>
@@ -940,8 +954,8 @@ export default function AdminDashboard() {
               <tbody>
                 {solutions.length === 0 && (
                   <tr>
-                    <td colSpan={userRole === 'admin' ? 8 : 7} className="py-8 text-center text-gray-500">
-                      {userRole === 'admin'
+                    <td colSpan={isSuperAdmin(userRole) ? 8 : 7} className="py-8 text-center text-gray-500">
+                      {isSuperAdmin(userRole)
                         ? 'No clients yet. Click "+ New Client" to add your first client.'
                         : 'No clients assigned to you yet.'}
                     </td>
@@ -976,7 +990,7 @@ export default function AdminDashboard() {
                       <div>{solution.client_name || '-'}</div>
                       <div className="text-sm text-gray-500">{solution.client_email || ''}</div>
                     </td>
-                    {userRole === 'admin' && (
+                    {isSuperAdmin(userRole) && (
                       <td className="py-3 px-4">
                         {(solution.builder_user_ids?.length || 0) > 0 ? (
                           <div className="text-sm">
@@ -1157,73 +1171,81 @@ export default function AdminDashboard() {
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex flex-wrap gap-2">
-                        {solution.specs && solution.specs.totalQuestions > 0 && (
+                        {/* Assigned Only (builder) can only view - no action buttons */}
+                        {!hasFullAccess(userRole) ? (
+                          <span className="text-xs text-gray-400">View only</span>
+                        ) : (
                           <>
+                            {/* Full Access and Super Admin can see action buttons */}
+                            {solution.specs && solution.specs.totalQuestions > 0 && (
+                              <>
+                                <button
+                                  onClick={() => handleViewSpecs(solution)}
+                                  className="text-sm text-blue-600 hover:underline"
+                                >
+                                  Specs
+                                </button>
+                                <button
+                                  onClick={() => handleValidate(solution, false)}
+                                  className="text-sm text-purple-600 hover:underline font-medium"
+                                >
+                                  Validate
+                                </button>
+                                {solution.specs?.status === 'complete' && (
+                                  <button
+                                    onClick={() => handleBuildPrompt(solution)}
+                                    className="text-sm text-green-600 hover:underline font-medium"
+                                  >
+                                    Build
+                                  </button>
+                                )}
+                                {solution.specs?.status === 'complete' && (
+                                  <button
+                                    onClick={() => handleOpenBuildReport(solution)}
+                                    className="text-xs px-2 py-1 rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100"
+                                  >
+                                    Report
+                                  </button>
+                                )}
+                                {solution.build_report && (
+                                  <button
+                                    onClick={() => handleOpenValidation(solution)}
+                                    className={`text-xs px-2 py-1 rounded ${
+                                      solution.validation_report
+                                        ? 'bg-green-50 text-green-600 hover:bg-green-100'
+                                        : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
+                                    }`}
+                                  >
+                                    {solution.validation_report ? 'Report' : 'Loop'}
+                                  </button>
+                                )}
+                              </>
+                            )}
                             <button
-                              onClick={() => handleViewSpecs(solution)}
-                              className="text-sm text-blue-600 hover:underline"
+                              onClick={() => openEditModal(solution)}
+                              className="text-sm text-gray-600 hover:underline"
                             >
-                              Specs
+                              Edit
                             </button>
+                            {solution.session && (
+                              <button
+                                onClick={() => handleResetSession(solution.id)}
+                                className="text-sm text-orange-600 hover:underline"
+                              >
+                                Reset
+                              </button>
+                            )}
                             <button
-                              onClick={() => handleValidate(solution, false)}
-                              className="text-sm text-purple-600 hover:underline font-medium"
+                              onClick={() => {
+                                setSelectedSolution(solution);
+                                setModalMode('delete');
+                              }}
+                              className="text-sm text-red-600 hover:underline"
                             >
-                              Validate
+                              Delete
                             </button>
-                            {solution.specs?.status === 'complete' && (
-                              <button
-                                onClick={() => handleBuildPrompt(solution)}
-                                className="text-sm text-green-600 hover:underline font-medium"
-                              >
-                                Build
-                              </button>
-                            )}
-                            {solution.specs?.status === 'complete' && (
-                              <button
-                                onClick={() => handleOpenBuildReport(solution)}
-                                className="text-xs px-2 py-1 rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100"
-                              >
-                                Report
-                              </button>
-                            )}
-                            {solution.build_report && (
-                              <button
-                                onClick={() => handleOpenValidation(solution)}
-                                className={`text-xs px-2 py-1 rounded ${
-                                  solution.validation_report
-                                    ? 'bg-green-50 text-green-600 hover:bg-green-100'
-                                    : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
-                                }`}
-                              >
-                                {solution.validation_report ? 'Report' : 'Loop'}
-                              </button>
-                            )}
                           </>
                         )}
-                        <button
-                          onClick={() => openEditModal(solution)}
-                          className="text-sm text-gray-600 hover:underline"
-                        >
-                          Edit
-                        </button>
-                        {solution.session && (
-                          <button
-                            onClick={() => handleResetSession(solution.id)}
-                            className="text-sm text-orange-600 hover:underline"
-                          >
-                            Reset
-                          </button>
-                        )}
-                        <button
-                          onClick={() => {
-                            setSelectedSolution(solution);
-                            setModalMode('delete');
-                          }}
-                          className="text-sm text-red-600 hover:underline"
-                        >
-                          Delete
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1236,8 +1258,8 @@ export default function AdminDashboard() {
         </>
       )}
 
-      {/* Builders Tab Content */}
-      {activeTab === 'builders' && userRole === 'admin' && (
+      {/* Builders Tab Content - Super Admin only */}
+      {activeTab === 'builders' && isSuperAdmin(userRole) && (
         <Card>
           <CardHeader>
             <CardTitle>Platform Users</CardTitle>
@@ -1284,8 +1306,8 @@ export default function AdminDashboard() {
                                 : 'bg-blue-50 text-blue-700 border-blue-200'
                             }`}
                           >
-                            <option value="admin">Super Admin</option>
-                            <option value="builder">Builder</option>
+                            <option value="admin">Full Access</option>
+                            <option value="builder">Assigned Only</option>
                           </select>
                         </td>
                         <td className="py-3 px-4">
@@ -2063,7 +2085,7 @@ export default function AdminDashboard() {
                           <div className="flex-1">
                             <div className="font-medium">{user.email}</div>
                             <div className="text-xs text-gray-500">
-                              {user.role === 'admin' ? 'Super Admin' : 'Builder'}
+                              {ROLE_DISPLAY_NAMES[user.role] || user.role}
                             </div>
                           </div>
                           <button
@@ -2120,8 +2142,8 @@ export default function AdminDashboard() {
                       onChange={e => setNewBuilderData({ ...newBuilderData, role: e.target.value as UserRole })}
                       className="w-full border rounded-md px-3 py-2"
                     >
-                      <option value="builder">Builder (can only see assigned clients)</option>
-                      <option value="admin">Super Admin (full access)</option>
+                      <option value="builder">Assigned Only (view only)</option>
+                      <option value="admin">Full Access (can edit assigned)</option>
                     </select>
                   </div>
                   <div className="bg-gray-50 border rounded p-3 text-sm text-gray-600">

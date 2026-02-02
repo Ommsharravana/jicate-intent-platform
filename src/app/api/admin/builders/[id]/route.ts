@@ -11,15 +11,15 @@ function isValidUUID(id: string): boolean {
   return UUID_REGEX.test(id);
 }
 
-// GET /api/admin/builders/[id] - Get single builder with assigned solutions
+// GET /api/admin/builders/[id] - Get single builder with assigned solutions (Super Admin only)
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'admin') {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    if (!session || session.role !== 'superadmin') {
+      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
     }
 
     const { id } = await params;
@@ -59,15 +59,15 @@ export async function GET(
   }
 }
 
-// PATCH /api/admin/builders/[id] - Update builder role
+// PATCH /api/admin/builders/[id] - Update builder role (Super Admin only)
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'admin') {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    if (!session || session.role !== 'superadmin') {
+      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
     }
 
     const { id } = await params;
@@ -79,13 +79,14 @@ export async function PATCH(
     const body = await request.json();
     const { role } = body as { role: PlatformRole };
 
+    // Only allow changing to admin or builder (not superadmin - that's email-based)
     if (!role || !['admin', 'builder'].includes(role)) {
-      return NextResponse.json({ error: 'Invalid role. Must be "admin" or "builder"' }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid role. Must be "admin" (Full Access) or "builder" (Assigned Only)' }, { status: 400 });
     }
 
     // Prevent self-demotion
-    if (id === session.user.id && role !== 'admin') {
-      return NextResponse.json({ error: 'Cannot demote yourself' }, { status: 400 });
+    if (id === session.user.id) {
+      return NextResponse.json({ error: 'Cannot change your own role' }, { status: 400 });
     }
 
     const supabase = createServerClient();
@@ -113,15 +114,15 @@ export async function PATCH(
   }
 }
 
-// DELETE /api/admin/builders/[id] - Delete builder
+// DELETE /api/admin/builders/[id] - Delete builder (Super Admin only)
 export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'admin') {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    if (!session || session.role !== 'superadmin') {
+      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
     }
 
     const { id } = await params;

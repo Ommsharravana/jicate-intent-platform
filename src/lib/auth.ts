@@ -2,7 +2,7 @@ import { createServerClient as createSupabaseServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { User, Session, AuthError } from '@supabase/supabase-js';
-import type { PlatformRole } from '@/types/database';
+import { type PlatformRole, getEffectiveRole } from '@/types/database';
 
 // Environment validation
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -77,8 +77,9 @@ export async function getServerSession(): Promise<ServerSession | null> {
       return null;
     }
 
-    // Extract role from user_metadata (default to 'admin' for backward compatibility)
-    const role = (session.user.user_metadata?.role as PlatformRole) || 'admin';
+    // Get effective role (checks for Super Admin email first)
+    const storedRole = session.user.user_metadata?.role as PlatformRole | undefined;
+    const role = getEffectiveRole(session.user.email, storedRole);
 
     return {
       user: session.user,
@@ -111,33 +112,71 @@ export async function requireAdmin(): Promise<ServerSession> {
 }
 
 /**
- * Requires an authenticated admin user (not builder).
- * Redirects to /admin if user is a builder.
+ * Requires an authenticated Super Admin user.
+ * Redirects to /admin if user is not Super Admin.
  *
- * Use this for admin-only operations like creating solutions or managing users.
+ * Use this for super-admin-only operations like creating solutions or managing users.
  *
- * @throws Redirects to login page if not authenticated, or /admin if not admin
- * @returns The authenticated admin session
+ * @throws Redirects to login page if not authenticated, or /admin if not super admin
+ * @returns The authenticated super admin session
  */
-export async function requireAdminOnly(): Promise<ServerSession> {
+export async function requireSuperAdmin(): Promise<ServerSession> {
   const session = await getServerSession();
 
   if (!session) {
     redirect('/admin/login');
   }
 
-  if (session.role !== 'admin') {
-    redirect('/admin?error=admin_only');
+  if (session.role !== 'superadmin') {
+    redirect('/admin?error=superadmin_only');
   }
 
   return session;
 }
 
 /**
- * Check if user is admin (for conditional UI rendering)
+ * Requires at least Full Access role (admin or superadmin).
+ * Redirects to /admin if user is only builder (Assigned Only).
+ *
+ * Use this for operations that require edit access.
+ *
+ * @throws Redirects to login page if not authenticated, or /admin if builder
+ * @returns The authenticated session with at least admin role
+ */
+export async function requireFullAccess(): Promise<ServerSession> {
+  const session = await getServerSession();
+
+  if (!session) {
+    redirect('/admin/login');
+  }
+
+  if (session.role === 'builder') {
+    redirect('/admin?error=full_access_required');
+  }
+
+  return session;
+}
+
+/**
+ * Check if user is Super Admin (for conditional UI rendering)
+ */
+export function isSuperAdmin(session: ServerSession): boolean {
+  return session.role === 'superadmin';
+}
+
+/**
+ * Check if user has Full Access or higher (admin or superadmin)
+ */
+export function hasFullAccess(session: ServerSession): boolean {
+  return session.role === 'superadmin' || session.role === 'admin';
+}
+
+/**
+ * Check if user is admin (deprecated - use isSuperAdmin or hasFullAccess)
+ * @deprecated Use isSuperAdmin() or hasFullAccess() instead
  */
 export function isAdmin(session: ServerSession): boolean {
-  return session.role === 'admin';
+  return session.role === 'superadmin' || session.role === 'admin';
 }
 
 /**
@@ -185,8 +224,9 @@ export async function signIn(
       return { success: false, error: 'Authentication failed' };
     }
 
-    // Extract role from user_metadata (default to 'admin' for backward compatibility)
-    const role = (data.user.user_metadata?.role as PlatformRole) || 'admin';
+    // Get effective role (checks for Super Admin email first)
+    const storedRole = data.user.user_metadata?.role as PlatformRole | undefined;
+    const role = getEffectiveRole(data.user.email, storedRole);
 
     return {
       success: true,

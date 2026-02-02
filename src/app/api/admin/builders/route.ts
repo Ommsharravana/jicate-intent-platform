@@ -4,12 +4,12 @@ import { getServerSession } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import type { PlatformRole } from '@/types/database';
 
-// GET /api/admin/builders - List all platform users
+// GET /api/admin/builders - List all platform users (Super Admin only)
 export async function GET() {
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'admin') {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    if (!session || session.role !== 'superadmin') {
+      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
     }
 
     const supabase = createServerClient();
@@ -55,12 +55,12 @@ export async function GET() {
   }
 }
 
-// POST /api/admin/builders - Create new builder
+// POST /api/admin/builders - Create new builder (Super Admin only)
 export async function POST(request: Request) {
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'admin') {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    if (!session || session.role !== 'superadmin') {
+      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
     }
 
     const body = await request.json();

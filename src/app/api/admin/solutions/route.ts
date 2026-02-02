@@ -14,15 +14,18 @@ export async function GET() {
 
     const { user, role } = session;
 
-    // Get solutions based on role
-    const solutions = role === 'admin'
+    // Get solutions based on role:
+    // - superadmin: See all solutions
+    // - admin (Full Access): See only assigned solutions
+    // - builder (Assigned Only): See only assigned solutions
+    const solutions = role === 'superadmin'
       ? await getAllSolutions()
       : await getSolutionsForUser(user.id, role);
 
     const agencies = await getAllAgencies();
 
-    // Only admins can see platform users (for builder assignment)
-    const platformUsers = role === 'admin' ? await getAllPlatformUsers() : [];
+    // Only Super Admin can see platform users (for builder assignment)
+    const platformUsers = role === 'superadmin' ? await getAllPlatformUsers() : [];
 
     return NextResponse.json({
       success: true,
@@ -41,16 +44,16 @@ export async function GET() {
   }
 }
 
-// POST /api/admin/solutions - Create new solution (admin only)
+// POST /api/admin/solutions - Create new solution (Super Admin only)
 export async function POST(request: Request) {
   try {
-    // Only admins can create solutions
+    // Only Super Admin can create solutions
     const session = await getServerSession();
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (session.role !== 'admin') {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    if (session.role !== 'superadmin') {
+      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
     }
 
     const body = await request.json();
