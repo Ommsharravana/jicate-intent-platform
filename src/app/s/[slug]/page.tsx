@@ -32,7 +32,7 @@ function RoleAccessMessage({
               </svg>
             </div>
             <h1 className="text-2xl font-bold text-gray-900">
-              {isAdmin ? 'Admin Access' : isBuilder ? 'Builder Access' : 'Staff Access'}
+              {isAdmin ? 'Super Admin Access' : isBuilder ? 'Builder Access' : 'Staff Access'}
             </h1>
             <p className="text-gray-600 mt-2">
               You&apos;re viewing the interview page for <strong>{solutionName}</strong>
@@ -41,7 +41,7 @@ function RoleAccessMessage({
 
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
             <h2 className="font-semibold text-blue-900 mb-2">
-              {isAdmin ? 'Your Admin Rights:' : isBuilder ? 'Your Builder Rights:' : 'Your Access Rights:'}
+              {isAdmin ? 'Your Super Admin Rights:' : isBuilder ? 'Your Builder Rights:' : 'Your Access Rights:'}
             </h2>
             <ul className="text-blue-800 text-sm space-y-1">
               {isAdmin ? (
@@ -72,7 +72,7 @@ function RoleAccessMessage({
             <h2 className="font-semibold text-amber-900 mb-2">This Interview Page</h2>
             <p className="text-amber-800 text-sm">
               This page is for <strong>clients</strong> to complete their requirements interview.
-              As {isAdmin ? 'an admin' : isBuilder ? 'a builder' : 'staff'}, you can view and validate
+              As {isAdmin ? 'a Super Admin' : isBuilder ? 'a Builder' : 'staff'}, you can view and validate
               responses from the admin panel instead.
             </p>
           </div>

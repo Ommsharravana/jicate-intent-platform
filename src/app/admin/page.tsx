@@ -1284,7 +1284,7 @@ export default function AdminDashboard() {
                                 : 'bg-blue-50 text-blue-700 border-blue-200'
                             }`}
                           >
-                            <option value="admin">Admin</option>
+                            <option value="admin">Super Admin</option>
                             <option value="builder">Builder</option>
                           </select>
                         </td>
@@ -2063,7 +2063,7 @@ export default function AdminDashboard() {
                           <div className="flex-1">
                             <div className="font-medium">{user.email}</div>
                             <div className="text-xs text-gray-500">
-                              {user.role === 'admin' ? 'Admin' : 'Builder'}
+                              {user.role === 'admin' ? 'Super Admin' : 'Builder'}
                             </div>
                           </div>
                           <button
@@ -2121,7 +2121,7 @@ export default function AdminDashboard() {
                       className="w-full border rounded-md px-3 py-2"
                     >
                       <option value="builder">Builder (can only see assigned clients)</option>
-                      <option value="admin">Admin (full access)</option>
+                      <option value="admin">Super Admin (full access)</option>
                     </select>
                   </div>
                   <div className="bg-gray-50 border rounded p-3 text-sm text-gray-600">

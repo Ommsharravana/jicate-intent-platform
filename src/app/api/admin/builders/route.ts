@@ -36,6 +36,8 @@ export async function GET() {
     const builders = authData.users.map(user => ({
       id: user.id,
       email: user.email || 'No email',
+      // Note: 'admin' is intentional default - users without explicit role are treated as admins
+      // New builders are explicitly created with role='builder'
       role: (user.user_metadata?.role as PlatformRole) || 'admin',
       created_at: user.created_at,
       last_sign_in_at: user.last_sign_in_at,
