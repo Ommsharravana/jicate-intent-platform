@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
-import { getSolutionBySlug, getOrCreateSession } from '@/lib/db';
+import { getSolutionBySlug, getOrCreateSession, isUserAssignedToSolution } from '@/lib/db';
 import { AgentInterviewFlow } from '@/components/interview/AgentInterviewFlow';
 import { FollowUpFlow } from '@/components/interview/FollowUpFlow';
 import { LogoutButton } from '@/components/interview/LogoutButton';
@@ -170,21 +170,36 @@ export default async function InterviewPage({
   const userSolutionSlug = user.user_metadata?.solution_slug;
   const storedRole = user.user_metadata?.role as PlatformRole | undefined;
   const effectiveRole = getEffectiveRole(user.email, storedRole);
+  const isStaff = effectiveRole === 'superadmin' || effectiveRole === 'admin' || effectiveRole === 'builder';
+  const isClientForThisSolution = userSolutionSlug === slug;
 
-  // If user is staff (superadmin, admin, or builder) but not the client for this solution,
-  // show them a role-based message instead of redirecting
-  if ((effectiveRole === 'superadmin' || effectiveRole === 'admin' || effectiveRole === 'builder') && userSolutionSlug !== slug) {
-    return (
-      <RoleAccessMessage
-        role={effectiveRole}
-        solutionName={solution.name}
-        slug={slug}
-      />
-    );
-  }
+  // ACCESS CONTROL:
+  // 1. Super Admin can view ANY interview
+  // 2. Admin/Builder can view interviews for ASSIGNED solutions only
+  // 3. Client can view their own interview
+  // 4. Others redirect to login
 
-  // If user is not admin/builder and doesn't match the solution, redirect to login
-  if (userSolutionSlug !== slug) {
+  if (isStaff && !isClientForThisSolution) {
+    // Super Admin can view ANY interview - proceed to show interview
+    if (effectiveRole === 'superadmin') {
+      // Continue to show interview below
+    } else {
+      // Admin/Builder - check if assigned to this solution
+      const isAssigned = await isUserAssignedToSolution(user.id, solution.id);
+      if (!isAssigned) {
+        // Not assigned - show role access message
+        return (
+          <RoleAccessMessage
+            role={effectiveRole}
+            solutionName={solution.name}
+            slug={slug}
+          />
+        );
+      }
+      // Assigned - continue to show interview below
+    }
+  } else if (!isStaff && !isClientForThisSolution) {
+    // Not staff and not client for this solution - redirect to login
     redirect(`/interview/login?solution=${slug}`);
   }
 

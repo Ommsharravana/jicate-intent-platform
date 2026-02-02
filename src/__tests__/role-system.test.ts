@@ -89,4 +89,48 @@ describe('Role System', () => {
       expect(hasFullAccess).toBe(false);
     });
   });
+
+  describe('Interview Page Access - BUG TO FIX', () => {
+    /**
+     * BUG: Staff see "role access message" instead of actual interview content.
+     *
+     * Current behavior: ALL staff blocked from viewing interviews (see RoleAccessMessage)
+     * Expected behavior:
+     * - Super Admin: Can view ANY interview
+     * - Full Access/Assigned Only: Can view interviews for ASSIGNED solutions only
+     */
+
+    // Helper to simulate canViewInterview logic
+    function canViewInterview(
+      userRole: 'superadmin' | 'admin' | 'builder',
+      isAssignedToSolution: boolean
+    ): boolean {
+      // Super Admin can view ANY interview
+      if (userRole === 'superadmin') return true;
+
+      // Admin/Builder can view ASSIGNED interviews only
+      return isAssignedToSolution;
+    }
+
+    it('Super Admin should be able to view ANY interview', () => {
+      // Super Admin viewing unassigned solution - should be allowed
+      expect(canViewInterview('superadmin', false)).toBe(true);
+      // Super Admin viewing assigned solution - should be allowed
+      expect(canViewInterview('superadmin', true)).toBe(true);
+    });
+
+    it('Full Access (admin) should view interviews for ASSIGNED solutions only', () => {
+      // Admin viewing assigned solution - should be allowed
+      expect(canViewInterview('admin', true)).toBe(true);
+      // Admin viewing unassigned solution - should be blocked
+      expect(canViewInterview('admin', false)).toBe(false);
+    });
+
+    it('Assigned Only (builder) should view interviews for ASSIGNED solutions only', () => {
+      // Builder viewing assigned solution - should be allowed
+      expect(canViewInterview('builder', true)).toBe(true);
+      // Builder viewing unassigned solution - should be blocked
+      expect(canViewInterview('builder', false)).toBe(false);
+    });
+  });
 });

@@ -1384,6 +1384,25 @@ export async function getBuilderAssignments(solutionIds: string[]): Promise<Reco
   return assignments;
 }
 
+// Check if a user is assigned to a specific solution
+export async function isUserAssignedToSolution(userId: string, solutionId: string): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('solution_builder_assignments')
+    .select('solution_id')
+    .eq('solution_id', solutionId)
+    .eq('builder_user_id', userId)
+    .maybeSingle();
+
+  if (error) {
+    console.error('Failed to check user assignment:', error);
+    return false;
+  }
+
+  return data !== null;
+}
+
 // Legacy: Assign a single builder (for backward compatibility)
 export async function assignBuilder(solutionId: string, builderUserId: string | null): Promise<boolean> {
   const supabase = getSupabase();
