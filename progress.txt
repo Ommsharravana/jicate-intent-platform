@@ -6,6 +6,26 @@
 
 ---
 
+**Bug Fix: Staff Can View Interviews for Assigned Solutions**
+
+1. **Bug**: Super Admin saw "Super Admin Access" message instead of actual interview
+2. **Root Cause**: Interview page blocked ALL staff from viewing interviews
+3. **Expected Behavior**:
+   - Super Admin: Can view ANY interview
+   - Admin/Builder: Can view interviews for ASSIGNED solutions only
+4. **TDD Approach**:
+   - Added 3 new tests for interview page access
+   - All 13 tests passing
+5. **Fix**: Updated access control logic in `/s/[slug]/page.tsx`
+6. **Commit**: `4d024b4` - fix: Staff can now view interviews for assigned solutions
+7. **Files Changed**:
+   - `src/lib/db.ts` - Added `isUserAssignedToSolution()` helper
+   - `src/app/s/[slug]/page.tsx` - Fixed access control logic
+   - `src/__tests__/role-system.test.ts` - Added 3 new tests
+8. **Production Verified**: Super Admin can now see actual interview at /s/jkkndchindent
+
+---
+
 **Bug Fix: Super Admin "Admin access required" Error (TDD)**
 
 1. **Bug**: Super Admin (director@jkkn.ac.in) was seeing "Admin access required" error when clicking Validate button
@@ -127,7 +147,7 @@
 
 ### Project Status
 - Build: PASSING
-- Tests: 10/10 PASSING (Vitest)
+- Tests: 13/13 PASSING (Vitest)
 - Production: DEPLOYED & VERIFIED
 - URL: https://intent-interview-platform.vercel.app
 
