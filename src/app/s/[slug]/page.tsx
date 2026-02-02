@@ -5,7 +5,97 @@ import { getSolutionBySlug, getOrCreateSession } from '@/lib/db';
 import { AgentInterviewFlow } from '@/components/interview/AgentInterviewFlow';
 import { FollowUpFlow } from '@/components/interview/FollowUpFlow';
 import { LogoutButton } from '@/components/interview/LogoutButton';
+import Link from 'next/link';
 import type { ValidationState } from '@/types/database';
+
+// Component to show role-based access message for admin/builder
+function RoleAccessMessage({
+  role,
+  solutionName,
+  slug
+}: {
+  role: string;
+  solutionName: string;
+  slug: string;
+}) {
+  const isAdmin = role === 'admin';
+  const isBuilder = role === 'builder';
+
+  return (
+    <main className="min-h-screen bg-gray-50 py-12 px-4">
+      <div className="max-w-2xl mx-auto">
+        <div className="bg-white rounded-lg shadow-md p-8">
+          <div className="text-center mb-6">
+            <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-100 rounded-full mb-4">
+              <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <h1 className="text-2xl font-bold text-gray-900">
+              {isAdmin ? 'Admin Access' : isBuilder ? 'Builder Access' : 'Staff Access'}
+            </h1>
+            <p className="text-gray-600 mt-2">
+              You&apos;re viewing the interview page for <strong>{solutionName}</strong>
+            </p>
+          </div>
+
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+            <h2 className="font-semibold text-blue-900 mb-2">
+              {isAdmin ? 'Your Admin Rights:' : isBuilder ? 'Your Builder Rights:' : 'Your Access Rights:'}
+            </h2>
+            <ul className="text-blue-800 text-sm space-y-1">
+              {isAdmin ? (
+                <>
+                  <li>• View and manage all client solutions</li>
+                  <li>• Run FST validation on any solution</li>
+                  <li>• Generate and review PRDs</li>
+                  <li>• Manage builder assignments</li>
+                  <li>• Access analytics and reports</li>
+                </>
+              ) : isBuilder ? (
+                <>
+                  <li>• View solutions assigned to you</li>
+                  <li>• Run FST validation on assigned solutions</li>
+                  <li>• Generate PRDs for assigned clients</li>
+                  <li>• Cannot access unassigned solutions</li>
+                </>
+              ) : (
+                <>
+                  <li>• View solutions you have access to</li>
+                  <li>• Access depends on your assigned role</li>
+                </>
+              )}
+            </ul>
+          </div>
+
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-6">
+            <h2 className="font-semibold text-amber-900 mb-2">This Interview Page</h2>
+            <p className="text-amber-800 text-sm">
+              This page is for <strong>clients</strong> to complete their requirements interview.
+              As {isAdmin ? 'an admin' : isBuilder ? 'a builder' : 'staff'}, you can view and validate
+              responses from the admin panel instead.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <Link
+              href="/admin"
+              className="flex-1 inline-flex justify-center items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+            >
+              Go to Admin Panel
+            </Link>
+            <Link
+              href={`/admin/solutions/${slug}`}
+              className="flex-1 inline-flex justify-center items-center px-4 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 transition-colors"
+            >
+              View Solution Details
+            </Link>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
 
 export default async function InterviewPage({
   params,
@@ -50,17 +140,29 @@ export default async function InterviewPage({
 
   const { data: { user } } = await supabase.auth.getUser();
 
-  // If no user or user's solution doesn't match, redirect to login
+  // If no user, redirect to login
   if (!user) {
     redirect(`/interview/login?solution=${slug}`);
   }
 
-  // Verify user is authorized for this solution
+  // Get user's role and solution slug
   const userSolutionSlug = user.user_metadata?.solution_slug;
   const userRole = user.user_metadata?.role;
 
-  // Allow admins or users with matching solution slug
-  if (userRole !== 'admin' && userSolutionSlug !== slug) {
+  // If user is admin or builder but not the client for this solution,
+  // show them a role-based message instead of redirecting
+  if ((userRole === 'admin' || userRole === 'builder') && userSolutionSlug !== slug) {
+    return (
+      <RoleAccessMessage
+        role={userRole}
+        solutionName={solution.name}
+        slug={slug}
+      />
+    );
+  }
+
+  // If user is not admin/builder and doesn't match the solution, redirect to login
+  if (userSolutionSlug !== slug) {
     redirect(`/interview/login?solution=${slug}`);
   }
 
