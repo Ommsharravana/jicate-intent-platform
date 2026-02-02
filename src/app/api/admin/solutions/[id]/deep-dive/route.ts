@@ -1,7 +1,7 @@
 // Deep Dive API - Enable deep dive interview for client
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveValidationCost } from '@/lib/db';
-import { getServerSession } from '@/lib/auth';
+import { getServerSession, hasFullAccess } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
 
@@ -47,11 +47,11 @@ export async function GET(
     }
 
     // Check access
-    const isAdmin = session.role === 'admin';
+    const isAdminUser = hasFullAccess(session);
     const isAssignedBuilder = solution.builder_user_ids?.includes(session.user.id) ||
                               solution.builder_user_id === session.user.id;
 
-    if (!isAdmin && !isAssignedBuilder) {
+    if (!isAdminUser && !isAssignedBuilder) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
@@ -91,11 +91,11 @@ export async function POST(
     }
 
     // Check if user is admin or assigned builder
-    const isAdmin = session.role === 'admin';
+    const isAdminUser = hasFullAccess(session);
     const isAssignedBuilder = solution.builder_user_ids?.includes(session.user.id) ||
                               solution.builder_user_id === session.user.id;
 
-    if (!isAdmin && !isAssignedBuilder) {
+    if (!isAdminUser && !isAssignedBuilder) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
@@ -299,7 +299,7 @@ export async function DELETE(
 
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'admin') {
+    if (!session || !hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
 

@@ -1,7 +1,7 @@
 // AI Validation API - FST Analysis of Intent Capture + Iterative Question Generation
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveValidationCost } from '@/lib/db';
-import { getServerSession } from '@/lib/auth';
+import { getServerSession, hasFullAccess } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
 import type { ValidationState, ValidationCycle, FollowUpQuestion } from '@/types/database';
@@ -127,7 +127,7 @@ export async function GET(
   try {
     // Auth check - admin only (this endpoint costs money)
     const session = await getServerSession();
-    if (!session || session.role !== 'admin') {
+    if (!session || !hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
 
@@ -181,7 +181,7 @@ export async function POST(
   try {
     // Auth check - admin only (this endpoint costs money)
     const session = await getServerSession();
-    if (!session || session.role !== 'admin') {
+    if (!session || !hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
 

@@ -2,7 +2,7 @@
 // Supports many-to-many: multiple builders per solution
 import { NextResponse } from 'next/server';
 import { addBuilderToSolution, removeBuilderFromSolution, getSolutionById } from '@/lib/db';
-import { getServerSession } from '@/lib/auth';
+import { getServerSession, hasFullAccess } from '@/lib/auth';
 
 export async function POST(
   request: Request,
@@ -13,7 +13,7 @@ export async function POST(
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (session.role !== 'admin') {
+    if (!hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
 
