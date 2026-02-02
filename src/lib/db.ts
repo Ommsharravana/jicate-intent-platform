@@ -1187,36 +1187,33 @@ export async function getUserRole(userId: string): Promise<PlatformRole> {
 }
 
 // Get solutions filtered by user role
+// - superadmin: called via getAllSolutions() instead, not this function
+// - admin (Full Access): only assigned solutions
+// - builder (Assigned Only): only assigned solutions
 export async function getSolutionsForUser(userId: string, role: PlatformRole): Promise<SolutionWithSession[]> {
   const supabase = getSupabase();
 
-  // For builders, first get their assigned solution IDs from junction table
-  let assignedSolutionIds: string[] | null = null;
-  if (role === 'builder') {
-    const { data: assignments } = await supabase
-      .from('solution_builder_assignments')
-      .select('solution_id')
-      .eq('builder_user_id', userId);
+  // Both admin and builder roles only see assigned solutions
+  // (superadmin uses getAllSolutions() instead)
+  const { data: assignments } = await supabase
+    .from('solution_builder_assignments')
+    .select('solution_id')
+    .eq('builder_user_id', userId);
 
-    assignedSolutionIds = assignments?.map(a => a.solution_id) || [];
-    if (assignedSolutionIds.length === 0) {
-      return []; // No assignments, return empty
-    }
+  const assignedSolutionIds = assignments?.map(a => a.solution_id) || [];
+  if (assignedSolutionIds.length === 0) {
+    return []; // No assignments, return empty
   }
 
-  // Build query based on role
+  // Build query - filter by assigned solutions
   let query = supabase
     .from('intent_solutions')
     .select(`
       *,
       agency:intent_agencies(*)
     `)
+    .in('id', assignedSolutionIds)
     .order('created_at', { ascending: false });
-
-  // Builders only see their assigned solutions
-  if (role === 'builder' && assignedSolutionIds) {
-    query = query.in('id', assignedSolutionIds);
-  }
 
   const { data: solutions, error } = await query;
 
