@@ -1,11 +1,14 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, Suspense, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+
+// Loading timeout in milliseconds (8 seconds)
+const LOADING_TIMEOUT_MS = 8000;
 
 // Wrapper component to handle Suspense for useSearchParams
 function ClientLoginContent() {
@@ -18,6 +21,7 @@ function ClientLoginContent() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [loadingTimedOut, setLoadingTimedOut] = useState(false);
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -25,8 +29,11 @@ function ClientLoginContent() {
   );
 
   // Check if already logged in
-  useEffect(() => {
-    const checkAuth = async () => {
+  const checkAuth = useCallback(async () => {
+    setCheckingAuth(true);
+    setLoadingTimedOut(false);
+
+    try {
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
         // Check if user has a solution_slug in metadata
@@ -42,9 +49,33 @@ function ClientLoginContent() {
         }
       }
       setCheckingAuth(false);
-    };
-    checkAuth();
+    } catch (err) {
+      console.error('Auth check error:', err);
+      setCheckingAuth(false);
+    }
   }, [supabase, router, solutionSlug]);
+
+  useEffect(() => {
+    checkAuth();
+  }, [checkAuth]);
+
+  // Timeout for loading state
+  useEffect(() => {
+    if (!checkingAuth) return;
+
+    const timeout = setTimeout(() => {
+      if (checkingAuth) {
+        setLoadingTimedOut(true);
+      }
+    }, LOADING_TIMEOUT_MS);
+
+    return () => clearTimeout(timeout);
+  }, [checkingAuth]);
+
+  const handleRetry = () => {
+    setLoadingTimedOut(false);
+    checkAuth();
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,8 +113,23 @@ function ClientLoginContent() {
 
   if (checkingAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-gray-500">Loading...</div>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 p-4">
+        {loadingTimedOut ? (
+          <div className="text-center space-y-4">
+            <div className="text-gray-600">Taking longer than expected...</div>
+            <p className="text-sm text-gray-500">
+              This might be due to a slow connection. Please try again.
+            </p>
+            <Button onClick={handleRetry} variant="outline">
+              Retry
+            </Button>
+          </div>
+        ) : (
+          <div className="text-center space-y-2">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
+            <div className="text-gray-500">Loading...</div>
+          </div>
+        )}
       </div>
     );
   }
@@ -148,8 +194,11 @@ function ClientLoginContent() {
 // Loading fallback for Suspense
 function LoginLoading() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="text-gray-500">Loading...</div>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
+      <div className="text-center space-y-2">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
+        <div className="text-gray-500">Loading...</div>
+      </div>
     </div>
   );
 }
