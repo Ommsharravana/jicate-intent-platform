@@ -2,6 +2,57 @@
 
 ## Session: 2026-02-04 (Continued)
 
+### Features This Session
+
+---
+
+**Problem Discovery Step (FST-Driven)**
+
+1. **Problem**: Clients don't know AI capabilities, so they can't articulate training/content needs
+2. **FST Analysis**: Clients know their PROBLEMS, not AI solutions. Flip the model.
+3. **Solution**: Add "Problem Discovery" step between Context and Brief
+
+**Training Template - "What challenges does your team face?"**
+- Writing takes too long (emails, reports, documentation)
+- Data analysis is slow
+- Repetitive tasks waste time
+- Customer responses are slow
+- Research takes forever
+- Content creation is hard
+- Need coding/technical help
+- Meeting prep is inefficient
+- Staff are worried about AI
+- Concerned about AI accuracy
+- Data privacy concerns
+- Something else
+
+**Content Template - "What content do you need?"**
+- Social media content
+- Blog posts & articles
+- Email campaigns
+- Video scripts
+- Ad copy
+- Product descriptions
+- Presentations
+- Documentation
+- AI image generation
+- Translations
+- Something else
+
+**Flow Changed**:
+- Training/Content: Context → **Problems** → Brief
+- Software: Context → Brief (unchanged)
+
+4. **Brief Step Enhanced**:
+   - Shows selected items as blue chips
+   - Description includes "You selected: X, Y, Z"
+   - Updated placeholder examples
+   - Back button to modify selections
+
+5. **Commit**: `d8a1079` - feat: Add problem discovery step for Training and Content templates
+
+---
+
 ### Bug Fixes This Session
 
 ---
