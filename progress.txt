@@ -1,149 +1,123 @@
 # Intent Interview Platform - Progress Log
 
-## Session: 2026-02-02 (Continued)
+## Session: 2026-02-04
 
 ### Completed This Session
 
 ---
 
-**Bug Fix: Staff Can View Interviews for Assigned Solutions**
+**Template-Specific Context Screens**
 
-1. **Bug**: Super Admin saw "Super Admin Access" message instead of actual interview
-2. **Root Cause**: Interview page blocked ALL staff from viewing interviews
-3. **Expected Behavior**:
-   - Super Admin: Can view ANY interview
-   - Admin/Builder: Can view interviews for ASSIGNED solutions only
-4. **TDD Approach**:
-   - Added 3 new tests for interview page access
-   - All 13 tests passing
-5. **Fix**: Updated access control logic in `/s/[slug]/page.tsx`
-6. **Commit**: `4d024b4` - fix: Staff can now view interviews for assigned solutions
-7. **Files Changed**:
-   - `src/lib/db.ts` - Added `isUserAssignedToSolution()` helper
-   - `src/app/s/[slug]/page.tsx` - Fixed access control logic
-   - `src/__tests__/role-system.test.ts` - Added 3 new tests
-8. **Production Verified**: Super Admin can now see actual interview at /s/jkkndchindent
+1. **Feature**: Each interview template now shows different initial questions
+2. **Implementation**:
+   - Software/Generic: "Quick context before we begin" - Technical level, Role, Audience
+   - Training: "Tell us about your training program" - Participant count, Format, AI readiness
+   - Content: "Tell us about your content needs" - Content type, Quantity, Timeline
+
+3. **Commits**:
+   - `c475c78` - feat: Add template-specific context screens for interviews
+   - `c8f4dba` - fix: Allow template update via PATCH API
+   - `4d90725` - fix: Add template to updateSolution allowed fields
+
+4. **Files Changed**:
+   - `src/components/interview/AgentInterviewFlow.tsx` - Template-specific context screens
+   - `src/app/api/admin/solutions/[id]/route.ts` - Added template to PATCH endpoint
+   - `src/lib/db.ts` - Added template to updateSolution type signature
+
+5. **Database Migration Applied** (via Supabase Management API):
+   - Dropped old `intent_projects_template_check` constraint
+   - Added new `intent_solutions_template_check` with all template values
+
+6. **Verified**:
+   - `/s/trainingtest2024` - Training template context screen ✅
+   - `/s/contenttest2024` - Content template context screen ✅
+   - `/s/raagamexports` - Software template context screen ✅
+
+---
+
+**Remove AI Mentions from Client-Facing Pages**
+
+1. **Changes**:
+   - WelcomeScreen: "This AI-powered interview" → "This interview"
+   - AgentInterviewFlow: "Our AI interviewer will conduct" → "We'll conduct"
+   - Removed validation scores from client-facing interview pages
+
+2. **Reason**: Client sees JICATE manually adding questions, not AI
 
 ---
 
-**Bug Fix: Super Admin "Admin access required" Error (TDD)**
+**Bug Fix: Solution Creation Error Messages**
 
-1. **Bug**: Super Admin (director@jkkn.ac.in) was seeing "Admin access required" error when clicking Validate button
-2. **Root Cause**: API routes checking `session.role === 'admin'` which fails for `superadmin` role
-3. **TDD Approach**:
-   - Installed Vitest testing framework
-   - Wrote test that reproduced the bug (test failed as expected)
-   - Used subagent to fix API routes
-   - Test now passes (10/10 tests)
-4. **Fix**: Updated API routes to use `hasFullAccess(session)` instead of `session.role === 'admin'`
-5. **Commit**: `f74c5d2` - fix: Super Admin now has full access to admin features (TDD verified)
-6. **Files Fixed**:
-   - `src/app/api/admin/solutions/[id]/builder/route.ts`
-   - `src/app/api/admin/solutions/[id]/deep-dive/route.ts`
-   - `src/app/api/admin/solutions/[id]/validate/route.ts`
-7. **New Files**:
-   - `vitest.config.ts` - Test configuration
-   - `src/__tests__/role-system.test.ts` - Role system tests (10 tests)
-8. **Production Verified**: Super Admin can now access Validate and all admin features
+1. **Bug**: Generic "Failed to create solution. Slug may already exist" error
+2. **Fix**:
+   - Added pre-check for existing slug with specific error message
+   - Changed `createSolution()` to return actual database error
+3. **Commit**: `8d0bba9` - fix: Show actual database error when solution creation fails
 
 ---
+
+**Bug Fix: Database Constraint Violation**
+
+1. **Bug**: `violates check constraint "intent_projects_template_check"` when creating solutions with service templates
+2. **Root Cause**: Old constraint name from before table rename (intent_projects → intent_solutions)
+3. **Fix**: Migration to drop old constraint and add new one with all template values
+4. **Commit**: `65fa638` - fix: Add migration to fix template constraint for service templates
+
+---
+
+### Template Types
+
+| Template | DB Value | Questions | Use Case |
+|----------|----------|-----------|----------|
+| Generic | `generic` | 60-100 | Standard interview |
+| Software | `service-software` | 60-100 | Custom software solutions |
+| Training | `service-training` | 20-30 | AI training programs |
+| Content | `service-content` | 10-15 | Content/media orders |
+| MyJKKN Module | `myjkkn-module` | 60-100 | MyJKKN platform modules |
+| MyJKKN Standalone | `myjkkn-standalone` | 60-100 | Standalone apps |
+| MyJKKN Child App | `myjkkn-child-app` | 60-100 | Child apps |
+
+---
+
+## Session: 2026-02-02 (Previous)
+
+### Completed
 
 **3-Tier Role System Implementation**
 
-1. **Commits**:
-   - `85c250e` - fix: Show role-based message for admin/builder instead of blank redirect
-   - `6d70e94` - feat: Rename Admin role to Super Admin for clearer differentiation
-   - `a7f8d13` - feat: Implement 3-tier role system (Super Admin / Full Access / Assigned Only)
-   - `fcdfc8f` - fix: Both Full Access and Assigned Only roles now see only assigned solutions
+| Role | DB Value | Display Name | Who |
+|------|----------|--------------|-----|
+| Super Admin | `superadmin` | Super Admin | director@jkkn.ac.in only |
+| Full Access | `admin` | Full Access | Staff who can edit/manage |
+| Assigned Only | `builder` | Assigned Only | Staff who can only view |
 
-2. **Role Hierarchy**:
+**Bug Fixes**:
+- Staff can view interviews for assigned solutions
+- Super Admin has full access to all admin features
+- Role-based UI visibility working correctly
 
-   | Role | DB Value | Display Name | Who |
-   |------|----------|--------------|-----|
-   | Super Admin | `superadmin` | Super Admin | director@jkkn.ac.in only (auto-detected by email) |
-   | Full Access | `admin` | Full Access | Staff who can edit/manage assigned solutions |
-   | Assigned Only | `builder` | Assigned Only | Staff who can only view assigned solutions |
+**Agentic Territory Adaptations**:
+- Agentic solution detection via template or brief keywords
+- 8 agentic-specific questions integrated into interviews
+- Multi-select support for Guardrails and Tool Access
 
-3. **Permission Matrix**:
-
-   | Permission | Super Admin | Full Access | Assigned Only |
-   |------------|-------------|-------------|---------------|
-   | See ALL clients | YES | NO | NO |
-   | See assigned clients | YES | YES | YES |
-   | See Builders tab | YES | NO | NO |
-   | Create new clients | YES | NO | NO |
-   | Assign staff to clients | YES | NO | NO |
-   | Edit client details | YES | YES (assigned) | NO |
-   | Reset client session | YES | YES (assigned) | NO |
-   | Delete client | YES | YES (assigned) | NO |
-   | Run FST validation | YES | YES (assigned) | NO |
-   | View/Copy Build Prompt | YES | YES (assigned) | NO |
-   | Submit Build Report | YES | YES (assigned) | NO |
-   | View interview progress | YES | YES | YES |
-   | Create/delete staff | YES | NO | NO |
-   | Change user roles | YES | NO | NO |
-
-4. **Files Modified**:
-   - `src/types/database.ts` - Added superadmin role, ROLE_DISPLAY_NAMES, getEffectiveRole()
-   - `src/lib/auth.ts` - Updated role detection with email check for Super Admin
-   - `src/lib/db.ts` - getSolutionsForUser() now filters for both admin and builder
-   - `src/app/admin/page.tsx` - Role-based UI visibility (Builders tab, New Client, action buttons)
-   - `src/app/s/[slug]/page.tsx` - Role-specific access messages with color coding
-   - `src/app/api/admin/solutions/route.ts` - Super Admin only for create
-   - `src/app/api/admin/builders/route.ts` - Super Admin only for list/create
-   - `src/app/api/admin/builders/[id]/route.ts` - Super Admin only for update/delete
-
-5. **Production Tested**:
-   - director@jkkn.ac.in (Super Admin): Sees all 7 clients, Builders tab visible, + New Client visible
-   - hodtfd@jkkn.ac.in (Full Access): Sees only 1 assigned client (raagamexports), no Builders tab
-   - Interview page shows role-specific access message with correct rights listed
-
----
-
-**Earlier This Session**
-
-**Agentic Territory Adaptations - Full Implementation**
-
-1. **Committed & Pushed** agentic interview system enhancements:
-   - `538747a` - feat: Add agentic territory adaptations for AI/chatbot solutions
-   - `6b6f1ea` - fix: Harden agentic interview system with security and performance improvements
-
-2. **Features Implemented**:
-   - Agentic solution detection via template or brief keywords
-   - 8 agentic-specific questions integrated into interviews
-   - Multi-select support for Guardrails (Q3) and Tool Access (Q6)
-   - Founder-friendly language (non-technical phrasing)
-   - Pre-compiled regex patterns for performance
-   - Prompt injection prevention (brief wrapped in XML delimiters)
-   - DoS prevention (MAX_BRIEF_LENGTH = 50k validation)
-
----
-
-**Loading Timeout Fix**
-
-1. **Commits**:
-   - `ebf9ce2` - fix: Add loading timeout with retry button on interview login
-   - `0233d0e` - fix: Force show login form after timeout
-   - `cc15a4e` - fix: Add timeout to AgentInterviewFlow
-
-2. **Features Added**:
-   - 8-second loading timeout on interview login
-   - 10-second loading timeout on interview flow
-   - Amber warning message when timeout hits
-   - Retry and Start Fresh buttons
+**Loading Timeout Fix**:
+- 8-second timeout on interview login
+- 10-second timeout on interview flow
+- Retry and Start Fresh buttons
 
 ---
 
 ### Current User Roles
 
-| Email | Role | Display Name | Access |
-|-------|------|--------------|--------|
-| director@jkkn.ac.in | superadmin | Super Admin | All clients, all features |
-| hodtfd@jkkn.ac.in | admin | Full Access | Assigned clients (raagamexports) |
-| keerthika_j@jkkn.ac.in | builder | Assigned Only | Assigned clients (view only) |
-| srinidhir23utf@jkkn.ac.in | builder | Assigned Only | Assigned clients (view only) |
-| ceo@jkkn.ac.in | builder | Assigned Only | Assigned clients (view only) |
-| isvarya@jkkn.ac.in | builder | Assigned Only | Assigned clients (view only) |
+| Email | Role | Display Name |
+|-------|------|--------------|
+| director@jkkn.ac.in | superadmin | Super Admin |
+| hodtfd@jkkn.ac.in | admin | Full Access |
+| keerthika_j@jkkn.ac.in | builder | Assigned Only |
+| srinidhir23utf@jkkn.ac.in | builder | Assigned Only |
+| ceo@jkkn.ac.in | builder | Assigned Only |
+| isvarya@jkkn.ac.in | builder | Assigned Only |
 
 ### Project Status
 - Build: PASSING
@@ -151,7 +125,7 @@
 - Production: DEPLOYED & VERIFIED
 - URL: https://intent-interview-platform.vercel.app
 
-### Next Session
-- Test Assigned Only role to verify view-only access
-- Consider adding more granular permissions if needed
-- Monitor production for edge cases with role system
+### Test Solutions
+- `/s/trainingtest2024` - Training template test
+- `/s/contenttest2024` - Content template test
+- `/s/raagamexports` - Software template (existing client)
