@@ -57,13 +57,31 @@ export async function PATCH(
 
   try {
     const body = await request.json();
-    const { name, client_name, client_email, status } = body;
+    const { name, client_name, client_email, status, template } = body;
+
+    // Validate template if provided
+    const validTemplates = [
+      'generic',
+      'myjkkn-module',
+      'myjkkn-standalone',
+      'myjkkn-child-app',
+      'service-software',
+      'service-training',
+      'service-content',
+    ];
+    if (template && !validTemplates.includes(template)) {
+      return NextResponse.json(
+        { error: `Invalid template. Must be one of: ${validTemplates.join(', ')}` },
+        { status: 400 }
+      );
+    }
 
     const updates: Record<string, string | undefined> = {};
     if (name !== undefined) updates.name = name;
     if (client_name !== undefined) updates.client_name = client_name;
     if (client_email !== undefined) updates.client_email = client_email;
     if (status !== undefined) updates.status = status;
+    if (template !== undefined) updates.template = template;
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json(
