@@ -206,6 +206,11 @@ export default async function InterviewPage({
   // Create session for tracking (pass user ID for persistence)
   const session = await getOrCreateSession(solution.id, user.id, round);
 
+  // Get the accurate answered questions count from agent_state (source of truth)
+  // The session.answered_questions column can get out of sync
+  const agentState = session.agent_state as { answeredCount?: number; specs?: { totalQuestions?: number } } | null;
+  const actualAnsweredCount = agentState?.answeredCount ?? agentState?.specs?.totalQuestions ?? session.answered_questions;
+
   // Check validation state for follow-up questions
   const validationState = solution.validation_state as ValidationState | null;
   const interviewComplete = session.status === 'completed' || session.status === 'prd_generated';
@@ -238,9 +243,9 @@ export default async function InterviewPage({
               </p>
             </>
           )}
-          {session.status !== 'not_started' && session.answered_questions > 0 && (
+          {session.status !== 'not_started' && actualAnsweredCount > 0 && (
             <p className="text-sm text-green-600 mt-2">
-              Welcome back! Continuing from question {session.answered_questions + 1}
+              Welcome back! Continuing from question {actualAnsweredCount + 1}
             </p>
           )}
         </header>
@@ -254,7 +259,7 @@ export default async function InterviewPage({
           initialSession={{
             status: session.status,
             brief: session.brief,
-            answeredQuestions: session.answered_questions,
+            answeredQuestions: actualAnsweredCount,
             sessionToken: session.session_token,
           }}
         />
