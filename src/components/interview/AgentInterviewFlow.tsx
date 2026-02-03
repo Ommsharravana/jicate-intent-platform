@@ -198,6 +198,8 @@ export function AgentInterviewFlow({
 
   const [userContext, setUserContext] = useState<UserContext>(getInitialContext);
   const [selectedProblems, setSelectedProblems] = useState<string[]>([]); // For training/content problem discovery
+  const [aiProblems, setAiProblems] = useState<{ id: string; label: string; desc: string }[] | null>(null); // AI-generated problems
+  const [isLoadingProblems, setIsLoadingProblems] = useState(false); // Loading state for AI problems
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [confidence, setConfidence] = useState<'must_have' | 'nice_to_have' | 'not_sure'>('must_have');
@@ -209,6 +211,39 @@ export function AgentInterviewFlow({
   const [clientSummary, setClientSummary] = useState<string | null>(null);
   const [specsMarkdown, setSpecsMarkdown] = useState<string | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(initialSession?.sessionToken || null);
+
+  // Fetch AI-generated problems based on user context
+  const fetchAiProblems = async () => {
+    setIsLoadingProblems(true);
+    setError(null);
+    setAiProblems(null);
+    setSelectedProblems([]); // Reset selections when fetching new problems
+
+    try {
+      const response = await fetch('/api/interview/problems', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ template, context: userContext }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to generate problems');
+      }
+
+      setAiProblems(data.problems);
+      setStep('problems');
+    } catch (err) {
+      console.error('Failed to fetch AI problems:', err);
+      setError('Failed to load options. Using default list.');
+      // Fall back to static problems - set aiProblems to null so it uses static
+      setAiProblems(null);
+      setStep('problems');
+    } finally {
+      setIsLoadingProblems(false);
+    }
+  };
 
   const resumeSession = async () => {
     setIsLoading(true);
@@ -541,9 +576,14 @@ export function AgentInterviewFlow({
             </div>
 
             <div className="pt-4">
-              <Button onClick={() => setStep('problems')} className="w-full">
-                Continue
+              <Button onClick={fetchAiProblems} className="w-full" disabled={isLoadingProblems}>
+                {isLoadingProblems ? 'Analyzing your needs...' : 'Continue'}
               </Button>
+              {isLoadingProblems && (
+                <p className="text-sm text-blue-600 text-center mt-2 animate-pulse">
+                  Tailoring questions to your team&apos;s situation...
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -638,9 +678,14 @@ export function AgentInterviewFlow({
             </div>
 
             <div className="pt-4">
-              <Button onClick={() => setStep('problems')} className="w-full">
-                Continue
+              <Button onClick={fetchAiProblems} className="w-full" disabled={isLoadingProblems}>
+                {isLoadingProblems ? 'Analyzing your needs...' : 'Continue'}
               </Button>
+              {isLoadingProblems && (
+                <p className="text-sm text-blue-600 text-center mt-2 animate-pulse">
+                  Finding content options for your needs...
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -747,7 +792,9 @@ export function AgentInterviewFlow({
   if (step === 'problems') {
     const isTraining = template === 'service-training';
     const isContent = template === 'service-content';
-    const problems = isTraining ? TRAINING_PROBLEMS : CONTENT_CAPABILITIES;
+    // Use AI-generated problems if available, otherwise fall back to static lists
+    const problems = aiProblems || (isTraining ? TRAINING_PROBLEMS : CONTENT_CAPABILITIES);
+    const isAiGenerated = aiProblems !== null;
 
     const toggleProblem = (id: string) => {
       setSelectedProblems(prev =>
@@ -767,6 +814,11 @@ export function AgentInterviewFlow({
             {isTraining
               ? 'Select all that apply. This helps us understand where AI training can help most.'
               : 'Select all that apply. This helps us understand your content needs better.'}
+            {isAiGenerated && (
+              <span className="block text-xs text-blue-600 mt-1">
+                ✨ Personalized based on your context
+              </span>
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
