@@ -878,7 +878,7 @@ export async function createSolution(data: {
 
 export async function updateSolution(
   solutionId: string,
-  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'status'>>
+  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'status' | 'template'>>
 ): Promise<Solution | null> {
   const supabase = getSupabase();
 
