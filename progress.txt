@@ -53,6 +53,39 @@
 
 ---
 
+**AI-Adaptive Problem Generation**
+
+1. **Feature**: Problems/challenges are now AI-generated based on user's context
+2. **How it works**:
+   - User selects context (AI readiness, team size, format)
+   - API calls Claude to generate personalized problems
+   - Shows "✨ Personalized based on your context" indicator
+
+3. **Example - "New to AI" users see**:
+   - "Fear AI will replace jobs"
+   - "Never opened ChatGPT before"
+   - "Can't identify AI-suitable tasks"
+   - "Hours wasted on basic research"
+
+4. **Example - "Advanced" users see**:
+   - "Building custom AI pipelines"
+   - "RAG implementation challenges"
+   - "Fine-tuning model selection"
+
+5. **New API**: `/api/interview/problems`
+   - Takes template + context
+   - Returns AI-generated problems
+   - Falls back to static list on error
+
+6. **UX**:
+   - Loading state: "Analyzing your needs..."
+   - "Tailoring questions to your situation..."
+   - Back button allows re-generation
+
+7. **Commit**: `c985985` - feat: Add AI-adaptive problem discovery based on user context
+
+---
+
 ### Bug Fixes This Session
 
 ---
