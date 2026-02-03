@@ -847,7 +847,7 @@ export async function createSolution(data: {
   agency_id: string;
   client_user_id?: string;
   template?: SolutionTemplate;
-}): Promise<Solution | null> {
+}): Promise<{ solution: Solution } | { error: string }> {
   const supabase = getSupabase();
 
   const { data: solution, error } = await supabase
@@ -870,10 +870,10 @@ export async function createSolution(data: {
 
   if (error) {
     console.error('Failed to create solution:', error);
-    return null;
+    return { error: error.message || 'Database error' };
   }
 
-  return solution as Solution;
+  return { solution: solution as Solution };
 }
 
 export async function updateSolution(

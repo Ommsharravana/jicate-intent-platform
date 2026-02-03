@@ -128,7 +128,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const solution = await createSolution({
+    const result = await createSolution({
       name,
       slug,
       client_name,
@@ -138,14 +138,16 @@ export async function POST(request: Request) {
       template: template || 'generic',
     });
 
-    if (!solution) {
+    if ('error' in result) {
       // Clean up orphaned auth user since solution creation failed
       await deleteClientUser(clientAccount.userId);
       return NextResponse.json(
-        { error: 'Failed to create solution. Please check the form and try again.' },
+        { error: `Failed to create solution: ${result.error}` },
         { status: 500 }
       );
     }
+
+    const solution = result.solution;
 
     // Return solution with client credentials (one-time display)
     return NextResponse.json({
