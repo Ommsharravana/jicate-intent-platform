@@ -234,7 +234,7 @@ export default async function InterviewPage({
             <>
               <h1 className="text-3xl font-bold text-gray-900">{solution.name}</h1>
               <p className="text-gray-600 mt-2">
-                {solution.agency?.name || 'Agency'} — AI-Powered Requirements Interview
+                {solution.agency?.name || 'Agency'} — Requirements Interview
               </p>
             </>
           )}
