@@ -97,7 +97,38 @@ const TEMPLATE_QUESTIONS_PER_CAP: Record<string, number> = {
   'generic': 15,
 };
 
-type Step = 'loading' | 'context' | 'brief' | 'interviewing' | 'complete';
+type Step = 'loading' | 'context' | 'problems' | 'brief' | 'interviewing' | 'complete';
+
+// AI Training problems/use cases - helps clients who don't know what's possible
+const TRAINING_PROBLEMS = [
+  { id: 'writing', label: 'Writing takes too long', desc: 'Emails, reports, documentation, proposals' },
+  { id: 'data_analysis', label: 'Data analysis is slow', desc: 'Spreadsheets, reports, insights from data' },
+  { id: 'repetitive_tasks', label: 'Repetitive tasks waste time', desc: 'Copy-paste, formatting, routine work' },
+  { id: 'customer_responses', label: 'Customer responses are slow', desc: 'Support tickets, inquiries, FAQs' },
+  { id: 'research', label: 'Research takes forever', desc: 'Market research, competitive analysis, learning' },
+  { id: 'content_creation', label: 'Content creation is hard', desc: 'Social media, marketing, presentations' },
+  { id: 'coding_help', label: 'Need coding/technical help', desc: 'Scripts, automation, debugging' },
+  { id: 'meeting_prep', label: 'Meeting prep is inefficient', desc: 'Agendas, summaries, follow-ups' },
+  { id: 'ai_fear', label: 'Staff are worried about AI', desc: 'Job security concerns, resistance to change' },
+  { id: 'ai_quality', label: 'Concerned about AI accuracy', desc: 'Hallucinations, fact-checking, reliability' },
+  { id: 'data_privacy', label: 'Data privacy concerns', desc: 'What can/can\'t be shared with AI' },
+  { id: 'other', label: 'Something else', desc: 'Tell us in the brief' },
+];
+
+// Content capabilities - shows what AI can create
+const CONTENT_CAPABILITIES = [
+  { id: 'social_media', label: 'Social media content', desc: 'Posts, captions, hashtags, scheduling' },
+  { id: 'blog_articles', label: 'Blog posts & articles', desc: 'SEO-optimized long-form content' },
+  { id: 'email_sequences', label: 'Email campaigns', desc: 'Newsletters, drip sequences, announcements' },
+  { id: 'video_scripts', label: 'Video scripts', desc: 'YouTube, reels, explainer videos' },
+  { id: 'ad_copy', label: 'Ad copy', desc: 'Google ads, Facebook ads, landing pages' },
+  { id: 'product_descriptions', label: 'Product descriptions', desc: 'E-commerce, catalogs, listings' },
+  { id: 'presentations', label: 'Presentations', desc: 'Slides, pitch decks, reports' },
+  { id: 'documentation', label: 'Documentation', desc: 'Guides, manuals, SOPs' },
+  { id: 'image_prompts', label: 'AI image generation', desc: 'Prompts for Midjourney, DALL-E, etc.' },
+  { id: 'translations', label: 'Translations', desc: 'Multi-language content adaptation' },
+  { id: 'other', label: 'Something else', desc: 'Tell us in the brief' },
+];
 
 // Territory display names (11 territories from JKKN methodology)
 const TERRITORY_NAMES: Record<string, string> = {
@@ -166,6 +197,7 @@ export function AgentInterviewFlow({
   };
 
   const [userContext, setUserContext] = useState<UserContext>(getInitialContext);
+  const [selectedProblems, setSelectedProblems] = useState<string[]>([]); // For training/content problem discovery
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [confidence, setConfidence] = useState<'must_have' | 'nice_to_have' | 'not_sure'>('must_have');
@@ -509,8 +541,8 @@ export function AgentInterviewFlow({
             </div>
 
             <div className="pt-4">
-              <Button onClick={() => setStep('brief')} className="w-full">
-                Continue to Brief
+              <Button onClick={() => setStep('problems')} className="w-full">
+                Continue
               </Button>
             </div>
           </CardContent>
@@ -606,8 +638,8 @@ export function AgentInterviewFlow({
             </div>
 
             <div className="pt-4">
-              <Button onClick={() => setStep('brief')} className="w-full">
-                Continue to Brief
+              <Button onClick={() => setStep('problems')} className="w-full">
+                Continue
               </Button>
             </div>
           </CardContent>
@@ -711,23 +743,131 @@ export function AgentInterviewFlow({
     );
   }
 
+  // Render the problems/capabilities discovery step (Training & Content templates)
+  if (step === 'problems') {
+    const isTraining = template === 'service-training';
+    const isContent = template === 'service-content';
+    const problems = isTraining ? TRAINING_PROBLEMS : CONTENT_CAPABILITIES;
+
+    const toggleProblem = (id: string) => {
+      setSelectedProblems(prev =>
+        prev.includes(id)
+          ? prev.filter(p => p !== id)
+          : [...prev, id]
+      );
+    };
+
+    return (
+      <Card className="w-full max-w-2xl mx-auto">
+        <CardHeader>
+          <CardTitle>
+            {isTraining ? 'What challenges does your team face?' : 'What content do you need?'}
+          </CardTitle>
+          <CardDescription>
+            {isTraining
+              ? 'Select all that apply. This helps us understand where AI training can help most.'
+              : 'Select all that apply. This helps us understand your content needs better.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 gap-2">
+            {problems.map((problem) => {
+              const isSelected = selectedProblems.includes(problem.id);
+              return (
+                <button
+                  key={problem.id}
+                  onClick={() => toggleProblem(problem.id)}
+                  className={`p-3 text-left border rounded-lg transition-colors flex items-start gap-3 ${
+                    isSelected
+                      ? 'border-blue-500 bg-blue-50'
+                      : 'border-gray-200 hover:border-gray-300'
+                  }`}
+                >
+                  <div className={`mt-0.5 w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 ${
+                    isSelected ? 'bg-blue-500 border-blue-500' : 'border-gray-300'
+                  }`}>
+                    {isSelected && (
+                      <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                      </svg>
+                    )}
+                  </div>
+                  <div>
+                    <div className="font-medium">{problem.label}</div>
+                    <div className="text-sm text-gray-500">{problem.desc}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-4 flex gap-3">
+            <Button
+              variant="outline"
+              onClick={() => setStep('context')}
+              className="flex-1"
+            >
+              Back
+            </Button>
+            <Button
+              onClick={() => setStep('brief')}
+              className="flex-1"
+              disabled={selectedProblems.length === 0}
+            >
+              Continue to Brief ({selectedProblems.length} selected)
+            </Button>
+          </div>
+
+          {selectedProblems.length === 0 && (
+            <p className="text-sm text-gray-500 text-center">
+              Please select at least one option to continue
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
+
   // Render the brief input step - template-specific content
   if (step === 'brief') {
+    // Get selected problem labels for display
+    const getSelectedProblemLabels = () => {
+      if (template === 'service-training') {
+        return selectedProblems
+          .map(id => TRAINING_PROBLEMS.find(p => p.id === id)?.label)
+          .filter(Boolean);
+      }
+      if (template === 'service-content') {
+        return selectedProblems
+          .map(id => CONTENT_CAPABILITIES.find(p => p.id === id)?.label)
+          .filter(Boolean);
+      }
+      return [];
+    };
+
+    const selectedLabels = getSelectedProblemLabels();
+
     // Get template-specific brief screen content
     const getBriefContent = () => {
       if (template === 'service-training') {
+        const hasProblems = selectedProblems.length > 0;
         return {
-          title: 'Tell us about your training program',
-          description: 'Describe the AI training you need. We\'ll ask 20-30 focused questions to understand your training requirements.',
-          placeholder: 'Example: We want to train our HR team on using AI for recruitment screening. They need to learn prompt engineering basics, understand AI limitations, and practice with real scenarios. The training should cover ethical AI use and compliance requirements...',
+          title: 'Tell us more about your situation',
+          description: hasProblems
+            ? `You selected: ${selectedLabels.join(', ')}. Now tell us more about your team and training goals.`
+            : 'Describe the AI training you need. We\'ll ask 20-30 focused questions to understand your training requirements.',
+          placeholder: 'Example: Our sales team (15 people) spends 2 hours daily on email responses. We want them to use AI to draft responses faster while maintaining our brand voice. Most have only used ChatGPT casually. We need them proficient within 2 months...',
           buttonText: 'Start Training Interview',
         };
       }
       if (template === 'service-content') {
+        const hasProblems = selectedProblems.length > 0;
         return {
-          title: 'Tell us about your content needs',
-          description: 'Describe the content you need created. We\'ll ask 10-15 quick questions to understand your requirements.',
-          placeholder: 'Example: We need a series of social media posts promoting our new product launch. The content should be engaging, on-brand, and include calls to action. We\'re targeting young professionals aged 25-35...',
+          title: 'Tell us more about your content needs',
+          description: hasProblems
+            ? `You selected: ${selectedLabels.join(', ')}. Now tell us more about your brand and goals.`
+            : 'Describe the content you need created. We\'ll ask 10-15 quick questions to understand your requirements.',
+          placeholder: 'Example: We\'re launching a new SaaS product for small businesses. We need content that positions us as approachable and expert. Our audience is non-technical business owners aged 35-55. We want to increase sign-ups by 30%...',
           buttonText: 'Start Content Brief',
         };
       }
@@ -741,6 +881,7 @@ export function AgentInterviewFlow({
     };
 
     const briefContent = getBriefContent();
+    const showBackButton = template === 'service-training' || template === 'service-content';
 
     return (
       <Card className="w-full max-w-2xl mx-auto">
@@ -751,6 +892,19 @@ export function AgentInterviewFlow({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {/* Show selected items as chips for Training/Content */}
+          {selectedLabels.length > 0 && (
+            <div className="flex flex-wrap gap-2 pb-2">
+              {selectedLabels.map((label, idx) => (
+                <span
+                  key={idx}
+                  className="px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full"
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+          )}
           <Textarea
             placeholder={briefContent.placeholder}
             value={brief}
@@ -759,10 +913,17 @@ export function AgentInterviewFlow({
             disabled={isLoading}
           />
           <div className="flex justify-between items-center">
-            <span className="text-sm text-muted-foreground">
-              {brief.trim().split(/\s+/).filter(Boolean).length} words
-              {brief.trim().length < 50 && ' (minimum 50 characters)'}
-            </span>
+            <div className="flex items-center gap-3">
+              {showBackButton && (
+                <Button variant="outline" onClick={() => setStep('problems')} disabled={isLoading}>
+                  Back
+                </Button>
+              )}
+              <span className="text-sm text-muted-foreground">
+                {brief.trim().split(/\s+/).filter(Boolean).length} words
+                {brief.trim().length < 50 && ' (minimum 50 characters)'}
+              </span>
+            </div>
             <Button onClick={handleSubmitBrief} disabled={isLoading || brief.trim().length < 50}>
               {isLoading ? 'Starting Interview...' : briefContent.buttonText}
             </Button>
