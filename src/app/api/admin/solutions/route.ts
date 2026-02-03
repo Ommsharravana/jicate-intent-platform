@@ -1,6 +1,6 @@
 // Admin API - List and Create Solutions
 import { NextResponse } from 'next/server';
-import { getAllSolutions, getSolutionsForUser, createSolution, getAllAgencies, getAllPlatformUsers } from '@/lib/db';
+import { getAllSolutions, getSolutionsForUser, createSolution, getAllAgencies, getAllPlatformUsers, getSolutionBySlug } from '@/lib/db';
 import { createClientUser, deleteClientUser } from '@/lib/client-auth';
 import { getServerSession } from '@/lib/auth';
 
@@ -110,6 +110,15 @@ export async function POST(request: Request) {
       );
     }
 
+    // Check if slug already exists BEFORE creating client account
+    const existingSolution = await getSolutionBySlug(slug);
+    if (existingSolution) {
+      return NextResponse.json(
+        { error: `Slug "${slug}" already exists. Please choose a different URL slug.` },
+        { status: 400 }
+      );
+    }
+
     // Create client user account for interview access
     const clientAccount = await createClientUser(client_email, slug);
     if (!clientAccount) {
@@ -133,8 +142,8 @@ export async function POST(request: Request) {
       // Clean up orphaned auth user since solution creation failed
       await deleteClientUser(clientAccount.userId);
       return NextResponse.json(
-        { error: 'Failed to create solution. Slug may already exist.' },
-        { status: 400 }
+        { error: 'Failed to create solution. Please check the form and try again.' },
+        { status: 500 }
       );
     }
 
