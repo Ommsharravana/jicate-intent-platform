@@ -32,12 +32,47 @@ interface InitialSession {
   sessionToken?: string;
 }
 
-// User context types
+// User context types - Software template (default)
 type TechnicalLevel = 'non_technical' | 'somewhat_technical' | 'developer';
 type UserRole = 'business_owner' | 'manager' | 'end_user' | 'developer';
 type Audience = 'myself' | 'my_team' | 'my_customers';
 
-interface UserContext {
+interface SoftwareContext {
+  type: 'software';
+  technical_level: TechnicalLevel;
+  role: UserRole;
+  audience: Audience;
+}
+
+// Training template context
+type ParticipantCount = '1_10' | '10_50' | '50_200' | '200_plus';
+type TrainingFormat = 'in_person' | 'online_live' | 'self_paced' | 'hybrid';
+type AIReadiness = 'never_used' | 'basic' | 'familiar' | 'advanced';
+
+interface TrainingContext {
+  type: 'training';
+  participant_count: ParticipantCount;
+  format: TrainingFormat;
+  ai_readiness: AIReadiness;
+}
+
+// Content template context
+type ContentType = 'educational' | 'marketing' | 'technical' | 'creative';
+type ContentQuantity = 'single' | 'campaign' | 'ongoing';
+type ContentTimeline = 'asap' | 'within_month' | 'flexible';
+
+interface ContentContext {
+  type: 'content';
+  content_type: ContentType;
+  quantity: ContentQuantity;
+  timeline: ContentTimeline;
+}
+
+// Union type for all contexts
+type UserContext = SoftwareContext | TrainingContext | ContentContext;
+
+// Legacy interface for backward compatibility
+interface LegacyUserContext {
   technical_level: TechnicalLevel;
   role: UserRole;
   audience: Audience;
@@ -103,11 +138,34 @@ export function AgentInterviewFlow({
   const [loadingTimedOut, setLoadingTimedOut] = useState(false);
   const loadingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [brief, setBrief] = useState(initialSession?.brief || '');
-  const [userContext, setUserContext] = useState<UserContext>({
-    technical_level: 'non_technical',
-    role: 'business_owner',
-    audience: 'my_customers',
-  });
+  // Initialize context based on template
+  const getInitialContext = (): UserContext => {
+    if (template === 'service-training') {
+      return {
+        type: 'training',
+        participant_count: '10_50',
+        format: 'hybrid',
+        ai_readiness: 'basic',
+      };
+    }
+    if (template === 'service-content') {
+      return {
+        type: 'content',
+        content_type: 'educational',
+        quantity: 'campaign',
+        timeline: 'within_month',
+      };
+    }
+    // Default: Software/generic
+    return {
+      type: 'software',
+      technical_level: 'non_technical',
+      role: 'business_owner',
+      audience: 'my_customers',
+    };
+  };
+
+  const [userContext, setUserContext] = useState<UserContext>(getInitialContext);
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [confidence, setConfidence] = useState<'must_have' | 'nice_to_have' | 'not_sure'>('must_have');
@@ -359,8 +417,206 @@ export function AgentInterviewFlow({
     );
   }
 
-  // Render the context capture step (who is the user)
+  // Render the context capture step - template-specific
   if (step === 'context') {
+    // Training template context screen
+    if (template === 'service-training' && userContext.type === 'training') {
+      return (
+        <Card className="w-full max-w-2xl mx-auto">
+          <CardHeader>
+            <CardTitle>Tell us about your training program</CardTitle>
+            <CardDescription>
+              Help us understand your training needs so we can ask the right questions.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {/* Participant Count */}
+            <div>
+              <label className="block text-sm font-medium mb-2">How many participants do you expect?</label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { value: '1_10', label: '1-10', desc: 'Small group or individual' },
+                  { value: '10_50', label: '10-50', desc: 'Team or department' },
+                  { value: '50_200', label: '50-200', desc: 'Large group or multiple teams' },
+                  { value: '200_plus', label: '200+', desc: 'Organization-wide or public' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setUserContext({ ...userContext, participant_count: opt.value as ParticipantCount })}
+                    className={`p-3 text-left border rounded-lg transition-colors ${
+                      userContext.participant_count === opt.value
+                        ? 'border-blue-500 bg-blue-50'
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="font-medium">{opt.label}</div>
+                    <div className="text-sm text-gray-500">{opt.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Training Format */}
+            <div>
+              <label className="block text-sm font-medium mb-2">What format works best?</label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { value: 'in_person', label: 'In-person', desc: 'Face-to-face sessions' },
+                  { value: 'online_live', label: 'Live Online', desc: 'Real-time virtual sessions' },
+                  { value: 'self_paced', label: 'Self-paced', desc: 'Learn at your own speed' },
+                  { value: 'hybrid', label: 'Hybrid', desc: 'Mix of formats' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setUserContext({ ...userContext, format: opt.value as TrainingFormat })}
+                    className={`p-3 text-left border rounded-lg transition-colors ${
+                      userContext.format === opt.value
+                        ? 'border-blue-500 bg-blue-50'
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="font-medium">{opt.label}</div>
+                    <div className="text-sm text-gray-500">{opt.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* AI Readiness */}
+            <div>
+              <label className="block text-sm font-medium mb-2">Your team&apos;s AI/technology readiness?</label>
+              <div className="grid grid-cols-1 gap-2">
+                {[
+                  { value: 'never_used', label: 'New to AI', desc: 'Haven\'t used AI tools before' },
+                  { value: 'basic', label: 'Basic', desc: 'Used ChatGPT or similar a few times' },
+                  { value: 'familiar', label: 'Familiar', desc: 'Regularly use AI tools in work' },
+                  { value: 'advanced', label: 'Advanced', desc: 'Building or integrating AI systems' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setUserContext({ ...userContext, ai_readiness: opt.value as AIReadiness })}
+                    className={`p-3 text-left border rounded-lg transition-colors ${
+                      userContext.ai_readiness === opt.value
+                        ? 'border-blue-500 bg-blue-50'
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="font-medium">{opt.label}</div>
+                    <div className="text-sm text-gray-500">{opt.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-4">
+              <Button onClick={() => setStep('brief')} className="w-full">
+                Continue to Brief
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      );
+    }
+
+    // Content template context screen
+    if (template === 'service-content' && userContext.type === 'content') {
+      return (
+        <Card className="w-full max-w-2xl mx-auto">
+          <CardHeader>
+            <CardTitle>Tell us about your content needs</CardTitle>
+            <CardDescription>
+              Help us understand what kind of content you&apos;re looking for.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {/* Content Type */}
+            <div>
+              <label className="block text-sm font-medium mb-2">What type of content do you need?</label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { value: 'educational', label: 'Educational', desc: 'Courses, tutorials, guides' },
+                  { value: 'marketing', label: 'Marketing', desc: 'Ads, social media, campaigns' },
+                  { value: 'technical', label: 'Technical', desc: 'Documentation, specs, manuals' },
+                  { value: 'creative', label: 'Creative', desc: 'Videos, graphics, branding' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setUserContext({ ...userContext, content_type: opt.value as ContentType })}
+                    className={`p-3 text-left border rounded-lg transition-colors ${
+                      userContext.content_type === opt.value
+                        ? 'border-blue-500 bg-blue-50'
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="font-medium">{opt.label}</div>
+                    <div className="text-sm text-gray-500">{opt.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Content Quantity */}
+            <div>
+              <label className="block text-sm font-medium mb-2">How much content do you need?</label>
+              <div className="grid grid-cols-1 gap-2">
+                {[
+                  { value: 'single', label: 'Single piece', desc: 'One specific deliverable' },
+                  { value: 'campaign', label: 'Campaign / Series', desc: 'Multiple related pieces' },
+                  { value: 'ongoing', label: 'Ongoing', desc: 'Regular content production' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setUserContext({ ...userContext, quantity: opt.value as ContentQuantity })}
+                    className={`p-3 text-left border rounded-lg transition-colors ${
+                      userContext.quantity === opt.value
+                        ? 'border-blue-500 bg-blue-50'
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="font-medium">{opt.label}</div>
+                    <div className="text-sm text-gray-500">{opt.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Timeline */}
+            <div>
+              <label className="block text-sm font-medium mb-2">What&apos;s your timeline?</label>
+              <div className="grid grid-cols-1 gap-2">
+                {[
+                  { value: 'asap', label: 'ASAP', desc: 'Need it as soon as possible' },
+                  { value: 'within_month', label: 'Within a month', desc: 'Have some flexibility' },
+                  { value: 'flexible', label: 'Flexible', desc: 'No rush, quality over speed' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setUserContext({ ...userContext, timeline: opt.value as ContentTimeline })}
+                    className={`p-3 text-left border rounded-lg transition-colors ${
+                      userContext.timeline === opt.value
+                        ? 'border-blue-500 bg-blue-50'
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="font-medium">{opt.label}</div>
+                    <div className="text-sm text-gray-500">{opt.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-4">
+              <Button onClick={() => setStep('brief')} className="w-full">
+                Continue to Brief
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      );
+    }
+
+    // Default: Software/generic context screen
+    const softwareContext = userContext as SoftwareContext;
     return (
       <Card className="w-full max-w-2xl mx-auto">
         <CardHeader>
@@ -381,9 +637,9 @@ export function AgentInterviewFlow({
               ].map((opt) => (
                 <button
                   key={opt.value}
-                  onClick={() => setUserContext({ ...userContext, technical_level: opt.value as TechnicalLevel })}
+                  onClick={() => setUserContext({ ...softwareContext, technical_level: opt.value as TechnicalLevel })}
                   className={`p-3 text-left border rounded-lg transition-colors ${
-                    userContext.technical_level === opt.value
+                    softwareContext.technical_level === opt.value
                       ? 'border-blue-500 bg-blue-50'
                       : 'border-gray-200 hover:border-gray-300'
                   }`}
@@ -407,9 +663,9 @@ export function AgentInterviewFlow({
               ].map((opt) => (
                 <button
                   key={opt.value}
-                  onClick={() => setUserContext({ ...userContext, role: opt.value as UserRole })}
+                  onClick={() => setUserContext({ ...softwareContext, role: opt.value as UserRole })}
                   className={`p-3 text-left border rounded-lg transition-colors ${
-                    userContext.role === opt.value
+                    softwareContext.role === opt.value
                       ? 'border-blue-500 bg-blue-50'
                       : 'border-gray-200 hover:border-gray-300'
                   }`}
@@ -431,9 +687,9 @@ export function AgentInterviewFlow({
               ].map((opt) => (
                 <button
                   key={opt.value}
-                  onClick={() => setUserContext({ ...userContext, audience: opt.value as Audience })}
+                  onClick={() => setUserContext({ ...softwareContext, audience: opt.value as Audience })}
                   className={`p-3 text-left border rounded-lg transition-colors ${
-                    userContext.audience === opt.value
+                    softwareContext.audience === opt.value
                       ? 'border-blue-500 bg-blue-50'
                       : 'border-gray-200 hover:border-gray-300'
                   }`}
