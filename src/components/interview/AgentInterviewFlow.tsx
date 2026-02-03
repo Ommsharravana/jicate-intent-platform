@@ -711,20 +711,48 @@ export function AgentInterviewFlow({
     );
   }
 
-  // Render the brief input step
+  // Render the brief input step - template-specific content
   if (step === 'brief') {
+    // Get template-specific brief screen content
+    const getBriefContent = () => {
+      if (template === 'service-training') {
+        return {
+          title: 'Tell us about your training program',
+          description: 'Describe the AI training you need. We\'ll ask 20-30 focused questions to understand your training requirements.',
+          placeholder: 'Example: We want to train our HR team on using AI for recruitment screening. They need to learn prompt engineering basics, understand AI limitations, and practice with real scenarios. The training should cover ethical AI use and compliance requirements...',
+          buttonText: 'Start Training Interview',
+        };
+      }
+      if (template === 'service-content') {
+        return {
+          title: 'Tell us about your content needs',
+          description: 'Describe the content you need created. We\'ll ask 10-15 quick questions to understand your requirements.',
+          placeholder: 'Example: We need a series of social media posts promoting our new product launch. The content should be engaging, on-brand, and include calls to action. We\'re targeting young professionals aged 25-35...',
+          buttonText: 'Start Content Brief',
+        };
+      }
+      // Default: software/generic
+      return {
+        title: 'Tell us about your solution',
+        description: 'Describe what you want to build. We\'ll conduct a deep discovery interview with 60-100+ questions to capture your complete requirements.',
+        placeholder: 'Example: I want to build a food token donation platform where donors can purchase digital tokens that beneficiaries can redeem for meals at partner restaurants. We need user registration, payment processing, token management, and reporting for donors to see their impact...',
+        buttonText: 'Start Deep Interview',
+      };
+    };
+
+    const briefContent = getBriefContent();
+
     return (
       <Card className="w-full max-w-2xl mx-auto">
         <CardHeader>
-          <CardTitle>Tell us about your solution</CardTitle>
+          <CardTitle>{briefContent.title}</CardTitle>
           <CardDescription>
-            Describe what you want to build. We'll conduct a deep discovery interview
-            with 60-100+ questions to capture your complete requirements.
+            {briefContent.description}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Textarea
-            placeholder="Example: I want to build a food token donation platform where donors can purchase digital tokens that beneficiaries can redeem for meals at partner restaurants. We need user registration, payment processing, token management, and reporting for donors to see their impact..."
+            placeholder={briefContent.placeholder}
             value={brief}
             onChange={(e) => setBrief(e.target.value)}
             className="min-h-[200px]"
@@ -736,7 +764,7 @@ export function AgentInterviewFlow({
               {brief.trim().length < 50 && ' (minimum 50 characters)'}
             </span>
             <Button onClick={handleSubmitBrief} disabled={isLoading || brief.trim().length < 50}>
-              {isLoading ? 'Starting Interview...' : 'Start Deep Interview'}
+              {isLoading ? 'Starting Interview...' : briefContent.buttonText}
             </Button>
           </div>
           {thinkingStatus && (
