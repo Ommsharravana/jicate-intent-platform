@@ -268,7 +268,6 @@ export default async function InterviewPage({
               </h3>
               <p className="text-orange-700 text-sm">
                 Our team identified {(latestCycle?.questions || []).filter(q => !q.answer).length} questions to clarify your requirements.
-                Current validation score: {validationState?.currentScore || 0}%
               </p>
             </div>
             <FollowUpFlow
@@ -278,19 +277,6 @@ export default async function InterviewPage({
           </div>
         )}
 
-        {/* Validation Score Badge - shown when interview complete and validation has been done */}
-        {interviewComplete && validationState && !hasPendingFollowUp && (
-          <div className="mt-8 p-4 bg-green-50 border border-green-200 rounded-lg text-center">
-            <div className="text-green-700 text-sm">
-              <span className="font-medium">Validation Score: {validationState.currentScore ?? 0}%</span>
-              {(validationState.cycles?.length ?? 0) > 0 && (
-                <span className="text-green-600 ml-2">
-                  ({validationState.cycles.length} evaluation cycle{validationState.cycles.length > 1 ? 's' : ''})
-                </span>
-              )}
-            </div>
-          </div>
-        )}
       </div>
     </main>
   );

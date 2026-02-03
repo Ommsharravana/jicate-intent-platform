@@ -462,7 +462,7 @@ export function AgentInterviewFlow({
         <CardHeader>
           <CardTitle>Tell us about your solution</CardTitle>
           <CardDescription>
-            Describe what you want to build. Our AI interviewer will conduct a deep discovery
+            Describe what you want to build. We'll conduct a deep discovery interview
             with 60-100+ questions to capture your complete requirements.
           </CardDescription>
         </CardHeader>

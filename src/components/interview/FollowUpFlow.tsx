@@ -333,7 +333,7 @@ export function FollowUpFlow({
       <CardHeader>
         <div className="flex justify-between items-center mb-2">
           <span className="text-sm px-2 py-1 bg-orange-100 text-orange-700 rounded-full">
-            Follow-up: Cycle {cycleNumber} (Score: {currentScore}%)
+            Follow-up: Cycle {cycleNumber}
           </span>
           <span className="text-sm text-muted-foreground">
             Question {currentIndex + 1} of {questions.length}

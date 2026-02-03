@@ -34,7 +34,7 @@ export function WelcomeScreen({
       <CardContent className="space-y-6">
         <div className="text-center text-muted-foreground">
           <p className="mb-4">
-            This AI-powered interview will help us understand exactly what you need.
+            This interview will help us understand exactly what you need.
             Answer at your own pace - you can leave and come back anytime.
           </p>
           <p className="text-sm">
