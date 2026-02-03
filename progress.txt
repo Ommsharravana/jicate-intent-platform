@@ -1,8 +1,40 @@
 # Intent Interview Platform - Progress Log
 
-## Session: 2026-02-04
+## Session: 2026-02-04 (Continued)
 
-### Completed This Session
+### Bug Fixes This Session
+
+---
+
+**Bug Fix: Question Count Out of Sync**
+
+1. **Bug**: Interview page showed "66 questions answered" but admin dashboard showed 90+ questions
+2. **Root Cause**: `session.answered_questions` (database column) was out of sync with `agent_state.answeredCount` (JSONB)
+3. **Fix**: Interview page now reads count from `agent_state.answeredCount` as source of truth
+4. **Commit**: `b237e2f` - fix: Sync answered questions count from agent_state
+5. **File Changed**: `src/app/s/[slug]/page.tsx`
+
+---
+
+**Feature: Template-Specific Brief Screen**
+
+1. **Bug**: Brief step showed generic "60-100+ questions" for all templates
+2. **Fix**: Brief screen now customized per template:
+
+| Template | Title | Questions | Button |
+|----------|-------|-----------|--------|
+| Training | "Tell us about your training program" | 20-30 | "Start Training Interview" |
+| Content | "Tell us about your content needs" | 10-15 | "Start Content Brief" |
+| Software | "Tell us about your solution" | 60-100+ | "Start Deep Interview" |
+
+3. **Commit**: `e672488` - feat: Add template-specific brief screen content
+4. **File Changed**: `src/components/interview/AgentInterviewFlow.tsx`
+
+---
+
+## Session: 2026-02-04 (Earlier)
+
+### Completed Earlier
 
 ---
 
