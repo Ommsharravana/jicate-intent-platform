@@ -34,6 +34,14 @@ export async function POST(request: Request) {
     );
   }
 
+  // Validate round parameter
+  if (round !== 1 && round !== 2) {
+    return NextResponse.json(
+      { error: 'Invalid round. Must be 1 or 2.' },
+      { status: 400 }
+    );
+  }
+
   // Round 1 requires a brief; round 2 auto-generates one
   if (round === 1 && !brief) {
     return NextResponse.json(
@@ -194,13 +202,17 @@ export async function POST(request: Request) {
     ? { ...userContext, ...(selectedProblems && selectedProblems.length > 0 && { selectedProblems }) }
     : null;
 
-  await updateSession(session.id, {
+  const sessionUpdate = await updateSession(session.id, {
     brief: effectiveBrief,
     brief_word_count: effectiveBrief.split(/\s+/).length,
     status: 'interviewing',
     ...(!session.started_at && { started_at: new Date().toISOString() }),
     ...(extendedUserContext && { user_context: extendedUserContext as UserContext }),
   });
+
+  if (!sessionUpdate) {
+    return NextResponse.json({ error: 'Failed to update session' }, { status: 500 });
+  }
 
   // Start the interview agent and get the first question
   const messages: InterviewMessage[] = [];

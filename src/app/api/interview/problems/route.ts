@@ -96,9 +96,11 @@ Return ONLY the JSON array, no other text.`;
     }
 
     // Validate each problem has required fields and filter out malformed entries
+    // Also filter out any AI-generated items with reserved 'other' ID to prevent collision
     const validProblems = problems.filter((p: unknown) =>
       p && typeof p === 'object' &&
       typeof (p as Record<string, unknown>).id === 'string' &&
+      (p as Record<string, unknown>).id !== 'other' && // Reserved ID
       typeof (p as Record<string, unknown>).label === 'string' &&
       typeof (p as Record<string, unknown>).desc === 'string'
     ) as { id: string; label: string; desc: string }[];
@@ -193,9 +195,11 @@ Return ONLY the JSON array, no other text.`;
     }
 
     // Validate each capability has required fields and filter out malformed entries
+    // Also filter out any AI-generated items with reserved 'other' ID to prevent collision
     const validCapabilities = capabilities.filter((c: unknown) =>
       c && typeof c === 'object' &&
       typeof (c as Record<string, unknown>).id === 'string' &&
+      (c as Record<string, unknown>).id !== 'other' && // Reserved ID
       typeof (c as Record<string, unknown>).label === 'string' &&
       typeof (c as Record<string, unknown>).desc === 'string'
     ) as { id: string; label: string; desc: string }[];
@@ -302,6 +306,11 @@ export async function POST(request: Request) {
 
     if (!context || typeof context !== 'object' || context === null) {
       return NextResponse.json({ error: 'context is required and must be an object' }, { status: 400 });
+    }
+
+    // Validate context.type exists and is valid
+    if (!context.type || (context.type !== 'training' && context.type !== 'content')) {
+      return NextResponse.json({ error: 'context.type must be "training" or "content"' }, { status: 400 });
     }
 
     let problems: { id: string; label: string; desc: string }[];

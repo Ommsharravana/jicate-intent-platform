@@ -856,7 +856,10 @@ export function AgentInterviewFlow({
           <div className="pt-4 flex gap-3">
             <Button
               variant="outline"
-              onClick={() => setStep('context')}
+              onClick={() => {
+                setError(null);
+                setStep('context');
+              }}
               className="flex-1"
             >
               Back
@@ -874,6 +877,12 @@ export function AgentInterviewFlow({
             <p className="text-sm text-gray-500 text-center">
               Please select at least one option to continue
             </p>
+          )}
+
+          {error && (
+            <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg text-center">
+              {error}
+            </div>
           )}
         </CardContent>
       </Card>
@@ -966,7 +975,7 @@ export function AgentInterviewFlow({
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-3">
               {showBackButton && (
-                <Button variant="outline" onClick={() => setStep('problems')} disabled={isLoading}>
+                <Button variant="outline" onClick={() => { setError(null); setStep('problems'); }} disabled={isLoading}>
                   Back
                 </Button>
               )}

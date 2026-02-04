@@ -1495,7 +1495,10 @@ ${ctx.timeline === 'asap' ? '- Time is critical - focus on essentials and quick 
     return context;
   }
 
-  // Fallback for unknown context type
+  // Exhaustiveness check - if a new context type is added to UserContext,
+  // TypeScript will error here reminding us to handle it
+  const _exhaustiveCheck: never = ctx;
+  console.error('Unknown context type:', _exhaustiveCheck);
   return '## User Context\n\n(Context type not recognized)';
 }
 

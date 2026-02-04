@@ -219,7 +219,9 @@ export default async function InterviewPage({
   const interviewComplete = session.status === 'completed' || session.status === 'prd_generated';
 
   // Check if there are pending follow-up questions
-  const latestCycle = validationState?.cycles?.[validationState.cycles.length - 1];
+  // Extract cycles first to avoid null reference error with optional chaining
+  const cycles = validationState?.cycles;
+  const latestCycle = cycles?.[cycles.length - 1];
   const hasPendingFollowUp = latestCycle &&
     (latestCycle.questions || []).some(q => !q.answer) &&
     !latestCycle.answersSubmittedAt;

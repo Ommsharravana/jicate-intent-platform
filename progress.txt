@@ -136,6 +136,49 @@
 
 ---
 
+**Second Swarm Code Review - Additional Fixes**
+
+1. **Swarm Review Round 2**: 5 agents analyzed all modified code with fresh eyes
+
+2. **Critical Bugs Fixed**:
+
+   a. **Optional chaining crash in cycles** (HIGH)
+      - Bug: `validationState?.cycles?.[validationState.cycles.length - 1]` crashes if validationState is null
+      - Impact: Page could crash when viewing interview with no validation
+      - Fix: Extract `cycles` variable first: `const cycles = validationState?.cycles; const latestCycle = cycles?.[cycles.length - 1];`
+      - File: `src/app/s/[slug]/page.tsx`
+
+   b. **updateSession failure not checked** (HIGH)
+      - Bug: Return value of updateSession ignored
+      - Impact: Interview could start with orphaned state if DB update fails
+      - Fix: Check return value, return 500 error if null
+      - File: `src/app/api/interview/start/route.ts`
+
+   c. **No exhaustiveness check in formatUserContext** (HIGH)
+      - Bug: If new UserContext type added, silently falls through to fallback
+      - Impact: No compile-time error when adding new context types
+      - Fix: Added `const _exhaustiveCheck: never = ctx;` for TypeScript exhaustiveness
+      - File: `src/lib/interview-agent.ts`
+
+3. **Medium Priority Fixes**:
+
+   a. **Missing context.type validation** - Added explicit check for 'training' | 'content'
+   b. **No round parameter validation** - Added check for round === 1 || round === 2
+   c. **'other' ID collision risk** - Filter AI-generated items with reserved 'other' ID
+   d. **Error not displayed in problems step** - Added error display div
+   e. **Error not cleared on Back navigation** - Clear error before setStep()
+
+4. **Files Changed**:
+   - `src/app/s/[slug]/page.tsx` - Fixed cycles optional chaining
+   - `src/app/api/interview/start/route.ts` - Added round validation, updateSession check
+   - `src/app/api/interview/problems/route.ts` - Added context.type validation, 'other' filter
+   - `src/lib/interview-agent.ts` - Added exhaustiveness check
+   - `src/components/interview/AgentInterviewFlow.tsx` - Error display, clear on Back
+
+5. **Build Status**: PASSING ✅
+
+---
+
 ### Bug Fixes This Session
 
 ---
