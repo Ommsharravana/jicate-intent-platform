@@ -86,6 +86,56 @@
 
 ---
 
+**Swarm Code Review - Critical Bug Fixes**
+
+1. **Swarm Review**: 4 agents analyzed all new code for bugs, edge cases, security risks
+
+2. **Critical Bugs Fixed**:
+
+   a. **`getSelectedProblemLabels()` wrong lookup** (CRITICAL)
+      - Bug: Function looked up labels from static arrays, not AI-generated problems
+      - Impact: Labels wouldn't display when using AI-adaptive problems
+      - Fix: Check `aiProblems` first before falling back to static lists
+      - File: `src/components/interview/AgentInterviewFlow.tsx`
+
+   b. **`specs.totalQuestions` wrong fallback** (HIGH)
+      - Bug: Used `totalQuestions` (TOTAL) as fallback for `answeredCount` (ANSWERED)
+      - Impact: Could show inflated question count
+      - Fix: Removed from fallback chain, added number validation
+      - File: `src/app/s/[slug]/page.tsx`
+
+   c. **Prompt injection risk in problems API** (HIGH)
+      - Bug: User-provided values used directly in Claude prompts
+      - Impact: Potential prompt injection attacks
+      - Fix: Added validation against allowed value lists before prompt construction
+      - File: `src/app/api/interview/problems/route.ts`
+
+   d. **No AI response validation** (MEDIUM)
+      - Bug: Parsed Claude JSON without schema validation
+      - Impact: Malformed responses could crash or behave unexpectedly
+      - Fix: Added array check, field validation, minimum count check
+      - File: `src/app/api/interview/problems/route.ts`
+
+   e. **`selectedProblems` not passed to API** (CRITICAL)
+      - Bug: User selections weren't sent to interview start API
+      - Impact: Entire problem selection feature had no backend effect
+      - Fix: Added to request body, stored in user_context, passed to interview agent
+      - Files: `AgentInterviewFlow.tsx`, `/api/interview/start/route.ts`
+
+3. **Type System Improvements**:
+   - Created union type `UserContext = SoftwareUserContext | TrainingUserContext | ContentUserContext`
+   - Added type guards: `isSoftwareContext()`, `isTrainingContext()`, `isContentContext()`
+   - Updated `formatUserContext()` to handle all context types with appropriate labels
+
+4. **Interview Agent Enhancements**:
+   - Training context now shows: Team Size, Format, AI Readiness, Selected Challenges
+   - Content context now shows: Content Type, Volume, Timeline, Selected Content Needs
+   - Context-aware question adaptation for each template type
+
+5. **Build Status**: PASSING ✅
+
+---
+
 ### Bug Fixes This Session
 
 ---

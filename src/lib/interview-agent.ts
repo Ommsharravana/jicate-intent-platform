@@ -1377,26 +1377,41 @@ function isAgenticSolution(template: string, brief?: string): boolean {
   return false;
 }
 
+// Type guards for user context
+function isSoftwareContext(ctx: UserContext): ctx is import('@/types/database').SoftwareUserContext {
+  return 'technical_level' in ctx && 'role' in ctx && 'audience' in ctx;
+}
+
+function isTrainingContext(ctx: UserContext): ctx is import('@/types/database').TrainingUserContext {
+  return 'participant_count' in ctx && 'format' in ctx && 'ai_readiness' in ctx;
+}
+
+function isContentContext(ctx: UserContext): ctx is import('@/types/database').ContentUserContext {
+  return 'content_type' in ctx && 'quantity' in ctx && 'timeline' in ctx;
+}
+
 // Format user context for display
 function formatUserContext(ctx: UserContext): string {
-  const technicalLabels: Record<string, string> = {
-    non_technical: 'Non-technical (no coding background)',
-    somewhat_technical: 'Somewhat technical (understands tech concepts)',
-    developer: 'Developer (can read/write code)',
-  };
-  const roleLabels: Record<string, string> = {
-    business_owner: 'Business owner / Founder',
-    manager: 'Manager / Team lead',
-    end_user: 'End user / Individual contributor',
-    developer: 'Developer / Technical staff',
-  };
-  const audienceLabels: Record<string, string> = {
-    myself: 'For themselves only',
-    my_team: 'For their team / organization',
-    my_customers: 'For their customers / external users',
-  };
+  // Software template context
+  if (isSoftwareContext(ctx)) {
+    const technicalLabels: Record<string, string> = {
+      non_technical: 'Non-technical (no coding background)',
+      somewhat_technical: 'Somewhat technical (understands tech concepts)',
+      developer: 'Developer (can read/write code)',
+    };
+    const roleLabels: Record<string, string> = {
+      business_owner: 'Business owner / Founder',
+      manager: 'Manager / Team lead',
+      end_user: 'End user / Individual contributor',
+      developer: 'Developer / Technical staff',
+    };
+    const audienceLabels: Record<string, string> = {
+      myself: 'For themselves only',
+      my_team: 'For their team / organization',
+      my_customers: 'For their customers / external users',
+    };
 
-  return `## User Context (Who You're Interviewing)
+    return `## User Context (Who You're Interviewing)
 
 - **Technical Level:** ${technicalLabels[ctx.technical_level] || ctx.technical_level}
 - **Role:** ${roleLabels[ctx.role] || ctx.role}
@@ -1404,6 +1419,84 @@ function formatUserContext(ctx: UserContext): string {
 
 **Adapt your questions based on this context:**
 ${ctx.technical_level === 'non_technical' ? '- Use simple, non-technical language. Avoid jargon.\n- Give concrete examples when explaining options.\n' : ''}${ctx.technical_level === 'developer' ? '- You can use technical terms when helpful.\n- They may have strong opinions on implementation - capture them.\n' : ''}${ctx.role === 'business_owner' ? '- Focus on business outcomes, ROI, and growth.\n- They care about the "why" as much as the "what".\n' : ''}${ctx.role === 'end_user' ? '- Focus on usability and day-to-day workflow.\n- They know the current pain points deeply.\n' : ''}${ctx.audience === 'my_customers' ? '- This is customer-facing - UX and reliability are critical.\n- Ask about customer expectations and SLAs.\n' : ''}${ctx.audience === 'myself' ? '- Simpler requirements likely - one primary user.\n- Can make quick decisions without stakeholder alignment.\n' : ''}`;
+  }
+
+  // Training template context
+  if (isTrainingContext(ctx)) {
+    const sizeLabels: Record<string, string> = {
+      '1_10': '1-10 people (small group or individuals)',
+      '10_50': '10-50 people (team or department)',
+      '50_200': '50-200 people (large group or multiple teams)',
+      '200_plus': '200+ people (organization-wide)',
+    };
+    const formatLabels: Record<string, string> = {
+      in_person: 'In-person, face-to-face sessions',
+      online_live: 'Live online/virtual sessions',
+      self_paced: 'Self-paced learning modules',
+      hybrid: 'Mix of in-person and online',
+    };
+    const readinessLabels: Record<string, string> = {
+      never_used: 'Completely new to AI',
+      basic: 'Have used ChatGPT casually',
+      familiar: 'Regularly use AI tools',
+      advanced: 'Building/integrating AI systems',
+    };
+
+    let context = `## Training Context
+
+- **Team Size:** ${sizeLabels[ctx.participant_count] || ctx.participant_count}
+- **Format:** ${formatLabels[ctx.format] || ctx.format}
+- **AI Readiness:** ${readinessLabels[ctx.ai_readiness] || ctx.ai_readiness}`;
+
+    if (ctx.selectedProblems && ctx.selectedProblems.length > 0) {
+      context += `\n- **Selected Challenges:** ${ctx.selectedProblems.join(', ')}`;
+    }
+
+    context += `\n
+**Adapt your questions based on this context:**
+${ctx.ai_readiness === 'never_used' ? '- Focus on basic AI concepts and overcoming fear.\n- Use very simple examples and non-technical language.\n' : ''}${ctx.ai_readiness === 'advanced' ? '- They understand AI well - focus on specific implementation details.\n- Ask about technical integration and advanced use cases.\n' : ''}${ctx.format === 'self_paced' ? '- Learning is asynchronous - ask about self-study preferences and time availability.\n' : ''}${ctx.participant_count === '200_plus' ? '- Large scale training - ask about coordination and consistency across groups.\n' : ''}`;
+
+    return context;
+  }
+
+  // Content template context
+  if (isContentContext(ctx)) {
+    const typeLabels: Record<string, string> = {
+      educational: 'Educational content (courses, tutorials, guides)',
+      marketing: 'Marketing content (ads, social media, campaigns)',
+      technical: 'Technical content (documentation, specs, manuals)',
+      creative: 'Creative content (videos, graphics, branding)',
+    };
+    const quantityLabels: Record<string, string> = {
+      single: 'Single piece of content',
+      campaign: 'Campaign or series of related pieces',
+      ongoing: 'Ongoing/regular content production',
+    };
+    const timelineLabels: Record<string, string> = {
+      asap: 'Needed as soon as possible',
+      within_month: 'Needed within a month',
+      flexible: 'Flexible timeline, quality over speed',
+    };
+
+    let context = `## Content Context
+
+- **Content Type:** ${typeLabels[ctx.content_type] || ctx.content_type}
+- **Volume:** ${quantityLabels[ctx.quantity] || ctx.quantity}
+- **Timeline:** ${timelineLabels[ctx.timeline] || ctx.timeline}`;
+
+    if (ctx.selectedProblems && ctx.selectedProblems.length > 0) {
+      context += `\n- **Selected Content Needs:** ${ctx.selectedProblems.join(', ')}`;
+    }
+
+    context += `\n
+**Adapt your questions based on this context:**
+${ctx.timeline === 'asap' ? '- Time is critical - focus on essentials and quick turnaround.\n' : ''}${ctx.quantity === 'ongoing' ? '- Long-term content needs - ask about content calendar and consistency.\n' : ''}${ctx.content_type === 'marketing' ? '- Marketing focus - ask about brand voice, target audience, and goals.\n' : ''}${ctx.content_type === 'technical' ? '- Technical content - ask about accuracy requirements and target reader expertise.\n' : ''}`;
+
+    return context;
+  }
+
+  // Fallback for unknown context type
+  return '## User Context\n\n(Context type not recognized)';
 }
 
 // Build the full system prompt based on template and user context

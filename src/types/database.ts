@@ -288,11 +288,31 @@ export type TechnicalLevel = 'non_technical' | 'somewhat_technical' | 'developer
 export type UserRole = 'business_owner' | 'manager' | 'end_user' | 'developer';
 export type Audience = 'myself' | 'my_team' | 'my_customers';
 
-export interface UserContext {
+// Software template context
+export interface SoftwareUserContext {
   technical_level: TechnicalLevel;
   role: UserRole;
   audience: Audience;
 }
+
+// Training template context
+export interface TrainingUserContext {
+  participant_count: '1_10' | '10_50' | '50_200' | '200_plus';
+  format: 'in_person' | 'online_live' | 'self_paced' | 'hybrid';
+  ai_readiness: 'never_used' | 'basic' | 'familiar' | 'advanced';
+  selectedProblems?: string[];
+}
+
+// Content template context
+export interface ContentUserContext {
+  content_type: 'educational' | 'marketing' | 'technical' | 'creative';
+  quantity: 'single' | 'campaign' | 'ongoing';
+  timeline: 'asap' | 'within_month' | 'flexible';
+  selectedProblems?: string[];
+}
+
+// Union type for all contexts
+export type UserContext = SoftwareUserContext | TrainingUserContext | ContentUserContext;
 
 export interface Session {
   id: string;

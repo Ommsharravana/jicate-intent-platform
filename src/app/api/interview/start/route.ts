@@ -19,11 +19,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { solutionSlug, brief, round = 1, userContext } = body as {
+  const { solutionSlug, brief, round = 1, userContext, selectedProblems } = body as {
     solutionSlug: string;
     brief?: string;
     round?: number;
     userContext?: UserContext;
+    selectedProblems?: string[];
   };
 
   if (!solutionSlug) {
@@ -187,12 +188,18 @@ export async function POST(request: Request) {
   }
 
   // Update session with brief and user context (only set started_at on first start, not resume)
+  // Include selectedProblems in user_context for training/content templates
+  // Note: selectedProblems is only added if userContext exists (training/content templates always provide context)
+  const extendedUserContext = userContext
+    ? { ...userContext, ...(selectedProblems && selectedProblems.length > 0 && { selectedProblems }) }
+    : null;
+
   await updateSession(session.id, {
     brief: effectiveBrief,
     brief_word_count: effectiveBrief.split(/\s+/).length,
     status: 'interviewing',
     ...(!session.started_at && { started_at: new Date().toISOString() }),
-    ...(userContext && { user_context: userContext }),
+    ...(extendedUserContext && { user_context: extendedUserContext as UserContext }),
   });
 
   // Start the interview agent and get the first question
@@ -200,8 +207,8 @@ export async function POST(request: Request) {
   let agentState: AgentState | null = null;
 
   try {
-    // Pass solution name, template, validation context, and user context
-    for await (const message of runInterviewAgent(effectiveBrief, solution.name || 'Untitled Solution', undefined, solution.template || 'generic', validationContext, userContext)) {
+    // Pass solution name, template, validation context, and user context (including selectedProblems)
+    for await (const message of runInterviewAgent(effectiveBrief, solution.name || 'Untitled Solution', undefined, solution.template || 'generic', validationContext, extendedUserContext)) {
       messages.push(message);
 
       // Capture the agent state from any message that includes it

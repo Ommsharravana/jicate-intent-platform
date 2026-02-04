@@ -43,12 +43,13 @@ async function generateTrainingProblems(context: TrainingContext): Promise<{ id:
     '200_plus': '200+ people (organization-wide)',
   };
 
+  // Values are validated before this function is called, so we can safely use the maps
   const prompt = `You are helping design an AI training program. Based on the following context about the learners, generate 8-10 SPECIFIC problems or challenges they likely face that AI training could help solve.
 
 LEARNER CONTEXT:
-- Team size: ${sizeDescriptions[context.participant_count] || context.participant_count}
-- Preferred format: ${formatDescriptions[context.format] || context.format}
-- AI readiness: ${readinessDescriptions[context.ai_readiness] || context.ai_readiness}
+- Team size: ${sizeDescriptions[context.participant_count]}
+- Preferred format: ${formatDescriptions[context.format]}
+- AI readiness: ${readinessDescriptions[context.ai_readiness]}
 
 IMPORTANT GUIDELINES:
 1. Tailor problems to their AI readiness level:
@@ -75,6 +76,12 @@ Return ONLY the JSON array, no other text.`;
     messages: [{ role: 'user', content: prompt }],
   });
 
+  // Check response has content
+  if (!response.content || response.content.length === 0) {
+    console.error('Empty response from Claude');
+    return getStaticTrainingProblems(context.ai_readiness);
+  }
+
   const content = response.content[0];
   if (content.type !== 'text') {
     throw new Error('Unexpected response type');
@@ -82,11 +89,31 @@ Return ONLY the JSON array, no other text.`;
 
   try {
     const problems = JSON.parse(content.text);
+
+    // Validate response structure
+    if (!Array.isArray(problems)) {
+      throw new Error('Response is not an array');
+    }
+
+    // Validate each problem has required fields and filter out malformed entries
+    const validProblems = problems.filter((p: unknown) =>
+      p && typeof p === 'object' &&
+      typeof (p as Record<string, unknown>).id === 'string' &&
+      typeof (p as Record<string, unknown>).label === 'string' &&
+      typeof (p as Record<string, unknown>).desc === 'string'
+    ) as { id: string; label: string; desc: string }[];
+
+    // If too few valid problems, fall back to static
+    if (validProblems.length < 3) {
+      console.error('Too few valid problems in AI response, falling back to static');
+      return getStaticTrainingProblems(context.ai_readiness);
+    }
+
     // Always add "Something else" option
-    problems.push({ id: 'other', label: 'Something else', desc: 'Tell us in the brief' });
-    return problems;
-  } catch {
-    console.error('Failed to parse AI response:', content.text);
+    validProblems.push({ id: 'other', label: 'Something else', desc: 'Tell us in the brief' });
+    return validProblems;
+  } catch (parseError) {
+    console.error('Failed to parse AI response:', parseError);
     // Return fallback static problems
     return getStaticTrainingProblems(context.ai_readiness);
   }
@@ -113,12 +140,13 @@ async function generateContentCapabilities(context: ContentContext): Promise<{ i
     'flexible': 'flexible timeline, quality over speed',
   };
 
+  // Values are validated before this function is called, so we can safely use the maps
   const prompt = `You are helping understand content creation needs. Based on the following context, generate 8-10 SPECIFIC types of content or deliverables they might need.
 
 CONTENT CONTEXT:
-- Primary content type: ${typeDescriptions[context.content_type] || context.content_type}
-- Volume needed: ${quantityDescriptions[context.quantity] || context.quantity}
-- Timeline: ${timelineDescriptions[context.timeline] || context.timeline}
+- Primary content type: ${typeDescriptions[context.content_type]}
+- Volume needed: ${quantityDescriptions[context.quantity]}
+- Timeline: ${timelineDescriptions[context.timeline]}
 
 IMPORTANT GUIDELINES:
 1. Tailor suggestions to their content type:
@@ -145,6 +173,12 @@ Return ONLY the JSON array, no other text.`;
     messages: [{ role: 'user', content: prompt }],
   });
 
+  // Check response has content
+  if (!response.content || response.content.length === 0) {
+    console.error('Empty response from Claude');
+    return getStaticContentCapabilities(context.content_type);
+  }
+
   const content = response.content[0];
   if (content.type !== 'text') {
     throw new Error('Unexpected response type');
@@ -152,11 +186,31 @@ Return ONLY the JSON array, no other text.`;
 
   try {
     const capabilities = JSON.parse(content.text);
+
+    // Validate response structure
+    if (!Array.isArray(capabilities)) {
+      throw new Error('Response is not an array');
+    }
+
+    // Validate each capability has required fields and filter out malformed entries
+    const validCapabilities = capabilities.filter((c: unknown) =>
+      c && typeof c === 'object' &&
+      typeof (c as Record<string, unknown>).id === 'string' &&
+      typeof (c as Record<string, unknown>).label === 'string' &&
+      typeof (c as Record<string, unknown>).desc === 'string'
+    ) as { id: string; label: string; desc: string }[];
+
+    // If too few valid capabilities, fall back to static
+    if (validCapabilities.length < 3) {
+      console.error('Too few valid capabilities in AI response, falling back to static');
+      return getStaticContentCapabilities(context.content_type);
+    }
+
     // Always add "Something else" option
-    capabilities.push({ id: 'other', label: 'Something else', desc: 'Tell us in the brief' });
-    return capabilities;
-  } catch {
-    console.error('Failed to parse AI response:', content.text);
+    validCapabilities.push({ id: 'other', label: 'Something else', desc: 'Tell us in the brief' });
+    return validCapabilities;
+  } catch (parseError) {
+    console.error('Failed to parse AI response:', parseError);
     // Return fallback static capabilities
     return getStaticContentCapabilities(context.content_type);
   }
@@ -223,24 +277,61 @@ function getStaticContentCapabilities(contentType: string): { id: string; label:
   return capabilities;
 }
 
+// Allowed values for validation (prevents prompt injection)
+const VALID_PARTICIPANT_COUNTS = ['1_10', '10_50', '50_200', '200_plus'];
+const VALID_FORMATS = ['in_person', 'online_live', 'self_paced', 'hybrid'];
+const VALID_AI_READINESS = ['never_used', 'basic', 'familiar', 'advanced'];
+const VALID_CONTENT_TYPES = ['educational', 'marketing', 'technical', 'creative'];
+const VALID_QUANTITIES = ['single', 'campaign', 'ongoing'];
+const VALID_TIMELINES = ['asap', 'within_month', 'flexible'];
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+
+    // Basic type validation
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+
     const { template, context } = body as { template: string; context: UserContext };
 
-    if (!template || !context) {
-      return NextResponse.json(
-        { error: 'template and context are required' },
-        { status: 400 }
-      );
+    if (!template || typeof template !== 'string') {
+      return NextResponse.json({ error: 'template is required and must be a string' }, { status: 400 });
+    }
+
+    if (!context || typeof context !== 'object' || context === null) {
+      return NextResponse.json({ error: 'context is required and must be an object' }, { status: 400 });
     }
 
     let problems: { id: string; label: string; desc: string }[];
 
     if (template === 'service-training' && context.type === 'training') {
-      problems = await generateTrainingProblems(context);
+      // Validate training context fields to prevent prompt injection
+      const trainingContext = context as TrainingContext;
+      if (!VALID_PARTICIPANT_COUNTS.includes(trainingContext.participant_count)) {
+        return NextResponse.json({ error: 'Invalid participant_count value' }, { status: 400 });
+      }
+      if (!VALID_FORMATS.includes(trainingContext.format)) {
+        return NextResponse.json({ error: 'Invalid format value' }, { status: 400 });
+      }
+      if (!VALID_AI_READINESS.includes(trainingContext.ai_readiness)) {
+        return NextResponse.json({ error: 'Invalid ai_readiness value' }, { status: 400 });
+      }
+      problems = await generateTrainingProblems(trainingContext);
     } else if (template === 'service-content' && context.type === 'content') {
-      problems = await generateContentCapabilities(context);
+      // Validate content context fields to prevent prompt injection
+      const contentContext = context as ContentContext;
+      if (!VALID_CONTENT_TYPES.includes(contentContext.content_type)) {
+        return NextResponse.json({ error: 'Invalid content_type value' }, { status: 400 });
+      }
+      if (!VALID_QUANTITIES.includes(contentContext.quantity)) {
+        return NextResponse.json({ error: 'Invalid quantity value' }, { status: 400 });
+      }
+      if (!VALID_TIMELINES.includes(contentContext.timeline)) {
+        return NextResponse.json({ error: 'Invalid timeline value' }, { status: 400 });
+      }
+      problems = await generateContentCapabilities(contentContext);
     } else {
       return NextResponse.json(
         { error: 'Invalid template or context type' },

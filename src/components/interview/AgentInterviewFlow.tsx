@@ -352,7 +352,7 @@ export function AgentInterviewFlow({
       const response = await fetch('/api/interview/start', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ solutionSlug, brief, round, userContext }),
+        body: JSON.stringify({ solutionSlug, brief, round, userContext, selectedProblems }),
       });
 
       const data = await response.json();
@@ -883,18 +883,17 @@ export function AgentInterviewFlow({
   // Render the brief input step - template-specific content
   if (step === 'brief') {
     // Get selected problem labels for display
+    // IMPORTANT: Check aiProblems first (AI-generated), then fall back to static arrays
     const getSelectedProblemLabels = () => {
-      if (template === 'service-training') {
-        return selectedProblems
-          .map(id => TRAINING_PROBLEMS.find(p => p.id === id)?.label)
-          .filter(Boolean);
-      }
-      if (template === 'service-content') {
-        return selectedProblems
-          .map(id => CONTENT_CAPABILITIES.find(p => p.id === id)?.label)
-          .filter(Boolean);
-      }
-      return [];
+      // Use AI-generated problems if available, otherwise fall back to static lists
+      const problemsList = aiProblems || (
+        template === 'service-training' ? TRAINING_PROBLEMS :
+        template === 'service-content' ? CONTENT_CAPABILITIES :
+        []
+      );
+      return selectedProblems
+        .map(id => problemsList.find(p => p.id === id)?.label)
+        .filter(Boolean);
     };
 
     const selectedLabels = getSelectedProblemLabels();

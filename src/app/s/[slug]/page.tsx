@@ -208,8 +208,11 @@ export default async function InterviewPage({
 
   // Get the accurate answered questions count from agent_state (source of truth)
   // The session.answered_questions column can get out of sync
-  const agentState = session.agent_state as { answeredCount?: number; specs?: { totalQuestions?: number } } | null;
-  const actualAnsweredCount = agentState?.answeredCount ?? agentState?.specs?.totalQuestions ?? session.answered_questions;
+  // NOTE: specs.totalQuestions is TOTAL questions, not ANSWERED - don't use as fallback
+  const agentState = session.agent_state as { answeredCount?: number } | null;
+  const rawCount = agentState?.answeredCount ?? session.answered_questions;
+  // Ensure we have a valid non-negative number
+  const actualAnsweredCount = typeof rawCount === 'number' && rawCount >= 0 && Number.isFinite(rawCount) ? rawCount : 0;
 
   // Check validation state for follow-up questions
   const validationState = solution.validation_state as ValidationState | null;
