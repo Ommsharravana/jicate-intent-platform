@@ -206,11 +206,14 @@ export default async function InterviewPage({
   // Create session for tracking (pass user ID for persistence)
   const session = await getOrCreateSession(solution.id, user.id, round);
 
-  // Get the accurate answered questions count from agent_state (source of truth)
-  // The session.answered_questions column can get out of sync
-  // NOTE: specs.totalQuestions is TOTAL questions, not ANSWERED - don't use as fallback
-  const agentState = session.agent_state as { answeredCount?: number } | null;
-  const rawCount = agentState?.answeredCount ?? session.answered_questions;
+  // Get the accurate answered questions count
+  // specs.totalQuestions includes both initial interview AND follow-up cycle answers
+  // answeredCount only tracks initial interview — so use totalQuestions for the full picture
+  const agentState = session.agent_state as {
+    answeredCount?: number;
+    specs?: { totalQuestions?: number };
+  } | null;
+  const rawCount = agentState?.specs?.totalQuestions ?? agentState?.answeredCount ?? session.answered_questions;
   // Ensure we have a valid non-negative number
   const actualAnsweredCount = typeof rawCount === 'number' && rawCount >= 0 && Number.isFinite(rawCount) ? rawCount : 0;
 

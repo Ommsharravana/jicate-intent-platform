@@ -250,6 +250,7 @@ export async function POST(
 
     // Also append answers to the session's agent_state specs
     const agentState = session?.agent_state as {
+      answeredCount?: number;
       specs?: {
         solutionName: string;
         features: Record<string, {
@@ -293,14 +294,22 @@ export async function POST(
 
           agentState.specs.features[followUpFeatureKey].questionCount++;
           agentState.specs.totalQuestions++;
+          // Keep answeredCount in sync with totalQuestions
+          if (agentState.answeredCount !== undefined) {
+            agentState.answeredCount++;
+          }
         }
       }
 
-      // Save updated agent_state
+      // Save updated agent_state AND answered_questions column
       if (session?.id) {
+        const newAnsweredCount = agentState.answeredCount ?? agentState.specs.totalQuestions;
         const { error: sessionError } = await supabase
           .from('intent_sessions')
-          .update({ agent_state: agentState })
+          .update({
+            agent_state: agentState,
+            answered_questions: newAnsweredCount,
+          })
           .eq('id', session.id);
 
         if (sessionError) {
