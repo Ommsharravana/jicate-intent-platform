@@ -1,5 +1,31 @@
 # Intent Interview Platform - Progress Log
 
+## Session: 2026-02-06
+
+### Bug Fixes This Session
+
+---
+
+**Bug Fix: Questions Answered Count Showing Incorrectly**
+
+1. **Bug**: Client UI showed wrong "questions answered" count — off by 1-2, and could revert on page reload
+2. **Root Cause (FST Analysis)**: Three interacting bugs in the answer data flow:
+
+| # | Bug | File | Impact |
+|---|-----|------|--------|
+| 1 | Off-by-one in fallback count | `answer/route.ts:116` | `continueInterview` mutates `agentState` in-place, so `+ 1` fallback double-counted |
+| 2 | Error yield missing state | `interview-agent.ts` (2 locations) | When Claude API errored, `updatedState` stayed null → wrong count returned |
+| 3 | No DB persist on error path | `answer/route.ts:138-158` | Count returned to client but not saved to DB → reverted on page reload |
+
+3. **Fixes Applied**:
+   - Removed `+ 1` from fallback (agentState already mutated in-place)
+   - Both catch blocks now include `state` in error yield
+   - Added `updateSession` return value check + fallback persist for error paths
+4. **Build Status**: PASSING ✅
+5. **Deployed**: Pushed to production
+
+---
+
 ## Session: 2026-02-04 (Continued)
 
 ### Features This Session

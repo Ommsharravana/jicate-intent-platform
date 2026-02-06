@@ -112,8 +112,8 @@ export async function POST(request: Request) {
     const specUpdate = messages.find(m => m.type === 'spec_update');
     const isComplete = messages.some(m => m.type === 'complete');
 
-    // Get answer count from updated state or calculate it
-    const answeredCount = updatedState?.answeredCount ?? agentState.answeredCount + 1;
+    // Get answer count from updated state (preferred) or from agentState (which was mutated in-place by continueInterview)
+    const answeredCount = updatedState?.answeredCount ?? agentState.answeredCount;
 
     // Generate client summary and full specs markdown
     const clientSummary = updatedState?.specs ? specsToClientSummary(updatedState.specs) : null;
@@ -136,7 +136,7 @@ export async function POST(request: Request) {
     // Update session with new state
     // Note: specs are stored within agent_state.specs (jsonb), not a separate column
     if (updatedState) {
-      await updateSession(session.id, {
+      const sessionUpdate = await updateSession(session.id, {
         agent_state: updatedState as unknown as Record<string, unknown>,
         answered_questions: answeredCount,
         status: isComplete ? 'completed' : 'interviewing',
@@ -144,6 +144,18 @@ export async function POST(request: Request) {
           completed_at: new Date().toISOString(),
         }),
       });
+      if (!sessionUpdate) {
+        console.error('Failed to persist session state after answer');
+      }
+    } else {
+      // updatedState is null (error in continueInterview) - still persist the mutated agentState
+      const sessionUpdate = await updateSession(session.id, {
+        agent_state: agentState as unknown as Record<string, unknown>,
+        answered_questions: answeredCount,
+      });
+      if (!sessionUpdate) {
+        console.error('Failed to persist fallback session state after answer');
+      }
     }
 
     // Return question without the state (it's stored in DB)

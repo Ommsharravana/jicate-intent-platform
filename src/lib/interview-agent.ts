@@ -1794,7 +1794,7 @@ export async function* runInterviewAgent(
   } catch (error) {
     yield {
       type: 'error',
-      content: { message: error instanceof Error ? error.message : 'Unknown error' },
+      content: { message: error instanceof Error ? error.message : 'Unknown error', state },
     };
   }
 }
@@ -2077,7 +2077,7 @@ export async function* continueInterview(
   } catch (error) {
     yield {
       type: 'error',
-      content: { message: error instanceof Error ? error.message : 'Unknown error' },
+      content: { message: error instanceof Error ? error.message : 'Unknown error', state },
     };
   }
 }
