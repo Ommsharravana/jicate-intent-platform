@@ -22,7 +22,28 @@
    - Both catch blocks now include `state` in error yield
    - Added `updateSession` return value check + fallback persist for error paths
 4. **Build Status**: PASSING ✅
-5. **Deployed**: Pushed to production
+5. **Commit**: `4dee39b` - fix: Answer count off-by-one and error path state persistence
+
+---
+
+**Bug Fix: Client vs Admin Question Count Mismatch (66 vs 108)**
+
+1. **Bug**: Client showed "66 questions answered" but admin showed "108q" for the same solution
+2. **Root Cause (FST Database Analysis)**:
+   - Follow-up cycle answers (42 questions across cycles 2-5) incremented `specs.totalQuestions` to 108
+   - But `answeredCount` stayed at 66 (only initial interview)
+   - Admin reads `specs.totalQuestions` → 108
+   - Client reads `answeredCount` → 66
+
+3. **Fixes Applied**:
+   - Client page now reads `specs.totalQuestions` as primary source (matches admin)
+   - Follow-up route now increments `answeredCount` alongside `totalQuestions`
+   - Follow-up route now updates `answered_questions` DB column too
+   - Fixed existing data for 4 affected sessions via direct DB update
+
+4. **Build Status**: PASSING ✅
+5. **Commit**: `8bd4ba0` - fix: Sync question count between client and admin views
+6. **Deployed**: Pushed to production
 
 ---
 
