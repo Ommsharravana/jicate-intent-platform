@@ -272,7 +272,7 @@ export async function POST(
         const question = updatedQuestions.find(q => q.id === answer.questionId);
         if (!question) continue;
 
-        const territory = question.territory || 'clarifications';
+        const territory = question.territory || 'current_state';
         const targetFeatureKey = question.featureKey;
 
         if (targetFeatureKey && agentState.specs.features[targetFeatureKey]) {

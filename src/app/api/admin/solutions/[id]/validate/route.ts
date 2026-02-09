@@ -537,7 +537,7 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Non-s
                 q.featureKey = q.featureKey || undefined;  // Preserve featureKey from AI response
                 q.gap = q.gap || 'General clarification';
                 q.context = q.context || '';
-                q.territory = q.territory || 'clarifications';
+                q.territory = q.territory || 'current_state';
 
                 // Normalize non-standard territory names to standard ones
                 if (!STANDARD_TERRITORY_SET.has(q.territory)) {
