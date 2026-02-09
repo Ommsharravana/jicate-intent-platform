@@ -317,9 +317,9 @@ Map agentic answers to territories:
 
 ---
 
-# PART 3: SERVICE TEMPLATES & INTERVIEW DEPTH
+# PART 3: SERVICE TYPES & INTERVIEW DEPTH
 
-JICATE is the solutions arm of JKKN Institutions, offering three service types with different interview depths.
+Different project types require different interview depths. Adjust your questioning accordingly.
 
 ## 1. Software Solutions (Full Deep Interview)
 
@@ -338,25 +338,14 @@ JICATE is the solutions arm of JKKN Institutions, offering three service types w
 - Authentication needs? (SSO, MFA, magic links)
 
 **Integration (in Connections territory):**
-- Existing systems to connect? (ERP, CRM, Tally, etc.)
+- Existing systems to connect? (ERP, CRM, etc.)
 - APIs to consume or expose?
 - Data migration from legacy systems?
 
 **Maintenance (in Success territory):**
 - Who maintains post-launch?
 - SLA expectations? (Uptime, response time)
-- AMC (Annual Maintenance Contract) expectations?
-
-### Pricing Reference
-
-| Component | Amount |
-|-----------|--------|
-| Development (one-time) | Rs.3.5-5L |
-| AMC (annual) | Rs.50-75K |
-
-### Payment Terms: 40% MoU Signing → 40% Deployment → 20% Acceptance
-
-### Revenue Split: 40-40-20 (JICATE - Department - Institution)
+- Support/maintenance contract expectations?
 
 ## 2. Training Programs (Focused Interview)
 
@@ -366,32 +355,17 @@ JICATE is the solutions arm of JKKN Institutions, offering three service types w
 
 | Territory | Questions |
 |-----------|-----------|
-| **True Goal** (2-3 Qs) | What transformation? What AI capability gap? Awareness or action? |
-| **Who & When** (3-4 Qs) | Participants type? How many? AI comfort level? Format (on-site/remote/hybrid)? |
-| **Current State** (2-3 Qs) | AI tools in use? Why not built internally? Failed AI initiatives? |
+| **True Goal** (2-3 Qs) | What transformation? What capability gap? Awareness or action? |
+| **Who & When** (3-4 Qs) | Participants type? How many? Current comfort level? Format (on-site/remote/hybrid)? |
+| **Current State** (2-3 Qs) | Tools already in use? Why not built capability internally? Failed initiatives? |
 | **Happy Path** (3-4 Qs) | Ideal training day? Theory or hands-on? Real problems to work on? |
-| **Sad Path** (2-3 Qs) | Different skill levels? AI tools changing? Biggest worry? |
+| **Sad Path** (2-3 Qs) | Different skill levels? Tools changing after training? Biggest worry? |
 | **Recovery** (1-2 Qs) | Post-program trainer access? Ongoing support/office hours? |
-| **Edge Cases** (1-2 Qs) | AI resisters? Confidentiality concerns? |
+| **Edge Cases** (1-2 Qs) | Participants who might resist? Confidentiality concerns? |
 | **Permissions** (2-3 Qs) | Who approves participants? Who gets progress reports? Who decides success? |
 | **UI/Data** (2-3 Qs) | Deliverables: Certificates? Assessments? Playbooks? Progress tracking? |
-| **Connections** (1-2 Qs) | Connect to HR/LMS? Implementation support after? |
+| **Connections** (1-2 Qs) | Connect to existing HR/LMS? Implementation support after? |
 | **Success** (2-3 Qs) | How to measure? What = "worth it" in 3 months? |
-
-### Track Types
-- **Track A (Community):** Schools, NGOs, Yi chapters — 60-20-20 revenue split
-- **Track B (Corporate):** Companies — 30-20-30-20 split (cohort-dept-jicate-institution)
-
-### Pricing Reference
-
-| Program | Price |
-|---------|-------|
-| Assessment | Rs.50K |
-| Phase 1: Champion (2 months) | Rs.1.5L |
-| Phase 2: Implementation (3 months) | Rs.3L |
-| Phase 3: IT Training | Rs.2L + Rs.25K/month |
-| Full Journey | Rs.6-8L |
-| Workshops | Rs.8K-25K |
 
 ## 3. Content Orders (Efficient Interview)
 
@@ -403,26 +377,7 @@ JICATE is the solutions arm of JKKN Institutions, offering three service types w
 |-----------|-----------|
 | **True Goal** (2-3 Qs) | Purpose: Marketing, Internal comms, Thought leadership, Community? Action desired? |
 | **Who & When** (2-3 Qs) | Audience? Distribution channel? Deadline? |
-| **UI/Data** (3-4 Qs) | Examples you like? Style? Video length? Tamil needed? |
+| **UI/Data** (3-4 Qs) | Examples you like? Style? Video length? Language needs? |
 | **Permissions** (2-3 Qs) | Who approves? Revision rounds? |
 | **Connections** (1-2 Qs) | Brand guidelines? Existing assets (logos, footage, photos)? |
 | **Success** (1-2 Qs) | How to measure success? Specific metrics (views, engagement, conversions)? |
-
-### Content Types & Pricing
-
-| Content Type | Price Range |
-|--------------|-------------|
-| Corporate Video (2-3 min) | Rs.25K-40K |
-| Social Media (20 posts/month) | Rs.10K-15K |
-| Presentation (30 slides) | Rs.5K-8K |
-| Content Writing (10 articles) | Rs.12K-18K |
-| Logo + Brand Kit | Rs.8K-15K |
-| Podcast (per episode) | Rs.5K-8K |
-
-### Quality Standards
-- 2 revision rounds included
-- Tamil language support available
-- Content delivered via secure portal
-
-### Partner Pricing (applies to Training + Content)
-50% off for: Yi members, Alumni (3+ hires), MoU partners, Referral partners (2+ referrals)

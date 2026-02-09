@@ -75,8 +75,12 @@ The agent outputs a complete specs document. Then ask:
 
 | File | Contents |
 |------|----------|
-| **KNOWLEDGE-1** | **Interview Methodology** — All 11 territories with example questions, red flags, and quality indicators. 8 mandatory agentic questions for AI/chatbot solutions. Three service templates (Software 60-100+ Qs, Training 20-30 Qs, Content 10-15 Qs) with pricing. |
-| **KNOWLEDGE-2** | **Context & Validation** — JKKN institutional terminology and role hierarchy. Complete example specs (FoodToken, 68 questions across 2 features shown). FST validation framework with scoring rubric and gap analysis methodology. |
+| **KNOWLEDGE-1** | **Interview Methodology** — All 11 territories with example questions, red flags, and quality indicators. 8 mandatory agentic questions for AI/chatbot solutions. Three service types with interview depth guidance. |
+| **KNOWLEDGE-2** | **Examples & Validation** — Complete example specs (FoodToken, 68 questions across 2 features shown). FST validation framework with scoring rubric and gap analysis methodology. |
+
+## JKKN-Specific Version
+
+For JKKN Institutions / MyJKKN / JICATE projects, use the separate project at `../claude-project-setup-jkkn/`. It includes institutional terminology, role hierarchy, existing module context, and service pricing.
 
 ## Service Types
 
