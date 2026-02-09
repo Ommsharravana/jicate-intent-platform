@@ -438,10 +438,14 @@ MANDATORY REQUIREMENTS:
 4. Set "allowMultiSelect": true when multiple options can apply, false when only one makes sense
 5. Questions should be in simple language for non-technical business users
 6. Do NOT re-ask anything already answered in previous cycles
+7. The "territory" field MUST be one of EXACTLY these 11 values:
+   true_goal, who_when, current_state, happy_path, sad_path, recovery, edge_cases, who_can_do_what, what_they_see, connections, success
+   Do NOT invent new territory names like "workflow", "permissions", "business_logic", "ui_design", etc.
+   Map your question to the CLOSEST standard territory from the list above.
 
 Return ONLY a JSON array. Every object MUST have: id, featureKey, gap, question, context, territory, options, allowMultiSelect.
 
-REMEMBER: No options = invalid response. No featureKey = invalid response. Include BOTH for EVERY question.`;
+REMEMBER: No options = invalid response. No featureKey = invalid response. Non-standard territory = invalid response. Include ALL THREE correctly for EVERY question.`;
 
       const questionResponse = await anthropic.messages.create({
         model: 'claude-sonnet-4-20250514',
@@ -511,6 +515,39 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Inclu
                 q.gap = q.gap || 'General clarification';
                 q.context = q.context || '';
                 q.territory = q.territory || 'clarifications';
+
+                // Normalize non-standard territory names to standard ones
+                const STANDARD_TERRITORIES = new Set([
+                  'true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path',
+                  'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'
+                ]);
+                if (!STANDARD_TERRITORIES.has(q.territory)) {
+                  const TERRITORY_MAP: Record<string, string> = {
+                    permissions: 'who_can_do_what', permission: 'who_can_do_what',
+                    ui_design: 'what_they_see', user_interface: 'what_they_see', user_experience: 'what_they_see',
+                    error_handling: 'sad_path', fraud_detection: 'sad_path',
+                    recovery_procedures: 'recovery', conflict_resolution: 'recovery',
+                    offline_sync: 'recovery', offline_functionality: 'recovery', data_migration: 'recovery',
+                    workflow: 'happy_path', fulfillment: 'happy_path', business_logic: 'happy_path',
+                    business_rules: 'happy_path', feature_scope: 'happy_path', scope: 'happy_path',
+                    moderation: 'happy_path', verification: 'happy_path', verification_flow: 'happy_path',
+                    success_criteria: 'success', success_metrics: 'success',
+                    technical_integration: 'connections', technical_requirements: 'connections',
+                    technical_architecture: 'connections', system_boundaries: 'connections',
+                    system_monitoring: 'connections',
+                    batch_tracking: 'edge_cases', data_management: 'edge_cases',
+                    notifications: 'edge_cases', analytics: 'edge_cases',
+                    vendor_management: 'edge_cases', clarifications: 'current_state',
+                  };
+                  const mapped = TERRITORY_MAP[q.territory];
+                  if (mapped) {
+                    console.warn(`Normalized territory "${q.territory}" → "${mapped}"`);
+                    q.territory = mapped;
+                  } else {
+                    console.warn(`Unknown territory "${q.territory}", defaulting to "current_state"`);
+                    q.territory = 'current_state';
+                  }
+                }
 
                 return q;
               });

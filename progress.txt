@@ -1,5 +1,36 @@
 # Intent Interview Platform - Progress Log
 
+## Session: 2026-02-09
+
+### Architectural Fix: Broken Follow-up Feedback Loop
+
+---
+
+**Fix: Follow-up Answers Creating Fake Features Instead of Filling Gaps**
+
+1. **Problem**: Specs grew endlessly across 5+ validation cycles without converging. Claude Opus analysis correctly identified "Follow-up Clarification cycles 1-6 aren't real features."
+2. **Root Cause (FST Analysis)**: Three interacting bugs forming a broken feedback loop:
+
+| # | Bug | Location | Impact |
+|---|-----|----------|--------|
+| 1 | No feature routing | `FollowUpQuestion` type had no `featureKey` | Can't route answers back to original features |
+| 2 | Fake feature creation | `follow-up/route.ts` | Answers stored as `follow_up_cycle_N` instead of filling original gaps |
+| 3 | No context in prompts | `validate/route.ts` | Question generation had no feature keys or previous answers context |
+
+3. **Fixes Applied** (4 files):
+   - Added `featureKey` to `FollowUpQuestion` type for routing answers back
+   - Filtered `follow_up_cycle_*` from coverage calculation + validation AI prompt
+   - Added feature keys + previous answers to question generation prompt
+   - Follow-up answers now route to ORIGINAL features when `featureKey` present
+   - Separated `follow_up_cycle_*` in specs rendering (supplementary section)
+   - Previous cycle answers included in context to prevent re-asking
+
+4. **Build Status**: PASSING
+5. **Commit**: `4ca81ff` - fix: Route follow-up answers to original features
+6. **Deployed**: Pushed to production
+
+---
+
 ## Session: 2026-02-06
 
 ### Bug Fixes This Session
