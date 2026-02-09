@@ -31,6 +31,38 @@
 
 ---
 
+**Fix: Existing Data Migration + Territory Name Enforcement**
+
+1. **Problem**: Despite answering 113 questions, Learners Council showed only 73% coverage
+2. **Root Causes**:
+   - `follow_up_cycle_*` fake features contained answers that didn't count toward real features
+   - AI-generated follow-up questions used non-standard territory names (`workflow`, `permissions`, `business_logic`, etc.) invisible to the 11-territory coverage calculator
+
+3. **Data Migration** (3 rounds across 4 solutions):
+   - Round 1: Moved 199 Q&As from `follow_up_cycle_N` features to real features
+   - Round 2: Remapped 30+ non-standard territory names to standard equivalents
+   - Round 3: Content-based rerouting of misrouted Learners Council questions
+
+4. **Coverage After Fix**:
+
+| Solution | Before | After |
+|----------|--------|-------|
+| Indent JKKNDCH | ~70% | 100% |
+| Papama | ~70% | 91% |
+| Roboco | ~70% | 82% |
+| Learners Council | 67% | 78% |
+
+5. **Prevention** (code fix):
+   - Added explicit list of 11 standard territory names to validation prompt
+   - Added server-side territory normalization map (30+ non-standard -> standard)
+   - If AI still generates unknown territory, defaults to `current_state`
+
+6. **Build Status**: PASSING
+7. **Commit**: `63513e2` - fix: Enforce standard territory names
+8. **Deployed**: Pushed to production
+
+---
+
 ## Session: 2026-02-06
 
 ### Bug Fixes This Session

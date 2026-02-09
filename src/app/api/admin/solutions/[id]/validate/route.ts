@@ -476,6 +476,29 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Non-s
           if (!Array.isArray(parsedQuestions)) {
             console.error('Parsed questions is not an array');
           } else {
+            // Pre-compute territory normalization data (avoid recreating per question)
+            const STANDARD_TERRITORY_SET = new Set([
+              'true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path',
+              'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'
+            ]);
+            const TERRITORY_NORM_MAP: Record<string, string> = {
+              permissions: 'who_can_do_what', permission: 'who_can_do_what',
+              ui_design: 'what_they_see', user_interface: 'what_they_see', user_experience: 'what_they_see',
+              error_handling: 'sad_path', fraud_detection: 'sad_path',
+              recovery_procedures: 'recovery', conflict_resolution: 'recovery',
+              offline_sync: 'recovery', offline_functionality: 'recovery', data_migration: 'recovery',
+              workflow: 'happy_path', fulfillment: 'happy_path', business_logic: 'happy_path',
+              business_rules: 'happy_path', feature_scope: 'happy_path', scope: 'happy_path',
+              moderation: 'happy_path', verification: 'happy_path', verification_flow: 'happy_path',
+              success_criteria: 'success', success_metrics: 'success',
+              technical_integration: 'connections', technical_requirements: 'connections',
+              technical_architecture: 'connections', system_boundaries: 'connections',
+              system_monitoring: 'connections',
+              batch_tracking: 'edge_cases', data_management: 'edge_cases',
+              notifications: 'edge_cases', analytics: 'edge_cases',
+              vendor_management: 'edge_cases', clarifications: 'current_state',
+            };
+
             // Validate and ensure each question has proper structure
             followUpQuestions = parsedQuestions
               .filter((q): q is FollowUpQuestion =>
@@ -517,29 +540,8 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Non-s
                 q.territory = q.territory || 'clarifications';
 
                 // Normalize non-standard territory names to standard ones
-                const STANDARD_TERRITORIES = new Set([
-                  'true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path',
-                  'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'
-                ]);
-                if (!STANDARD_TERRITORIES.has(q.territory)) {
-                  const TERRITORY_MAP: Record<string, string> = {
-                    permissions: 'who_can_do_what', permission: 'who_can_do_what',
-                    ui_design: 'what_they_see', user_interface: 'what_they_see', user_experience: 'what_they_see',
-                    error_handling: 'sad_path', fraud_detection: 'sad_path',
-                    recovery_procedures: 'recovery', conflict_resolution: 'recovery',
-                    offline_sync: 'recovery', offline_functionality: 'recovery', data_migration: 'recovery',
-                    workflow: 'happy_path', fulfillment: 'happy_path', business_logic: 'happy_path',
-                    business_rules: 'happy_path', feature_scope: 'happy_path', scope: 'happy_path',
-                    moderation: 'happy_path', verification: 'happy_path', verification_flow: 'happy_path',
-                    success_criteria: 'success', success_metrics: 'success',
-                    technical_integration: 'connections', technical_requirements: 'connections',
-                    technical_architecture: 'connections', system_boundaries: 'connections',
-                    system_monitoring: 'connections',
-                    batch_tracking: 'edge_cases', data_management: 'edge_cases',
-                    notifications: 'edge_cases', analytics: 'edge_cases',
-                    vendor_management: 'edge_cases', clarifications: 'current_state',
-                  };
-                  const mapped = TERRITORY_MAP[q.territory];
+                if (!STANDARD_TERRITORY_SET.has(q.territory)) {
+                  const mapped = TERRITORY_NORM_MAP[q.territory];
                   if (mapped) {
                     console.warn(`Normalized territory "${q.territory}" → "${mapped}"`);
                     q.territory = mapped;

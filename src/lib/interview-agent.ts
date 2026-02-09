@@ -130,10 +130,10 @@ export function specsToTrainingBrief(specs: SolutionSpecs, partnerStatus: string
   let format = 'TBD';
   let outcomes: string[] = [];
 
-  for (const feature of Object.values(specs.features)) {
+  for (const [featureKey, feature] of Object.entries(specs.features)) {
+    if (featureKey.startsWith('follow_up_cycle_')) continue;
     for (const [territory, data] of Object.entries(feature.territories)) {
       for (const qa of data.questions) {
-        const answer = qa.a.toLowerCase();
         // Extract participant count
         if (qa.q.toLowerCase().includes('how many') || qa.q.toLowerCase().includes('people')) {
           participantCount = qa.a;
@@ -180,7 +180,8 @@ export function specsToTrainingBrief(specs: SolutionSpecs, partnerStatus: string
   md += `---\n\n`;
   md += `## Interview Details\n\n`;
 
-  for (const [, feature] of Object.entries(specs.features)) {
+  for (const [featureKey, feature] of Object.entries(specs.features)) {
+    if (featureKey.startsWith('follow_up_cycle_')) continue;
     md += `### ${feature.name}\n\n`;
     for (const [territory, data] of Object.entries(feature.territories)) {
       if (data.questions.length > 0) {
@@ -226,7 +227,8 @@ export function specsToOrderBrief(specs: SolutionSpecs, partnerStatus: string = 
   let audience = 'TBD';
   let revisions = '2';
 
-  for (const feature of Object.values(specs.features)) {
+  for (const [featureKey, feature] of Object.entries(specs.features)) {
+    if (featureKey.startsWith('follow_up_cycle_')) continue;
     for (const [, data] of Object.entries(feature.territories)) {
       for (const qa of data.questions) {
         const q = qa.q.toLowerCase();
@@ -276,7 +278,8 @@ export function specsToOrderBrief(specs: SolutionSpecs, partnerStatus: string = 
   md += `---\n\n`;
   md += `## Interview Details\n\n`;
 
-  for (const [, feature] of Object.entries(specs.features)) {
+  for (const [featureKey, feature] of Object.entries(specs.features)) {
+    if (featureKey.startsWith('follow_up_cycle_')) continue;
     md += `### ${feature.name}\n\n`;
     for (const [territory, data] of Object.entries(feature.territories)) {
       if (data.questions.length > 0) {
@@ -420,7 +423,8 @@ function generateMyJKKNSections(specs: SolutionSpecs): string {
 
   // Scan answers for mentions of existing modules (word boundary match to avoid
   // false positives like "hostile" matching "hostel" or "staffing" matching "staff")
-  for (const feature of Object.values(specs.features)) {
+  for (const [featureKey, feature] of Object.entries(specs.features)) {
+    if (featureKey.startsWith('follow_up_cycle_')) continue;
     for (const territory of Object.values(feature.territories)) {
       for (const qa of territory.questions) {
         const combined = `${qa.q} ${qa.a}`.toLowerCase();
@@ -460,7 +464,9 @@ function generateMyJKKNSections(specs: SolutionSpecs): string {
   md += `---\n\n`;
   md += `## 5-Layer Build Checklist\n\n`;
 
-  const featureNames = Object.values(specs.features).map(f => f.name);
+  const featureNames = Object.entries(specs.features)
+    .filter(([key]) => !key.startsWith('follow_up_cycle_'))
+    .map(([, f]) => f.name);
   md += `### Layer 1: Types (TypeScript Definitions)\n`;
   for (const name of featureNames) {
     md += `- [ ] Define types for ${name}\n`;
@@ -527,7 +533,8 @@ function generateMyJKKNSections(specs: SolutionSpecs): string {
   md += `## Role Access Matrix\n\n`;
   md += `| Feature | MD | Principal | HOD | Senior Learner | Staff | Learner |\n`;
   md += `|---------|----|-----------|----|----------------|-------|---------|\n`;
-  for (const feature of Object.values(specs.features)) {
+  for (const [featureKey, feature] of Object.entries(specs.features)) {
+    if (featureKey.startsWith('follow_up_cycle_')) continue;
     md += `| ${feature.name} | TBD | TBD | TBD | TBD | TBD | TBD |\n`;
   }
   md += `\n_Fill in based on Permissions & Roles territory answers above._\n\n`;
@@ -928,9 +935,10 @@ export function validationSpecsToReport(
   md += `Generated: ${date}, Original Questions: ${originalSpecs.totalQuestions}, Validation Questions: ${validationSpecs.totalQuestions}\n\n`;
   md += `---\n\n`;
 
-  // What Was Specified
+  // What Was Specified (skip synthetic follow_up_cycle features)
   md += `## What Was Specified\n\n`;
-  for (const [, feature] of Object.entries(originalSpecs.features)) {
+  for (const [featureKey, feature] of Object.entries(originalSpecs.features)) {
+    if (featureKey.startsWith('follow_up_cycle_')) continue;
     const territoryCount = Object.keys(feature.territories).length;
     md += `- **${feature.name}** (${territoryCount} territories covered)\n`;
   }
