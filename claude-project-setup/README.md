@@ -31,13 +31,9 @@ When someone describes what they want built, the Claude Project will:
 ### Step 3: Add Knowledge Files
 
 1. In Project Settings, find **"Project Knowledge"** section
-2. Upload ALL files from the `knowledge/` folder:
-   - `01-territories-deep-reference.md` — Deep guide for all 11 territories
-   - `02-agentic-solution-questions.md` — 8 mandatory questions for AI/chatbot solutions
-   - `03-jkkn-context.md` — JKKN institutional terminology and context
-   - `04-service-templates.md` — Service types, pricing, interview depth configs
-   - `05-example-completed-specs.md` — Reference output showing ideal spec quality
-   - `06-fst-methodology.md` — Validation framework for gap analysis
+2. Upload BOTH files from the `knowledge/` folder:
+   - `KNOWLEDGE-1-interview-methodology.md` — 11 territories, agentic questions, service templates & pricing
+   - `KNOWLEDGE-2-context-examples-validation.md` — JKKN context, example specs, FST validation methodology
 
 ### Step 4: Test It
 
@@ -75,16 +71,12 @@ The agent outputs a complete specs document. Then ask:
 - **"Generate build brief"** — Create a concise document for developers
 - **"Deep dive into [feature]"** — Explore a specific area more deeply
 
-## What Each Knowledge File Does
+## What Each Knowledge File Contains
 
-| File | Purpose |
-|------|---------|
-| **01-territories-deep-reference** | The 11 dimensions every feature must be explored across. Example questions, red flags, and quality indicators for each territory. |
-| **02-agentic-solution-questions** | Special questions for AI/chatbot/automation projects. 8 mandatory questions covering autonomy, guardrails, observability, etc. |
-| **03-jkkn-context** | JKKN institutional terminology (Student→Learner, Teacher→Senior Learner), role hierarchy, existing modules. Applied automatically when project involves JKKN. |
-| **04-service-templates** | Three service types with different interview depths: Software (60-100+ Qs), Training (20-30 Qs), Content (10-15 Qs). Includes pricing reference. |
-| **05-example-completed-specs** | A fully completed example specs document showing ideal output quality, format, and depth. |
-| **06-fst-methodology** | The FST validation framework — scoring rubric, gap identification, risk analysis methodology. |
+| File | Contents |
+|------|----------|
+| **KNOWLEDGE-1** | **Interview Methodology** — All 11 territories with example questions, red flags, and quality indicators. 8 mandatory agentic questions for AI/chatbot solutions. Three service templates (Software 60-100+ Qs, Training 20-30 Qs, Content 10-15 Qs) with pricing. |
+| **KNOWLEDGE-2** | **Context & Validation** — JKKN institutional terminology and role hierarchy. Complete example specs (FoodToken, 68 questions across 2 features shown). FST validation framework with scoring rubric and gap analysis methodology. |
 
 ## Service Types
 
