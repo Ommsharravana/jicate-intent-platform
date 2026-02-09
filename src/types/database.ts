@@ -198,6 +198,7 @@ export interface FollowUpQuestionOption {
 // Follow-up question for validation cycle
 export interface FollowUpQuestion {
   id: string;
+  featureKey?: string;  // Links to original feature in specs.features (for routing answers back)
   gap: string;
   question: string;
   context: string;

@@ -54,7 +54,10 @@ export function calculateTerritoryCoverage(specs: SolutionSpecs): {
   byFeature: Record<string, { covered: string[]; missing: string[] }>;
   gaps: string[];
 } {
-  const features = Object.values(specs.features);
+  // Filter out synthetic follow_up_cycle_* features — they're not real capabilities
+  const features = Object.entries(specs.features)
+    .filter(([key]) => !key.startsWith('follow_up_cycle_'))
+    .map(([, val]) => val);
   const totalFeatures = features.length || 1;
 
   // Track coverage across all features
@@ -156,12 +159,13 @@ export async function GET(
 
     const coverage = calculateTerritoryCoverage(specs);
 
+    const realFeatureCount = Object.keys(specs.features).filter(k => !k.startsWith('follow_up_cycle_')).length;
     return NextResponse.json({
       success: true,
       coverage,
       specs: {
         totalQuestions: specs.totalQuestions,
-        featuresCount: Object.keys(specs.features).length,
+        featuresCount: realFeatureCount,
         status: specs.status
       }
     });
@@ -201,14 +205,17 @@ export async function POST(
     }
 
     const coverage = calculateTerritoryCoverage(specs);
+    const existingState = solution.validation_state as ValidationState | null;
 
-    // Build specs summary for AI analysis
+    // Build specs summary for AI analysis (filter out synthetic follow-up features)
+    const realFeatures = Object.entries(specs.features)
+      .filter(([key]) => !key.startsWith('follow_up_cycle_'));
     let specsSummary = `# Solution: ${specs.solutionName}\n`;
     specsSummary += `Total Questions: ${specs.totalQuestions}\n`;
-    specsSummary += `Features: ${Object.keys(specs.features).length}\n\n`;
+    specsSummary += `Features: ${realFeatures.length}\n\n`;
 
-    for (const [, feature] of Object.entries(specs.features)) {
-      specsSummary += `## Feature: ${feature.name}\n`;
+    for (const [featureKey, feature] of realFeatures) {
+      specsSummary += `## Feature: ${feature.name} [key: ${featureKey}]\n`;
       for (const [territory, data] of Object.entries(feature.territories)) {
         if (data.questions?.length > 0) {
           specsSummary += `### ${TERRITORY_NAMES[territory] || territory}\n`;
@@ -344,15 +351,53 @@ Format your response as JSON:
     const recommendations = validation.recommendations || [];
 
     if (intentScore < 100 && gaps.length > 0) {
+      // Build feature key → name mapping for gap routing
+      const featureKeyMap: Record<string, string> = {};
+      for (const [key, feature] of realFeatures) {
+        featureKeyMap[feature.name] = key;
+      }
+
+      // Map gaps to feature keys using coverage.byFeature
+      const gapsWithFeatureKeys: Array<{ featureName: string; featureKey: string; gap: string }> = [];
+      for (const [featureName, cov] of Object.entries(coverage.byFeature)) {
+        const featureKey = featureKeyMap[featureName];
+        if (featureKey && cov.missing.length > 0) {
+          gapsWithFeatureKeys.push({
+            featureName,
+            featureKey,
+            gap: `Missing ${cov.missing.map(t => TERRITORY_NAMES[t] || t).join(', ')}`,
+          });
+        }
+      }
+
+      // Collect previous cycle answers to prevent re-asking
+      let previousAnswersSummary = '';
+      const existingCycles = existingState?.cycles || [];
+      if (existingCycles.length > 0) {
+        const answeredQs: string[] = [];
+        for (const cycle of existingCycles) {
+          for (const q of cycle.questions || []) {
+            if (q.answer) {
+              answeredQs.push(`- [${q.territory}] Q: ${q.question} → A: ${q.answer}`);
+            }
+          }
+        }
+        if (answeredQs.length > 0) {
+          previousAnswersSummary = answeredQs.join('\n');
+        }
+      }
+
       // Generate targeted questions for gaps - WITH MULTIPLE CHOICE OPTIONS
       const questionPrompt = `## CRITICAL FORMAT REQUIREMENT - READ THIS FIRST
 
 You MUST generate questions with MULTIPLE CHOICE OPTIONS. This is NOT optional.
 Every question MUST include an "options" array. Questions WITHOUT options will be REJECTED.
+Every question MUST include a "featureKey" field linking it to the feature it belongs to.
 
 ## Example of CORRECT format (follow this exactly):
 {
   "id": "gap1_q1",
+  "featureKey": "student_management",
   "gap": "Missing error handling",
   "question": "When a payment fails, what should happen next?",
   "context": "This determines the user experience during failures.",
@@ -369,24 +414,34 @@ Every question MUST include an "options" array. Questions WITHOUT options will b
 
 ## Solution: ${specs.solutionName}
 
+## Feature Keys (CRITICAL - include "featureKey" in EVERY question)
+Each gap belongs to a specific feature. Route your questions to the correct feature.
+
+${gapsWithFeatureKeys.map(g => `- Feature "${g.featureName}" (featureKey: "${g.featureKey}"): ${g.gap}`).join('\n')}
+
 ## Critical Gaps Identified:
 ${gaps.map((g: string, i: number) => `${i + 1}. ${g}`).join('\n')}
 
 ## Recommendations:
 ${recommendations.map((r: string, i: number) => `${i + 1}. ${r}`).join('\n')}
-
+${previousAnswersSummary ? `
+## Previous Cycle Answers (DO NOT re-ask these - they are already captured)
+${previousAnswersSummary}
+` : ''}
 ## Your Task
 Generate 2-3 targeted follow-up questions for EACH critical gap.
 
 MANDATORY REQUIREMENTS:
-1. Every question MUST have an "options" array with 3-4 choices
-2. Options must be concrete and specific (not vague like "Option A")
-3. Set "allowMultiSelect": true when multiple options can apply, false when only one makes sense
-4. Questions should be in simple language for non-technical business users
+1. Every question MUST have a "featureKey" field matching one of the feature keys listed above
+2. Every question MUST have an "options" array with 3-4 choices
+3. Options must be concrete and specific (not vague like "Option A")
+4. Set "allowMultiSelect": true when multiple options can apply, false when only one makes sense
+5. Questions should be in simple language for non-technical business users
+6. Do NOT re-ask anything already answered in previous cycles
 
-Return ONLY a JSON array. Every object MUST have: id, gap, question, context, territory, options, allowMultiSelect.
+Return ONLY a JSON array. Every object MUST have: id, featureKey, gap, question, context, territory, options, allowMultiSelect.
 
-REMEMBER: No options = invalid response. Include options for EVERY question.`;
+REMEMBER: No options = invalid response. No featureKey = invalid response. Include BOTH for EVERY question.`;
 
       const questionResponse = await anthropic.messages.create({
         model: 'claude-sonnet-4-20250514',
@@ -452,6 +507,7 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
 
                 // Ensure required string fields have defaults
                 q.id = q.id || `q_${idx + 1}`;
+                q.featureKey = q.featureKey || undefined;  // Preserve featureKey from AI response
                 q.gap = q.gap || 'General clarification';
                 q.context = q.context || '';
                 q.territory = q.territory || 'clarifications';
@@ -466,7 +522,6 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
     }
 
     // Build validation state
-    const existingState = solution.validation_state as ValidationState | null;
     const cycleNumber = (existingState?.cycles?.length || 0) + 1;
 
     const newCycle: ValidationCycle = {
@@ -514,7 +569,7 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
       },
       specs: {
         totalQuestions: specs.totalQuestions,
-        featuresCount: Object.keys(specs.features).length,
+        featuresCount: realFeatures.length,
         status: specs.status
       }
     });

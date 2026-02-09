@@ -264,40 +264,55 @@ export async function POST(
     } | null;
 
     if (agentState?.specs) {
-      // Add follow-up answers to specs under a special feature
-      const followUpFeatureKey = `follow_up_cycle_${updatedCycle.cycleNumber}`;
+      // Route follow-up answers to ORIGINAL features when featureKey is available
+      // Legacy fallback: store in follow_up_cycle_N when no featureKey
+      let legacyFallbackKey: string | null = null;
 
-      if (!agentState.specs.features[followUpFeatureKey]) {
-        agentState.specs.features[followUpFeatureKey] = {
-          name: `Follow-up Clarifications (Cycle ${updatedCycle.cycleNumber})`,
-          territories: {},
-          questionCount: 0,
-        };
-      }
-
-      // Add answers to appropriate territories
       for (const answer of answers) {
         const question = updatedQuestions.find(q => q.id === answer.questionId);
-        if (question) {
-          const territory = question.territory || 'clarifications';
+        if (!question) continue;
 
-          if (!agentState.specs.features[followUpFeatureKey].territories[territory]) {
-            agentState.specs.features[followUpFeatureKey].territories[territory] = {
-              questions: [],
-            };
+        const territory = question.territory || 'clarifications';
+        const targetFeatureKey = question.featureKey;
+
+        if (targetFeatureKey && agentState.specs.features[targetFeatureKey]) {
+          // Route to original feature — this fills the actual gap
+          const feature = agentState.specs.features[targetFeatureKey];
+          if (!feature.territories[territory]) {
+            feature.territories[territory] = { questions: [] };
           }
-
-          agentState.specs.features[followUpFeatureKey].territories[territory].questions.push({
+          feature.territories[territory].questions.push({
+            q: question.question,
+            a: answer.answer,
+          });
+          feature.questionCount++;
+        } else {
+          // Legacy fallback: no featureKey or feature not found — use follow_up_cycle_N
+          if (!legacyFallbackKey) {
+            legacyFallbackKey = `follow_up_cycle_${updatedCycle.cycleNumber}`;
+            if (!agentState.specs.features[legacyFallbackKey]) {
+              agentState.specs.features[legacyFallbackKey] = {
+                name: `Follow-up Clarifications (Cycle ${updatedCycle.cycleNumber})`,
+                territories: {},
+                questionCount: 0,
+              };
+            }
+          }
+          const fallbackFeature = agentState.specs.features[legacyFallbackKey];
+          if (!fallbackFeature.territories[territory]) {
+            fallbackFeature.territories[territory] = { questions: [] };
+          }
+          fallbackFeature.territories[territory].questions.push({
             q: `[Gap: ${question.gap}] ${question.question}`,
             a: answer.answer,
           });
+          fallbackFeature.questionCount++;
+        }
 
-          agentState.specs.features[followUpFeatureKey].questionCount++;
-          agentState.specs.totalQuestions++;
-          // Keep answeredCount in sync with totalQuestions
-          if (agentState.answeredCount !== undefined) {
-            agentState.answeredCount++;
-          }
+        agentState.specs.totalQuestions++;
+        // Keep answeredCount in sync with totalQuestions
+        if (agentState.answeredCount !== undefined) {
+          agentState.answeredCount++;
         }
       }
 

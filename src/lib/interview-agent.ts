@@ -324,7 +324,13 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
     md += `---\n\n`;
   }
 
-  for (const [featureKey, feature] of Object.entries(specs.features)) {
+  // Render real features (skip synthetic follow_up_cycle_* features)
+  const realFeatureEntries = Object.entries(specs.features)
+    .filter(([key]) => !key.startsWith('follow_up_cycle_'));
+  const followUpEntries = Object.entries(specs.features)
+    .filter(([key]) => key.startsWith('follow_up_cycle_'));
+
+  for (const [, feature] of realFeatureEntries) {
     md += `## Feature: ${feature.name}\n`;
     md += `Questions answered: ${feature.questionCount}\n\n`;
 
@@ -336,6 +342,26 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
           md += `  **A:** ${qa.a}\n`;
         }
         md += `\n`;
+      }
+    }
+    md += `---\n\n`;
+  }
+
+  // Render legacy follow-up cycle data in a separate section (if any)
+  if (followUpEntries.length > 0) {
+    md += `## Supplementary Clarifications\n\n`;
+    md += `_These answers were collected during validation cycles to fill coverage gaps._\n\n`;
+    for (const [, feature] of followUpEntries) {
+      md += `### ${feature.name}\n`;
+      for (const [territory, data] of Object.entries(feature.territories)) {
+        if (data.questions.length > 0) {
+          md += `#### ${formatTerritoryName(territory)}\n`;
+          for (const qa of data.questions) {
+            md += `- **Q:** ${qa.q}\n`;
+            md += `  **A:** ${qa.a}\n`;
+          }
+          md += `\n`;
+        }
       }
     }
     md += `---\n\n`;
@@ -517,7 +543,10 @@ export function specsToContext(specs: SolutionSpecs): string {
 
   let context = `\n---\n## Current Specs (${specs.totalQuestions} questions captured)\n\n`;
 
+  // Only show real features in context (skip synthetic follow_up_cycle_* features)
   for (const [featureKey, feature] of Object.entries(specs.features)) {
+    if (featureKey.startsWith('follow_up_cycle_')) continue;
+
     const coveredTerritories = Object.keys(feature.territories);
     const allTerritories = ['true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path', 'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'];
     const missingTerritories = allTerritories.filter(t => !coveredTerritories.includes(t));
@@ -551,7 +580,10 @@ export function specsToClientSummary(specs: SolutionSpecs): string {
   }
   summary += `\n`;
 
-  const featureList = Object.values(specs.features);
+  // Filter out synthetic follow_up_cycle_* features from client summary
+  const featureList = Object.entries(specs.features)
+    .filter(([key]) => !key.startsWith('follow_up_cycle_'))
+    .map(([, val]) => val);
   if (featureList.length === 0) {
     return summary + `_Interview in progress..._\n`;
   }
