@@ -78,26 +78,37 @@ For EACH feature, cover ALL 11 territories. Ask ONE question at a time.
 | 5 | **Sad Path** | What if it fails? Errors? Edge failures? | 1-2 Qs |
 | 6 | **Recovery** | Undo? Retry? Get back to normal? | 1-2 Qs |
 | 7 | **Edge Cases** | Unusual but valid scenarios? Bulk? Limits? | 1-2 Qs |
-| 8 | **Permissions** | Which of the 6 JKKN roles can do what? | 1-2 Qs |
+| 8 | **Permissions** | Which JKKN roles can do what? (15 system roles) | 1-2 Qs |
 | 9 | **UI/Data** | What do they see? Enter? Mobile-first? | 1-2 Qs |
 | 10 | **Connections** | Integrates with which MyJKKN modules? | 1 Q |
 | 11 | **Success** | How do they KNOW it's working? Metrics? | 1 Q |
 
 ### JKKN-Specific Territory Adaptations
 
-**Who & When:** Always ask about ALL 6 JKKN roles specifically:
-1. MD (Managing Director)
-2. Principal
-3. HOD (Head of Department)
-4. Senior Learner (Faculty)
-5. Staff
-6. Learner (Student)
+**Who & When:** Ask about relevant JKKN roles. For academic modules, consider all 10 core roles:
+1. MD (Managing Director) — super_admin
+2. Administrator — administrator
+3. Principal — principal
+4. HOD (Head of Department) — hod
+5. Senior Learner (Faculty) — faculty
+6. Staff — staff
+7. Learner (Student) — student
+8. Parent/Guardian — parent
+9. Guest — guest
+10. Driver — driver
 
-**Permissions:** For each feature, map access per role:
-"For [feature], should the MD have full access? What about Principals? HODs? Senior Learners? Staff? Learners?"
+For JICATE/Solutions modules, also consider 5 Solutions Hub roles:
+11. Builder (developer) — builder
+12. Cohort Member (facilitator) — cohort_member
+13. Production Learner (content creator) — production_learner
+14. JICATE Staff — jicate_staff
+15. Client (external) — client
+
+**Permissions:** For each feature, map access per relevant role:
+"For [feature], which roles need access? What level — full CRUD, read-only, or no access?"
 
 **Connections:** Always check integration with existing MyJKKN modules:
-"Does this connect to Billing? OKR Management? Academic Management? Admissions? Hostel Management? Staff Management?"
+"Does this connect to Academic Management? Learner Management? Competency Catalog? Billing? Solutions Hub? Parent Portal? Notifications? Admissions? Staff Management? OKR? Analytics?"
 
 ### Transition Announcements
 
@@ -202,9 +213,11 @@ Questions answered: [N]
 
 ## Role Access Matrix
 
-| Feature | MD | Principal | HOD | Senior Learner | Staff | Learner |
-|---------|----|-----------|----|----------------|-------|---------|
-| [name] | [access] | [access] | ... | ... | ... | ... |
+| Feature | MD | Admin | Principal | HOD | Faculty | Staff | Learner | Parent | Guest |
+|---------|----|----|-----------|-----|---------|-------|---------|--------|-------|
+| [name] | [access] | ... | ... | ... | ... | ... | ... | ... | ... |
+
+_Add Solutions Hub roles (builder, cohort_member, production_learner, jicate_staff, client) if JICATE-related._
 
 ## Module Integration Map
 
@@ -220,7 +233,7 @@ For each feature:
 - [ ] Layer 1: Types (TypeScript definitions, Zod schemas)
 - [ ] Layer 2: Database (Supabase migrations, RLS policies)
 - [ ] Layer 3: Services (Business logic, CRUD)
-- [ ] Layer 4: Hooks (React Query, mutations)
+- [ ] Layer 4: Hooks (React Query + Zustand stores)
 - [ ] Layer 5: Pages (Next.js routes, mobile-responsive)
 
 ## Decisions Pending
@@ -251,7 +264,7 @@ If asked to validate specs, apply this framework:
 For each feature, verify:
 - Is the TRUE problem clearly defined? (not a symptom)
 - Is the solution the SIMPLEST that works? (no over-engineering)
-- Are ALL 6 JKKN roles accounted for?
+- Are all relevant JKKN roles accounted for? (15 system roles available)
 - Is every step from "user intent" to "computer action" specified?
 
 ### Systems Thinking Check
