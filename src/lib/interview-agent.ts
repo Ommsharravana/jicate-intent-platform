@@ -986,6 +986,9 @@ export function validationSpecsToReport(
         for (const qa of data.questions) {
           md += `- **Q:** ${qa.q}\n`;
           md += `  **A:** ${qa.a}\n`;
+          if (qa.imageUrl) {
+            md += `  ![User attachment](${qa.imageUrl})\n`;
+          }
         }
         md += `\n`;
       }
@@ -2018,7 +2021,7 @@ export async function* continueInterview(
 
   // Add the tool result with specs context for adaptive questioning
   // If an image was attached, send it as multimodal content so Claude can see it
-  const toolResultContent = imageUrl
+  const toolResultContent: Anthropic.Messages.ToolResultBlockParam['content'] = imageUrl
     ? [
         { type: 'image' as const, source: { type: 'url' as const, url: imageUrl } },
         { type: 'text' as const, text: `User answered: "${answer}" and attached the image above. Briefly acknowledge what you see in the image, then ask "What about this resonates with you?" to extract their intent. Use the visual context to ask sharper follow-up questions.${specsContext}` },
@@ -2030,7 +2033,7 @@ export async function* continueInterview(
     content: [{
       type: 'tool_result',
       tool_use_id: questionId,
-      content: toolResultContent as any,
+      content: toolResultContent,
     }],
   });
 

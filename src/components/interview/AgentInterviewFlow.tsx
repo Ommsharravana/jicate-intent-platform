@@ -1149,6 +1149,7 @@ export function AgentInterviewFlow({
           {/* Image Upload */}
           {sessionToken && (
             <ImageUpload
+              key={currentQuestion.id}
               solutionSlug={solutionSlug}
               sessionToken={sessionToken}
               onImageUploaded={(url) => setAttachedImageUrl(url)}

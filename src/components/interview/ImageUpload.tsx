@@ -12,6 +12,7 @@ interface ImageUploadProps {
 }
 
 const HIGH_VALUE_TERRITORIES = ['what_they_see', 'happy_path', 'current_state'];
+const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 export default function ImageUpload({
   solutionSlug,
@@ -76,8 +77,10 @@ export default function ImageUpload({
     e.preventDefault();
     setIsDragging(false);
     const file = e.dataTransfer.files[0];
-    if (file && file.type.startsWith('image/')) {
+    if (file && ACCEPTED_TYPES.includes(file.type)) {
       uploadFile(file);
+    } else if (file) {
+      setError('Please drop a PNG, JPEG, WebP, or GIF image.');
     }
   }, [uploadFile]);
 
@@ -154,7 +157,6 @@ export default function ImageUpload({
           ref={fileInputRef}
           type="file"
           accept="image/png,image/jpeg,image/webp,image/gif"
-          capture="environment"
           onChange={handleFileSelect}
           className="hidden"
         />

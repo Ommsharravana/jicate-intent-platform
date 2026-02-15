@@ -3,13 +3,46 @@ import { NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase';
 import { getSessionBySolutionIdWithToken, getSolutionBySlug } from '@/lib/db';
 
-const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'];
 const MAX_SIZE = 10 * 1024 * 1024; // 10MB
+
+// Map MIME type to file extension (source of truth — never trust filename)
+const MIME_TO_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+// Magic bytes for each image type (first N bytes)
+const MAGIC_BYTES: Array<{ mime: string; bytes: number[] }> = [
+  { mime: 'image/png', bytes: [0x89, 0x50, 0x4E, 0x47] },        // \x89PNG
+  { mime: 'image/jpeg', bytes: [0xFF, 0xD8, 0xFF] },              // JPEG SOI
+  { mime: 'image/gif', bytes: [0x47, 0x49, 0x46] },               // GIF
+  { mime: 'image/webp', bytes: [0x52, 0x49, 0x46, 0x46] },        // RIFF (WebP)
+];
 
 function extractBearerToken(request: Request): string | null {
   const authHeader = request.headers.get('Authorization');
   if (!authHeader?.startsWith('Bearer ')) return null;
   return authHeader.slice(7);
+}
+
+function detectImageType(header: Uint8Array): string | null {
+  for (const { mime, bytes } of MAGIC_BYTES) {
+    if (bytes.every((b, i) => header[i] === b)) {
+      // WebP needs additional check: bytes 8-11 must be "WEBP"
+      if (mime === 'image/webp') {
+        const webpSig = [0x57, 0x45, 0x42, 0x50]; // "WEBP"
+        if (header.length >= 12 && webpSig.every((b, i) => header[8 + i] === b)) {
+          return mime;
+        }
+        continue; // RIFF but not WebP (could be AVI, WAV, etc.)
+      }
+      return mime;
+    }
+  }
+  return null;
 }
 
 export async function POST(request: Request) {
@@ -39,10 +72,10 @@ export async function POST(request: Request) {
     );
   }
 
-  // Validate file type
-  if (!ALLOWED_TYPES.includes(file.type)) {
+  // Validate declared MIME type
+  if (!MIME_TO_EXT[file.type]) {
     return NextResponse.json(
-      { error: `Invalid file type. Allowed: ${ALLOWED_TYPES.join(', ')}` },
+      { error: `Invalid file type. Allowed: PNG, JPEG, WebP, GIF` },
       { status: 400 }
     );
   }
@@ -51,6 +84,16 @@ export async function POST(request: Request) {
   if (file.size > MAX_SIZE) {
     return NextResponse.json(
       { error: 'File too large. Maximum size is 10MB.' },
+      { status: 400 }
+    );
+  }
+
+  // Validate actual file content via magic bytes (don't trust client MIME type)
+  const headerBytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const detectedType = detectImageType(headerBytes);
+  if (!detectedType) {
+    return NextResponse.json(
+      { error: 'File content does not match a supported image format.' },
       { status: 400 }
     );
   }
@@ -66,8 +109,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid session or token' }, { status: 401 });
   }
 
-  // Generate file path
-  const ext = file.name.split('.').pop() || 'png';
+  // Derive extension from detected MIME type (never trust filename)
+  const ext = MIME_TO_EXT[detectedType];
   const timestamp = Date.now();
   const filePath = `${solutionSlug}/${session.id}/${timestamp}.${ext}`;
 
@@ -76,7 +119,7 @@ export async function POST(request: Request) {
   const { error: uploadError } = await supabase.storage
     .from('interview-images')
     .upload(filePath, file, {
-      contentType: file.type,
+      contentType: detectedType,
       upsert: true,
     });
 
