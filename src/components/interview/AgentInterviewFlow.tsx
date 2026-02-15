@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
+import ImageUpload from '@/components/interview/ImageUpload';
 
 interface QuestionOption {
   label: string;
@@ -204,6 +205,8 @@ export function AgentInterviewFlow({
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [confidence, setConfidence] = useState<'must_have' | 'nice_to_have' | 'not_sure'>('must_have');
   const [detailsText, setDetailsText] = useState('');
+  const [attachedImageUrl, setAttachedImageUrl] = useState<string | null>(null);
+  const [isImageUploading, setIsImageUploading] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [answeredCount, setAnsweredCount] = useState(initialSession?.answeredQuestions || 0);
@@ -406,6 +409,7 @@ export function AgentInterviewFlow({
           customText: detailsText.trim() || undefined,
           confidence,
           round,
+          imageUrl: attachedImageUrl || undefined,
         }),
       });
 
@@ -419,6 +423,7 @@ export function AgentInterviewFlow({
       setSelectedOptions([]);
       setConfidence('must_have');
       setDetailsText('');
+      setAttachedImageUrl(null);
 
       // Update client summary after each answer
       if (data.clientSummary) {
@@ -1141,10 +1146,22 @@ export function AgentInterviewFlow({
             />
           </div>
 
+          {/* Image Upload */}
+          {sessionToken && (
+            <ImageUpload
+              solutionSlug={solutionSlug}
+              sessionToken={sessionToken}
+              onImageUploaded={(url) => setAttachedImageUrl(url)}
+              onImageRemoved={() => setAttachedImageUrl(null)}
+              onUploadingChange={setIsImageUploading}
+              territory={currentQuestion.territory}
+            />
+          )}
+
           <div className="flex justify-end pt-4">
             <Button
               onClick={handleSubmitAnswer}
-              disabled={isLoading || !canSubmit}
+              disabled={isLoading || isImageUploading || !canSubmit}
             >
               {isLoading ? 'Thinking...' : 'Continue'}
             </Button>

@@ -80,7 +80,7 @@ export interface FeatureSpec {
 }
 
 export interface TerritoryData {
-  questions: Array<{ q: string; a: string }>;
+  questions: Array<{ q: string; a: string; imageUrl?: string }>;
 }
 
 // Message types for storage
@@ -343,6 +343,9 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
         for (const qa of data.questions) {
           md += `- **Q:** ${qa.q}\n`;
           md += `  **A:** ${qa.a}\n`;
+          if (qa.imageUrl) {
+            md += `  ![User attachment](${qa.imageUrl})\n`;
+          }
         }
         md += `\n`;
       }
@@ -362,6 +365,9 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
           for (const qa of data.questions) {
             md += `- **Q:** ${qa.q}\n`;
             md += `  **A:** ${qa.a}\n`;
+            if (qa.imageUrl) {
+              md += `  ![User attachment](${qa.imageUrl})\n`;
+            }
           }
           md += `\n`;
         }
@@ -565,7 +571,7 @@ export function specsToContext(specs: SolutionSpecs): string {
     // Show key answers for context
     for (const [territory, data] of Object.entries(feature.territories)) {
       for (const qa of data.questions) {
-        context += `- [${territory}] ${qa.a}\n`;
+        context += `- [${territory}] ${qa.a}${qa.imageUrl ? ' [image attached]' : ''}\n`;
       }
     }
     context += `\n`;
@@ -832,7 +838,24 @@ Each question you ask will be recorded with:
 - Question text
 - User's answer
 
-This builds specs.md in real-time. Focus on asking good questions, not on output format.`;
+This builds specs.md in real-time. Focus on asking good questions, not on output format.
+
+## Image Attachments
+
+Users may optionally attach images (sketches, screenshots, mockups, workflow diagrams) with their answers.
+
+When you receive an image with an answer:
+1. **Briefly acknowledge** what you see in the image (1 sentence)
+2. **Ask "What about this resonates with you?"** — is it the layout, the workflow, the data shown, or something else?
+3. **Use the visual info** to ask sharper, more specific follow-up questions
+4. **Never require images** — they are always supplementary to the text answer
+
+Images are most common during these territories:
+- **what_they_see (UI/Data)**: Screenshots of existing tools, sketches of desired layouts
+- **happy_path**: Workflow diagrams, step-by-step sketches
+- **current_state**: Photos of current manual processes, screenshots of existing tools
+
+Encourage rough sketches over polished mockups — a phone photo of a napkin sketch is perfect.`;
 
 const VALIDATION_INTERVIEW_SYSTEM_PROMPT = `You are an expert validation interviewer. You have access to the ORIGINAL SPECS (what the user wanted) and the BUILD REPORT (what was actually built).
 
@@ -1934,7 +1957,8 @@ export async function* continueInterview(
   questionId: string,
   template: string = 'generic',
   validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null },
-  userContext?: UserContext | null
+  userContext?: UserContext | null,
+  imageUrl?: string
 ): AsyncGenerator<InterviewMessage> {
   // Verify the question ID matches
   if (state.pendingToolUseId !== questionId) {
@@ -1969,6 +1993,7 @@ export async function* continueInterview(
     state.specs.features[featureKey].territories[state.currentTerritory].questions.push({
       q: state.lastQuestion,
       a: answer,
+      ...(imageUrl && { imageUrl }),
     });
 
     // Update counts
@@ -1992,12 +2017,20 @@ export async function* continueInterview(
   const specsContext = specsToContext(state.specs);
 
   // Add the tool result with specs context for adaptive questioning
+  // If an image was attached, send it as multimodal content so Claude can see it
+  const toolResultContent = imageUrl
+    ? [
+        { type: 'image' as const, source: { type: 'url' as const, url: imageUrl } },
+        { type: 'text' as const, text: `User answered: "${answer}" and attached the image above. Briefly acknowledge what you see in the image, then ask "What about this resonates with you?" to extract their intent. Use the visual context to ask sharper follow-up questions.${specsContext}` },
+      ]
+    : `User answered: "${answer}"${specsContext}`;
+
   state.messages.push({
     role: 'user',
     content: [{
       type: 'tool_result',
       tool_use_id: questionId,
-      content: `User answered: "${answer}"${specsContext}`,
+      content: toolResultContent as any,
     }],
   });
 

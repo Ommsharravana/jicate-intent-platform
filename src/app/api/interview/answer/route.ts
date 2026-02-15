@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { solutionSlug, questionId, answer, customText, confidence } = body;
+  const { solutionSlug, questionId, answer, customText, confidence, imageUrl } = body;
 
   if (!solutionSlug || !questionId || !answer) {
     return NextResponse.json(
@@ -93,7 +93,7 @@ export async function POST(request: Request) {
   let updatedState: AgentState | null = null;
 
   try {
-    for await (const message of continueInterview(agentState, fullAnswer, questionId, solution.template || 'generic', validationContext, userContext)) {
+    for await (const message of continueInterview(agentState, fullAnswer, questionId, solution.template || 'generic', validationContext, userContext, imageUrl)) {
       messages.push(message);
 
       // Capture updated state
