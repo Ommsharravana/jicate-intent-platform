@@ -30,12 +30,14 @@ export async function POST(request: Request) {
 
   // Validate imageUrl: must match our exact Supabase storage URL pattern, or undefined
   // Pattern: {supabase_url}/storage/v1/object/public/interview-images/{slug}/{uuid}/{timestamp}.{ext}
-  const SUPABASE_IMAGE_PATTERN = new RegExp(
-    `^${process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/storage/v1/object/public/interview-images/[a-z0-9_-]+/[a-f0-9-]+/\\d+\\.[a-z0-9]+$`
-  );
-  const imageUrl = (typeof rawImageUrl === 'string' && SUPABASE_IMAGE_PATTERN.test(rawImageUrl))
-    ? rawImageUrl
-    : undefined;
+  const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  let imageUrl: string | undefined;
+  if (typeof rawImageUrl === 'string' && SUPABASE_URL) {
+    const SUPABASE_IMAGE_PATTERN = new RegExp(
+      `^${SUPABASE_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/storage/v1/object/public/interview-images/[a-z0-9_-]+/[a-f0-9-]+/\\d+\\.[a-z0-9]+$`
+    );
+    imageUrl = SUPABASE_IMAGE_PATTERN.test(rawImageUrl) ? rawImageUrl : undefined;
+  }
 
   // Validate session token
   const sessionToken = extractBearerToken(request);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 
 interface ImageUploadProps {
   solutionSlug: string;
@@ -13,6 +13,7 @@ interface ImageUploadProps {
 
 const HIGH_VALUE_TERRITORIES = ['what_they_see', 'happy_path', 'current_state'];
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB — must match server-side MAX_SIZE
 
 export default function ImageUpload({
   solutionSlug,
@@ -27,6 +28,14 @@ export default function ImageUpload({
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  // Abort any in-flight upload on unmount
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const isHighValueTerritory = territory && HIGH_VALUE_TERRITORIES.includes(territory);
 
@@ -35,6 +44,21 @@ export default function ImageUpload({
     : 'Attach an image (optional)';
 
   const uploadFile = useCallback(async (file: File) => {
+    // Client-side validation (instant feedback before network round-trip)
+    if (!ACCEPTED_TYPES.includes(file.type)) {
+      setError('Please select a PNG, JPEG, WebP, or GIF image.');
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      setError('File too large. Maximum size is 10MB.');
+      return;
+    }
+
+    // Cancel any existing upload
+    abortControllerRef.current?.abort();
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
     setError(null);
     setIsUploading(true);
     onUploadingChange?.(true);
@@ -48,6 +72,7 @@ export default function ImageUpload({
         method: 'POST',
         headers: { 'Authorization': `Bearer ${sessionToken}` },
         body: formData,
+        signal: abortController.signal,
       });
 
       const data = await response.json();
@@ -59,6 +84,8 @@ export default function ImageUpload({
       setImageUrl(data.imageUrl);
       onImageUploaded(data.imageUrl);
     } catch (err) {
+      // Silently ignore abort errors (component unmounted or new upload started)
+      if (err instanceof Error && err.name === 'AbortError') return;
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setIsUploading(false);
@@ -137,10 +164,24 @@ export default function ImageUpload({
   return (
     <div className="pt-1">
       <div
+        role="button"
+        tabIndex={0}
         onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-        onDragLeave={() => setIsDragging(false)}
+        onDragLeave={(e) => {
+          // Only clear dragging if leaving the drop zone entirely (not entering a child)
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setIsDragging(false);
+          }
+        }}
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
+        aria-label={hintText}
         className={`flex items-center gap-2 p-2.5 rounded-lg border-2 border-dashed cursor-pointer transition-colors ${
           isDragging
             ? 'border-blue-400 bg-blue-50'

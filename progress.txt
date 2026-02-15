@@ -1,5 +1,49 @@
 # Intent Interview Platform - Progress Log
 
+## Session: 2026-02-15
+
+### Feature: Optional Image Upload During Interviews
+
+---
+
+**Image Upload Feature — Complete**
+
+1. **Feature**: Users can optionally attach images (sketches, screenshots, mockups, workflow diagrams) during interviews
+2. **FST Analysis**: Images reduce intent-to-action gap ~15-20% in 3 of 11 territories (UI/Data, Happy Path, Current State). Images treated as conversation starters, not specifications.
+
+3. **New Files Created**:
+   - `src/components/interview/ImageUpload.tsx` — Drag-drop/file-select upload with preview, territory-aware hints
+   - `src/app/api/interview/upload-image/route.ts` — Server endpoint with magic byte validation, MIME-to-ext mapping
+
+4. **Files Modified**:
+   - `src/lib/interview-agent.ts` — Multimodal tool_result, imageUrl in specs, system prompt guidance
+   - `src/components/interview/AgentInterviewFlow.tsx` — ImageUpload wired in, key-based remount, upload-blocking
+   - `src/app/api/interview/answer/route.ts` — Regex URL validation, imageUrl passthrough
+
+5. **Security Hardening (3 review passes)**:
+   - Magic byte validation (PNG/JPEG/GIF/WebP header detection)
+   - Strict regex URL validation (prevents markdown injection)
+   - Extension derived from detected MIME type, never from filename
+   - Proper Anthropic SDK typing (no `as any` casts)
+   - Mobile UX: removed `capture="environment"` (allows photo library)
+   - Client-side drop validation matches server-side types
+
+6. **How It Works**:
+   - Territory-aware hints: "Got a sketch or screenshot?" for high-value territories
+   - Image uploaded to Supabase Storage `interview-images` bucket
+   - Sent to Claude via multimodal tool_result (image + text)
+   - Claude acknowledges image and asks "What about this resonates?"
+   - imageUrl stored in specs JSONB, rendered as `![User attachment](url)` in markdown
+
+7. **Commits**:
+   - `9bb9725` — feat: Add optional image upload during interviews
+   - `ecfcfd7` — fix: Harden image upload security and fix bugs
+
+8. **Build Status**: PASSING
+9. **Deployed**: Pushed to production
+
+---
+
 ## Session: 2026-02-09
 
 ### Architectural Fix: Broken Follow-up Feedback Loop

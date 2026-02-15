@@ -81,9 +81,9 @@ export async function POST(request: Request) {
   }
 
   // Validate file size
-  if (file.size > MAX_SIZE) {
+  if (file.size === 0 || file.size > MAX_SIZE) {
     return NextResponse.json(
-      { error: 'File too large. Maximum size is 10MB.' },
+      { error: file.size === 0 ? 'File is empty.' : 'File too large. Maximum size is 10MB.' },
       { status: 400 }
     );
   }
@@ -112,7 +112,7 @@ export async function POST(request: Request) {
   // Derive extension from detected MIME type (never trust filename)
   const ext = MIME_TO_EXT[detectedType];
   const timestamp = Date.now();
-  const filePath = `${solutionSlug}/${session.id}/${timestamp}.${ext}`;
+  const filePath = `${solution.slug}/${session.id}/${timestamp}.${ext}`;
 
   // Upload to Supabase Storage
   const supabase = createServerClient();
