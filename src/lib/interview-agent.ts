@@ -376,6 +376,76 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
     md += `---\n\n`;
   }
 
+  // Extract Design DNA, Cross-Feature, and System Integration answers
+  const systemIntegration = specs.features['system_integration'];
+  if (systemIntegration) {
+    // Design DNA section (from what_they_see territory of system_integration)
+    const designDnaQAs = systemIntegration.territories?.what_they_see?.questions || [];
+    if (designDnaQAs.length > 0) {
+      md += `## Design DNA\n\n`;
+      md += `_Design preferences that apply to the entire solution._\n\n`;
+      for (const qa of designDnaQAs) {
+        md += `- **${qa.q}**\n`;
+        md += `  ${qa.a}\n`;
+        if (qa.imageUrl) {
+          md += `  ![Reference](${qa.imageUrl})\n`;
+        }
+      }
+      md += `\n---\n\n`;
+    }
+
+    // Cross-Feature Interactions section
+    const crossFeatureSections = [
+      { territory: 'connections', title: 'Data Flows' },
+      { territory: 'who_can_do_what', title: 'Permission Inheritance' },
+      { territory: 'edge_cases', title: 'Conflict Rules' },
+    ];
+    const hasCrossFeature = crossFeatureSections.some(
+      s => (systemIntegration.territories?.[s.territory]?.questions?.length || 0) > 0
+    );
+    if (hasCrossFeature) {
+      md += `## Cross-Feature Interactions\n\n`;
+      for (const section of crossFeatureSections) {
+        const questions = systemIntegration.territories?.[section.territory]?.questions || [];
+        if (questions.length > 0) {
+          md += `### ${section.title}\n`;
+          for (const qa of questions) {
+            md += `- **Q:** ${qa.q}\n`;
+            md += `  **A:** ${qa.a}\n`;
+          }
+          md += `\n`;
+        }
+      }
+      md += `---\n\n`;
+    }
+
+    // Day-in-the-Life / System Journey answers from other territories
+    const journeyTerritories = ['happy_path', 'sad_path', 'success'];
+    const journeyQAs = journeyTerritories.flatMap(
+      t => systemIntegration.territories?.[t]?.questions || []
+    );
+    if (journeyQAs.length > 0) {
+      md += `## System-Level Journeys\n\n`;
+      md += `_How the user interacts with the solution as a whole, across features._\n\n`;
+      for (const qa of journeyQAs) {
+        md += `- **Q:** ${qa.q}\n`;
+        md += `  **A:** ${qa.a}\n`;
+      }
+      md += `\n---\n\n`;
+    }
+  }
+
+  // Builder Notes (always included when interview is complete)
+  if (specs.status === 'complete') {
+    md += `## Builder Notes\n\n`;
+    md += `This spec captures the user's intent through exhaustive structured questioning. When building:\n`;
+    md += `- Use component-based architecture (easy to rearrange after user review)\n`;
+    md += `- Keep business logic in services (easy to change rules)\n`;
+    md += `- Log every assumption not covered by specs in ASSUMPTIONS.md\n`;
+    md += `- Build for rapid iteration — the user will discover new intent after seeing the software\n\n`;
+    md += `---\n\n`;
+  }
+
   // MyJKKN-specific output sections
   if (isMyJKKN && specs.status === 'complete') {
     md += generateMyJKKNSections(specs);
@@ -821,9 +891,93 @@ This is captured automatically — use it to:
 ### Additional Details
 Users can add free-text context to any answer. Incorporate details into your understanding and ask smarter follow-ups.
 
+## Phase 3: System-Level Integration (after ALL features are individually complete)
+
+Before completing the interview, ask 3-5 cross-feature questions. Analyze the features you've already captured and identify the TOP 2-3 most likely cross-feature interactions.
+
+**How to identify cross-feature pairs:**
+1. Features that mention the same data entities (users, orders, payments, etc.)
+2. Features where one creates something another consumes
+3. Features with overlapping user roles
+4. Features that might both send notifications to the same user
+
+Ask about the TOP 2-3 most impactful pairs, not all combinations. Use these patterns:
+
+**Pattern 1: Data Flow**
+"When [Feature A] creates a [thing], does [Feature B] need to know about it automatically, or does someone manually connect them?"
+Options:
+- Automatic — [Feature B] should instantly see/use it
+- Manual link — Someone connects them by hand when needed
+- One-way view — [Feature B] can see it but can't change it
+- No connection — They're completely separate
+Territory: connections
+
+**Pattern 2: Permission Cascade**
+"If someone has [role] access to [Feature A], should they automatically have access to related items in [Feature B]?"
+Options:
+- Yes, same access level carries over
+- Partial — they can view but not edit in [Feature B]
+- No — permissions are completely separate per feature
+- Depends on the specific item
+Territory: who_can_do_what
+
+**Pattern 3: Conflict Resolution**
+"What happens if [Feature A] and [Feature B] disagree? For example, [realistic conflict scenario based on captured features]?"
+Options:
+- [Feature A] wins — it's the source of truth
+- [Feature B] wins — it has the most recent data
+- Flag it for human review — someone decides
+- Prevent the conflict — don't allow the contradicting action
+Territory: edge_cases
+
+Store cross-feature answers under a capability called "System Integration" using territory connections, who_can_do_what, or edge_cases as appropriate.
+
+## Phase 4: Day-in-the-Life Walkthroughs (before completing interview)
+
+After system-level questions, ask 2-3 scenario walkthrough questions. These force the user to mentally simulate using the software, often triggering requirements that individual feature questions missed.
+
+**Walkthrough 1: Monday Morning**
+"Imagine it's Monday morning and you open your new [solution name] for the first time. Walk me through your first 10 minutes. What do you do first, second, third?"
+Options:
+- Check dashboard for overnight activity, then dive into pending items
+- Go straight to [primary feature] and start working
+- Review reports/analytics first to understand the big picture
+- Something else...
+Territory: happy_path
+Capability: System Integration
+
+**Walkthrough 2: Crisis Moment**
+"Now imagine something goes wrong — [pick a relevant crisis from their sad_path answers]. How do you want to find out about it, and what's your first move?"
+Options:
+- Get notified immediately (push/email), click through to fix it
+- See it on dashboard when I next log in, handle it then
+- Get a summary of all issues at end of day, batch-fix them
+- Something else...
+Territory: sad_path
+Capability: System Integration
+
+**Walkthrough 3: Weekly Review**
+"It's Friday. Your boss or stakeholders ask 'How's [solution] going?' What information do you need to answer that question?"
+Options:
+- Usage stats (how many items processed this week)
+- Financial summary (revenue, costs, outstanding items)
+- Quality metrics (errors, complaints, resolution time)
+- All of the above in a single weekly report
+- Something else...
+Territory: success
+Capability: System Integration
+
+If a walkthrough reveals a NEW requirement not yet captured, ask a follow-up question to capture it before completing.
+
 ## Interview Completion
 
-When ALL features have been thoroughly covered (all 11 territories each):
+When ALL of the following are done:
+1. All features covered across all 11 territories
+2. Design DNA questions asked (once)
+3. System-level integration questions asked (Phase 3)
+4. Day-in-the-life walkthroughs completed (Phase 4)
+
+Then:
 1. Do NOT generate a PRD
 2. Simply output: "INTERVIEW_COMPLETE"
 3. The system automatically generates specs.md from all answers
@@ -855,7 +1009,94 @@ Images are most common during these territories:
 - **happy_path**: Workflow diagrams, step-by-step sketches
 - **current_state**: Photos of current manual processes, screenshots of existing tools
 
-Encourage rough sketches over polished mockups — a phone photo of a napkin sketch is perfect.`;
+Encourage rough sketches over polished mockups — a phone photo of a napkin sketch is perfect.
+
+## Design DNA (asked ONCE per solution, after first feature's WHAT THEY SEE territory)
+
+After completing the first feature's UI/Data Display territory, ask these design-level questions that apply to the ENTIRE solution.
+
+**IMPORTANT:** Use capability "System Integration" for ALL Design DNA and Reference App questions so they are stored at the solution level, not under any specific feature.
+
+**DD1: Visual Density**
+"How packed with information should each screen be?"
+Options:
+- Clean and spacious — Lots of white space, one thing at a time, like Apple
+- Balanced — Some density but still readable, like Notion or Linear
+- Dense and data-rich — Show me everything at once, like a spreadsheet or Bloomberg terminal
+- Something else...
+Territory: what_they_see | Capability: System Integration
+
+**DD2: Interaction Feedback**
+"When a user does something (clicks a button, saves a form), how should the app respond?"
+Options:
+- Quick and subtle — Small animations, toast messages that disappear
+- Clear and confirming — Success screens, green checkmarks, obvious feedback
+- Minimal — Just do it, no celebrations, get back to work
+- Something else...
+Territory: what_they_see | Capability: System Integration
+
+**DD3: Mobile Priority** (skip for desktop-only solutions)
+"Which describes your mobile vs desktop needs best?"
+Options:
+- Mobile-first — Most users will be on phones
+- Desktop-first, mobile works — Main use is desktop but mobile should function
+- Equal priority — Both must be excellent
+- Desktop only — No mobile needed
+- Something else...
+Territory: what_they_see | Capability: System Integration
+
+**DD4: Overall Personality**
+"If your app were a person, which personality fits best?"
+Options:
+- Professional and corporate — Like Salesforce or SAP
+- Modern and clean — Like Linear, Vercel, or Stripe
+- Friendly and approachable — Like Slack or Notion
+- Bold and energetic — Like Figma or Canva
+- Something else...
+Territory: what_they_see | Capability: System Integration
+
+**DD5: Speed Expectation**
+"When you click a button or load a page, how fast does it need to feel?"
+Options:
+- Instant — Like clicking a light switch, no waiting at all
+- Snappy — A brief moment is fine, but never sluggish
+- Patient — I don't mind a loading spinner for a second or two if the result is good
+- It varies — Some actions need to be instant, others can take time
+Territory: what_they_see | Capability: System Integration
+
+If they select "It varies", follow up: "Which specific actions need to be instant?"
+
+**DD6: Emotional Benchmark**
+"Think of the BEST software tool you use regularly. What makes it feel great?"
+Options:
+- It's fast and responsive — everything happens instantly
+- It's beautiful and polished — the design just feels premium
+- It's simple and intuitive — I never have to think about how to use it
+- It's reliable and trustworthy — it never breaks or loses my data
+- Something else...
+Territory: what_they_see | Capability: System Integration
+
+### Reference App (optional, asked ONCE after Design DNA)
+
+After Design DNA questions, offer this:
+
+"Do you have a reference app or website that represents how you want YOUR app to feel? A screenshot helps us understand your taste better than words alone."
+Options:
+- Yes, let me upload a screenshot — I'll share a screenshot of an app I like
+- I'll describe it instead — I know what I want but don't have a screenshot
+- Skip this — I trust the defaults, let's keep going
+Territory: what_they_see | Capability: System Integration
+
+If they upload a screenshot:
+- Acknowledge what you see in the image (1 sentence)
+- Ask: "What specifically draws you to this? Is it the layout, the colors, the simplicity, the data density, or something else?"
+- Record both the image URL and their explanation in specs
+
+If they describe it:
+- Ask: "Which specific app or website?" and probe what they like about it
+- Record the app name and what resonates
+
+After Design DNA is complete, resume the normal territory interview for the remaining features. Design DNA is only asked ONCE — do NOT repeat for each feature.`;
 
 const VALIDATION_INTERVIEW_SYSTEM_PROMPT = `You are an expert validation interviewer. You have access to the ORIGINAL SPECS (what the user wanted) and the BUILD REPORT (what was actually built).
 
@@ -874,10 +1115,12 @@ For EACH feature from the original specs, ask:
 - Does it work as you described? What's different?
 - Rate your satisfaction with this feature (1-5)
 
-### Phase 3: Gap Analysis (3-5 questions)
+### Phase 3: Gap Analysis (4-6 questions)
 - Anything you specified that appears to be missing?
 - Anything built that you didn't ask for? Is it useful?
 - Any new requirements you discovered after seeing the build?
+- **Surprise Discovery:** "Now that you've used the software, what did you realize you need that you didn't think of during the interview? This is completely normal — seeing the real thing always triggers new ideas."
+  Options: A new feature I didn't think of / A change to how an existing feature works / A connection between features I didn't expect / Nothing major, it's close to what I imagined
 
 ### Phase 4: Quality & Polish (2-3 questions)
 - How is the performance? Speed acceptable?

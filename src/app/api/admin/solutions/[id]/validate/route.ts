@@ -259,6 +259,12 @@ Each feature should cover ALL 11 territories:
 10. Connections - External systems
 11. Success Criteria - How do we measure success?
 
+### Additional Coverage Areas (check if present)
+- **Design DNA**: Visual density, interaction feedback, mobile priority, personality, speed, reference app
+- **Cross-Feature Interactions**: Data flows, permission inheritance, conflict resolution between features
+- **System-Level Journeys**: Day-in-the-life walkthroughs (Monday morning, crisis, weekly review)
+- **Experience Requirements**: Performance targets, quality priorities derived from Design DNA
+
 ## Current Coverage
 Overall: ${coverage.overall}%
 Gaps identified: ${coverage.gaps.length > 0 ? coverage.gaps.join('; ') : 'None'}
