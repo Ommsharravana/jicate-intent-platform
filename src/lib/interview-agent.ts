@@ -101,6 +101,10 @@ export interface AgentState {
   totalOutputTokens: number;
 }
 
+// Feature key for solution-wide design preferences (Design DNA, Cross-Feature, Journeys).
+// Must match: "System Integration".toLowerCase().replace(/\s+/g, '_')
+const SYSTEM_INTEGRATION_KEY = 'system_integration';
+
 // =====================================================
 // SERVICE-SPECIFIC OUTPUT GENERATORS
 // =====================================================
@@ -377,7 +381,7 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
   }
 
   // Extract Design DNA, Cross-Feature, and System Integration answers
-  const systemIntegration = specs.features['system_integration'];
+  const systemIntegration = specs.features[SYSTEM_INTEGRATION_KEY];
   if (systemIntegration) {
     // Design DNA section (from what_they_see territory of system_integration)
     const designDnaQAs = systemIntegration.territories?.what_they_see?.questions || [];
@@ -412,6 +416,9 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
           for (const qa of questions) {
             md += `- **Q:** ${qa.q}\n`;
             md += `  **A:** ${qa.a}\n`;
+            if (qa.imageUrl) {
+              md += `  ![User attachment](${qa.imageUrl})\n`;
+            }
           }
           md += `\n`;
         }
@@ -430,6 +437,9 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
       for (const qa of journeyQAs) {
         md += `- **Q:** ${qa.q}\n`;
         md += `  **A:** ${qa.a}\n`;
+        if (qa.imageUrl) {
+          md += `  ![User attachment](${qa.imageUrl})\n`;
+        }
       }
       md += `\n---\n\n`;
     }
