@@ -662,6 +662,65 @@ export function specsToContext(specs: SolutionSpecs): string {
   return context;
 }
 
+// Generate structured JSON for AI tool consumption (spec-as-API)
+export function specsToStructuredJSON(
+  specs: SolutionSpecs,
+  validationState?: { currentScore: number; lastEvaluatedAt: string; cycles: unknown[] } | null,
+  specVersions?: { version: number; trigger: string; createdAt: string }[] | null
+): Record<string, unknown> {
+  // Filter out synthetic follow_up_cycle_* features
+  const realFeatures: Record<string, unknown> = {};
+  for (const [key, feature] of Object.entries(specs.features)) {
+    if (key.startsWith('follow_up_cycle_')) continue;
+    const territories: Record<string, unknown> = {};
+    for (const [territory, data] of Object.entries(feature.territories)) {
+      if (data.questions?.length > 0) {
+        territories[territory] = {
+          questions: data.questions.map(qa => ({
+            question: qa.q,
+            answer: qa.a,
+            imageUrl: qa.imageUrl || null,
+          })),
+        };
+      }
+    }
+    realFeatures[key] = {
+      name: feature.name,
+      questionCount: feature.questionCount,
+      territories,
+    };
+  }
+
+  return {
+    version: '1.0',
+    format: 'intent-spec',
+    solution: {
+      name: specs.solutionName,
+      template: specs.template || 'generic',
+      status: specs.status,
+      totalQuestions: specs.totalQuestions,
+      generatedAt: specs.generatedAt,
+      brief: specs.brief || null,
+    },
+    features: realFeatures,
+    validation: validationState ? {
+      currentScore: validationState.currentScore,
+      cyclesCompleted: validationState.cycles?.length || 0,
+      lastValidated: validationState.lastEvaluatedAt,
+    } : null,
+    versions: specVersions?.map(v => ({
+      version: v.version,
+      trigger: v.trigger,
+      createdAt: v.createdAt,
+    })) || [],
+    metadata: {
+      territories: [...VALID_TERRITORIES],
+      exportedAt: new Date().toISOString(),
+      platformVersion: '1.0',
+    },
+  };
+}
+
 // Generate client-friendly summary from specs
 export function specsToClientSummary(specs: SolutionSpecs): string {
   const isMyJKKN = specs.template?.startsWith('myjkkn-');

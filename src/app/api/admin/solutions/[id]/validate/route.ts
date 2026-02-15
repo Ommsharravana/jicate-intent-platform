@@ -1,10 +1,10 @@
 // AI Validation API - FST Analysis of Intent Capture + Iterative Question Generation
 import { NextResponse } from 'next/server';
-import { getSolutionById, saveValidationCost } from '@/lib/db';
+import { getSolutionById, saveValidationCost, updateSolutionField } from '@/lib/db';
 import { getServerSession, hasFullAccess } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
-import type { ValidationState, ValidationCycle, FollowUpQuestion } from '@/types/database';
+import type { ValidationState, ValidationCycle, FollowUpQuestion, SpecVersion } from '@/types/database';
 
 const ALL_TERRITORIES = [
   'true_goal',
@@ -203,6 +203,17 @@ export async function POST(
         error: 'No interview data to validate. Start the interview first.'
       }, { status: 400 });
     }
+
+    // Snapshot current specs before validation (for version tracking)
+    const currentVersions = (solution.spec_versions as SpecVersion[] | undefined) || [];
+    const nextVersion: SpecVersion = {
+      version: currentVersions.length + 1,
+      snapshot: JSON.parse(JSON.stringify(specs)),
+      trigger: currentVersions.length === 0 ? 'initial_complete' : 'validation_cycle',
+      cycleNumber: currentVersions.length === 0 ? undefined : ((solution.validation_state as ValidationState | null)?.cycles?.length || 0) + 1,
+      createdAt: new Date().toISOString(),
+    };
+    await updateSolutionField(id, 'spec_versions', [...currentVersions, nextVersion]);
 
     const coverage = calculateTerritoryCoverage(specs);
     const existingState = solution.validation_state as ValidationState | null;

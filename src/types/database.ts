@@ -226,6 +226,15 @@ export interface ValidationState {
   cycles: ValidationCycle[];
 }
 
+// Spec version snapshot - tracks how intent evolves over validation cycles
+export interface SpecVersion {
+  version: number;
+  snapshot: Record<string, unknown>;  // Full SolutionSpecs at this point in time
+  trigger: 'initial_complete' | 'validation_cycle' | 'amendment';
+  cycleNumber?: number;  // Which validation cycle triggered this snapshot
+  createdAt: string;
+}
+
 // Legacy: Deep dive questions (for backward compatibility during migration)
 export interface DeepDiveQuestionOption {
   label: string;
@@ -265,6 +274,7 @@ export interface Solution {
   validation_cost?: ValidationCost | null; // Cost from FST validation analysis
   spec_amendments: string | null; // Changes/additions after initial interview
   validation_state?: ValidationState | null; // Iterative validation state (score, cycles, questions)
+  spec_versions?: SpecVersion[]; // History of spec snapshots for tracking intent evolution
   deep_dive_questions?: DeepDiveData | null; // Legacy: deep dive questions (deprecated)
   builder_user_id: string | null; // Legacy: single builder (kept for backward compatibility)
   builder_user_ids?: string[]; // Multiple assigned builders (from junction table)

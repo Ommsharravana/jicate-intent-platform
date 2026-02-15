@@ -1490,20 +1490,43 @@ export default function AdminDashboard() {
                     <p className="text-sm text-gray-500">specs.md</p>
                   </div>
                   {specsContent && (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        const blob = new Blob([specsContent], { type: 'text/markdown' });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `specs-${selectedSolution.slug}.md`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                      }}
-                    >
-                      Download
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          const blob = new Blob([specsContent], { type: 'text/markdown' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `specs-${selectedSolution.slug}.md`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                      >
+                        Markdown
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={async () => {
+                          try {
+                            const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/specs?format=structured`);
+                            if (!res.ok) throw new Error('Failed to fetch');
+                            const data = await res.json();
+                            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = `specs-${selectedSolution.slug}.json`;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                          } catch {
+                            alert('Failed to download JSON specs');
+                          }
+                        }}
+                      >
+                        JSON
+                      </Button>
+                    </div>
                   )}
                 </div>
                 <div className="bg-gray-50 rounded-lg p-4 max-h-[60vh] overflow-y-auto">

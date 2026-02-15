@@ -900,6 +900,25 @@ export async function updateSolution(
   return data as Solution;
 }
 
+// Update a single field on a solution (for spec_versions, validation_state, etc.)
+export async function updateSolutionField(
+  solutionId: string,
+  field: string,
+  value: unknown
+): Promise<boolean> {
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from('intent_solutions')
+    .update({ [field]: value })
+    .eq('id', solutionId);
+
+  if (error) {
+    console.error(`Failed to update solution field ${field}:`, error);
+    return false;
+  }
+  return true;
+}
+
 // Save validation cost for a solution (FST analysis)
 // Accumulates costs if validation is run multiple times
 export async function saveValidationCost(

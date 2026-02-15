@@ -78,12 +78,8 @@ export async function POST(
       );
     }
 
-    if (!solution.build_report) {
-      return NextResponse.json(
-        { error: 'Build report is required before starting validation. Submit a build report first.' },
-        { status: 400 }
-      );
-    }
+    // build_report is no longer required — validation can run at any point after interview completes
+    // This enables continuous intent refinement during the build phase
 
     // Check if round 2 session already exists
     const existingRound2 = await getSessionByRound(id, 2);
