@@ -977,9 +977,9 @@ export default function AdminDashboard() {
                       </div>
                       {solution.template && solution.template !== 'generic' && (
                         <span className="inline-block px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs rounded mt-1">
-                          {solution.template === 'myjkkn-module' ? 'Module' :
-                           solution.template === 'myjkkn-standalone' ? 'Standalone' :
-                           solution.template === 'myjkkn-child-app' ? 'Child App' :
+                          {solution.template?.startsWith('myjkkn-module') ? (solution.template.endsWith('-agentic') ? 'Module (Agentic)' : solution.template.endsWith('-ai-assisted') ? 'Module (AI)' : 'Module') :
+                           solution.template?.startsWith('myjkkn-standalone') ? (solution.template.endsWith('-agentic') ? 'Standalone (Agentic)' : solution.template.endsWith('-ai-assisted') ? 'Standalone (AI)' : 'Standalone') :
+                           solution.template?.startsWith('myjkkn-child-app') ? (solution.template.endsWith('-agentic') ? 'Child App (Agentic)' : solution.template.endsWith('-ai-assisted') ? 'Child App (AI)' : 'Child App') :
                            solution.template === 'service-software' ? 'Software' :
                            solution.template === 'service-training' ? 'Training' :
                            solution.template === 'service-content' ? 'Content' : solution.template}
@@ -1431,8 +1431,14 @@ export default function AdminDashboard() {
                           </optgroup>
                           <optgroup label="MyJKKN Platform">
                             <option value="myjkkn-module">MyJKKN Module</option>
+                            <option value="myjkkn-module-ai-assisted">MyJKKN Module — AI-Assisted</option>
+                            <option value="myjkkn-module-agentic">MyJKKN Module — Fully Agentic</option>
                             <option value="myjkkn-standalone">MyJKKN Standalone App</option>
+                            <option value="myjkkn-standalone-ai-assisted">MyJKKN Standalone — AI-Assisted</option>
+                            <option value="myjkkn-standalone-agentic">MyJKKN Standalone — Fully Agentic</option>
                             <option value="myjkkn-child-app">MyJKKN Child App</option>
+                            <option value="myjkkn-child-app-ai-assisted">MyJKKN Child App — AI-Assisted</option>
+                            <option value="myjkkn-child-app-agentic">MyJKKN Child App — Fully Agentic</option>
                           </optgroup>
                         </select>
                         <p className="text-xs text-gray-500 mt-1">
@@ -1440,9 +1446,15 @@ export default function AdminDashboard() {
                           {formData.template === 'service-software' && 'Full deep interview for custom software solutions (60-100 questions)'}
                           {formData.template === 'service-training' && 'Focused interview for AI training programs (20-30 questions)'}
                           {formData.template === 'service-content' && 'Quick interview for content/media orders (10-15 questions)'}
-                          {formData.template === 'myjkkn-module' && 'Interview tailored for MyJKKN platform modules with 5-layer architecture'}
-                          {formData.template === 'myjkkn-standalone' && 'Interview for standalone apps that may share MyJKKN data'}
-                          {formData.template === 'myjkkn-child-app' && 'Interview for child apps within the MyJKKN umbrella'}
+                          {formData.template === 'myjkkn-module' && 'Standard module — AI asks about automation opportunities naturally'}
+                          {formData.template === 'myjkkn-module-ai-assisted' && 'Module with AI recommendations, alerts, and smart suggestions'}
+                          {formData.template === 'myjkkn-module-agentic' && 'Module with autonomous AI — agents handle workflows, cross-module coordination'}
+                          {formData.template === 'myjkkn-standalone' && 'Standalone app — AI asks about automation opportunities naturally'}
+                          {formData.template === 'myjkkn-standalone-ai-assisted' && 'Standalone with AI recommendations and smart features'}
+                          {formData.template === 'myjkkn-standalone-agentic' && 'Standalone with fully autonomous AI agent behavior'}
+                          {formData.template === 'myjkkn-child-app' && 'Child app — AI asks about automation opportunities naturally'}
+                          {formData.template === 'myjkkn-child-app-ai-assisted' && 'Child app with AI-assisted features and suggestions'}
+                          {formData.template === 'myjkkn-child-app-agentic' && 'Child app with fully autonomous AI within the MyJKKN umbrella'}
                         </p>
                       </div>
                     </>

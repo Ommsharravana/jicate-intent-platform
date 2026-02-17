@@ -487,8 +487,14 @@ function formatTemplateName(template: string): string {
   const names: Record<string, string> = {
     'generic': 'Generic Solution',
     'myjkkn-module': 'MyJKKN Module',
+    'myjkkn-module-ai-assisted': 'MyJKKN Module (AI-Assisted)',
+    'myjkkn-module-agentic': 'MyJKKN Module (Agentic)',
     'myjkkn-standalone': 'MyJKKN Standalone App',
+    'myjkkn-standalone-ai-assisted': 'MyJKKN Standalone App (AI-Assisted)',
+    'myjkkn-standalone-agentic': 'MyJKKN Standalone App (Agentic)',
     'myjkkn-child-app': 'MyJKKN Child App',
+    'myjkkn-child-app-ai-assisted': 'MyJKKN Child App (AI-Assisted)',
+    'myjkkn-child-app-agentic': 'MyJKKN Child App (Agentic)',
     'service-software': 'JICATE Software Solution',
     'service-training': 'JICATE Training Program',
     'service-content': 'JICATE Content Order',
@@ -1247,10 +1253,32 @@ function buildValidationSystemPrompt(
 
   if (template.startsWith('myjkkn-')) {
     prompt += '\n\n' + MYJKKN_SHARED_CONTEXT;
+
+    // Architecture-specific context for validation
+    const baseTemplate = template.replace(/-ai-assisted$|-agentic$/, '');
+    switch (baseTemplate) {
+      case 'myjkkn-module':
+        prompt += '\n\n' + MYJKKN_MODULE_CONTEXT;
+        break;
+      case 'myjkkn-standalone':
+        prompt += '\n\n' + MYJKKN_STANDALONE_CONTEXT;
+        break;
+      case 'myjkkn-child-app':
+        prompt += '\n\n' + MYJKKN_CHILD_APP_CONTEXT;
+        break;
+    }
+
+    // AI depth context for validation
+    if (template.endsWith('-agentic')) {
+      prompt += '\n\n' + MYJKKN_AGENTIC_CONTEXT;
+      prompt += '\n\n**VALIDATION NOTE — AI DEPTH: FULLY AGENTIC** — Validate that autonomous AI behaviors were built: role escalation logic, guardrails, cross-module AI coordination, and all MQ1-MQ8 requirements.';
+    } else if (template.endsWith('-ai-assisted')) {
+      prompt += '\n\n' + MYJKKN_AGENTIC_CONTEXT;
+      prompt += '\n\n**VALIDATION NOTE — AI DEPTH: AI-ASSISTED** — Validate that AI recommendation and alert behaviors were built (MQ1, MQ4, MQ7, MQ8 requirements).';
+    }
   }
 
-  // Add agentic context for AI/chatbot validations
-  // This ensures validation interviews for agentic solutions include adapted territory questions
+  // Add agentic context for AI/chatbot validations (non-MyJKKN)
   if (isAgenticSolution(template, originalSpecs.brief)) {
     prompt += '\n\n' + AGENTIC_SOLUTION_CONTEXT;
   }
@@ -1268,6 +1296,20 @@ export function validationSpecsToReport(
 
   let md = `# Validation Report - ${originalSpecs.solutionName}\n\n`;
   md += `Generated: ${date}, Original Questions: ${originalSpecs.totalQuestions}, Validation Questions: ${validationSpecs.totalQuestions}\n\n`;
+
+  // Platform context for MyJKKN templates
+  const isMyJKKNReport = originalSpecs.template?.startsWith('myjkkn-');
+  if (isMyJKKNReport) {
+    md += `## Platform Context\n\n`;
+    md += `- **Template:** ${formatTemplateName(originalSpecs.template)}\n`;
+    if (originalSpecs.template?.endsWith('-agentic')) {
+      md += `- **AI Capability:** Fully Agentic — autonomous AI behaviors were specified\n`;
+    } else if (originalSpecs.template?.endsWith('-ai-assisted')) {
+      md += `- **AI Capability:** AI-Assisted — recommendation/alert behaviors were specified\n`;
+    }
+    md += `\n`;
+  }
+
   md += `---\n\n`;
 
   // What Was Specified (skip synthetic follow_up_cycle features)
@@ -1410,6 +1452,83 @@ This is a **child application** — runs under the MyJKKN umbrella, shares auth,
 3. **Database Strategy** — New tables only, or extending existing tables?
 4. **Permission Inheritance** — Does it use MyJKKN's existing RBAC or needs custom permissions?
 5. **Cross-Module Navigation** — How do users get to/from this app within MyJKKN?
+`;
+
+// MyJKKN-specific agentic context — AI behavior within institutional hierarchy
+const MYJKKN_AGENTIC_CONTEXT = `
+## MyJKKN AI Agent Behavior (ASK THESE for every module)
+
+MyJKKN is an **AI agentic ERP** — every module should define how AI assists or automates workflows within the institutional hierarchy.
+
+### AI Role Escalation (3 questions — add to WHO_CAN_DO_WHAT territory)
+
+**MQ1: AI Decision Authority**
+Ask: "When the AI detects something in this module (e.g., anomaly, threshold crossed, deadline missed), who should it notify first?"
+Options:
+- Direct to MD — Bypass hierarchy for critical alerts
+- Follow chain: Staff → HOD → Principal → MD — Respect institutional hierarchy
+- Notify the relevant role only — Only alert whoever owns that area
+- AI handles it silently — Log it but don't interrupt anyone
+
+**MQ2: AI Override Permissions**
+Ask: "Who should be able to override or correct what the AI does in this module?"
+Options:
+- Only MD and Principal — Top authority only
+- HOD and above — Department-level control
+- Any Senior Learner — Faculty-level override
+- The person it affects — Self-service correction
+
+**MQ3: Cross-Role AI Visibility**
+Ask: "Should a Principal see what the AI is doing across ALL departments, or only their institution?"
+Options:
+- Everything across all institutions — Full visibility
+- Only their institution — Scoped to their authority
+- Only flagged items — AI decides what's worth surfacing
+- On-demand only — They ask, AI answers
+
+### Cross-Module AI Coordination (3 questions — add to CONNECTIONS territory)
+
+**MQ4: Data Sharing Between Module AIs**
+Ask: "Should this module's AI share insights with other MyJKKN modules automatically?"
+Options:
+- Yes, share everything — Full data flow between modules
+- Share summaries only — Aggregated insights, not raw data
+- Only when asked — Other modules can query but no auto-push
+- Keep isolated — This module's AI works independently
+
+**MQ5: AI Trigger Chains**
+Ask: "When the AI in this module takes an action, should it trigger actions in other modules? For example, if attendance AI marks a learner absent 3 days, should billing AI pause their fee reminder?"
+Options:
+- Yes, set up automatic chains — AI modules coordinate autonomously
+- Suggest but don't execute — AI proposes cross-module action, human approves
+- Notify only — Alert the other module's admin, they decide
+- No cross-module triggers — Each module acts independently
+
+**MQ6: Conflict Resolution Between Module AIs**
+Ask: "What if two module AIs disagree? For example, hostel AI says a learner checked out, but attendance AI shows them present. Who wins?"
+Options:
+- Most recent data wins — Latest update takes priority
+- Human review required — Flag for staff to verify
+- Source-of-truth module wins — Designated primary module decides
+- AI asks the learner — Verify directly with the person
+
+### Learner-Facing vs Admin-Facing AI (2 questions — add to WHAT_THEY_SEE territory)
+
+**MQ7: AI Interface for Learners**
+Ask: "Should learners interact with AI in this module? If so, how?"
+Options:
+- No AI for learners — Only admin/staff see AI features
+- AI chatbot — Learners can ask questions about this module
+- AI dashboard — Learners see AI-generated insights about their own data
+- AI notifications — AI proactively sends learners relevant alerts via WhatsApp/push
+
+**MQ8: AI Transparency**
+Ask: "When the AI makes a decision that affects a learner (like flagging attendance, adjusting fees), should the learner know it was AI?"
+Options:
+- Always transparent — "AI flagged: Your attendance dropped below 75%"
+- Transparent on request — Learner can ask "why was I flagged?" and AI explains
+- Behind the scenes — Staff communicates, AI stays invisible
+- Depends on the action — Routine = invisible, impactful = transparent
 `;
 
 // =====================================================
@@ -1725,6 +1844,12 @@ When asking agentic questions, use these territories:
 
 // Check if a solution is agentic based on template or brief keywords
 function isAgenticSolution(template: string, brief?: string): boolean {
+  // MyJKKN templates handle their own AI context (MYJKKN_AGENTIC_CONTEXT)
+  // Never inject the generic AGENTIC_SOLUTION_CONTEXT for them
+  if (template.startsWith('myjkkn-')) {
+    return false;
+  }
+
   // Template-based detection
   const agenticTemplates = ['ai-assistant', 'chatbot', 'automation', 'agent'];
   if (agenticTemplates.includes(template)) {
@@ -1894,11 +2019,13 @@ function buildSystemPrompt(template: string, userContext?: UserContext | null, b
     prompt += '\n\n' + formatUserContext(userContext);
   }
 
-  // MyJKKN templates
+  // MyJKKN templates — AI agentic ERP
   if (template.startsWith('myjkkn-')) {
     prompt += '\n\n' + MYJKKN_SHARED_CONTEXT;
 
-    switch (template) {
+    // Architecture-specific context
+    const baseTemplate = template.replace(/-ai-assisted$|-agentic$/, '');
+    switch (baseTemplate) {
       case 'myjkkn-module':
         prompt += '\n\n' + MYJKKN_MODULE_CONTEXT;
         break;
@@ -1908,6 +2035,21 @@ function buildSystemPrompt(template: string, userContext?: UserContext | null, b
       case 'myjkkn-child-app':
         prompt += '\n\n' + MYJKKN_CHILD_APP_CONTEXT;
         break;
+    }
+
+    // AI capability level context
+    if (template.endsWith('-agentic')) {
+      // Fully agentic: all 8 MyJKKN AI questions + deeper probing
+      prompt += '\n\n' + MYJKKN_AGENTIC_CONTEXT;
+      prompt += '\n\n**AI DEPTH: FULLY AGENTIC** — This module should have autonomous AI behavior. Ask ALL 8 MQ questions above. Probe deeply into autonomy, guardrails, and cross-module AI coordination. Aim for 5-8 additional AI-specific questions beyond the standard interview.';
+    } else if (template.endsWith('-ai-assisted')) {
+      // AI-assisted: lighter probing, focus on recommendations and alerts
+      prompt += '\n\n' + MYJKKN_AGENTIC_CONTEXT;
+      prompt += '\n\n**AI DEPTH: AI-ASSISTED** — This module uses AI for recommendations and alerts, not full autonomy. Ask MQ1, MQ4, MQ7, MQ8 from the MyJKKN AI questions above (skip MQ2, MQ3, MQ5, MQ6 unless relevant). Focus on what AI suggests vs what humans decide.';
+    } else {
+      // Default MyJKKN (no suffix): still get base agentic questions via isAgenticSolution()
+      // but also get light MyJKKN-specific AI framing
+      prompt += '\n\n**Note:** MyJKKN is an AI-powered platform. During the interview, naturally ask about AI automation opportunities for this module — what tasks could AI handle, what alerts should AI generate, and how AI insights could help each role.';
     }
   }
 

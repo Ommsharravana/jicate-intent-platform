@@ -96,6 +96,18 @@ const TEMPLATE_QUESTIONS_PER_CAP: Record<string, number> = {
   'service-training': 9,   // 3 questions * ~3 territories
   'service-content': 6,    // 2 questions * ~3 territories
   'generic': 15,
+  // MyJKKN base templates
+  'myjkkn-module': 15,
+  'myjkkn-standalone': 15,
+  'myjkkn-child-app': 15,
+  // MyJKKN AI-Assisted (slightly more questions for AI behavior)
+  'myjkkn-module-ai-assisted': 18,
+  'myjkkn-standalone-ai-assisted': 18,
+  'myjkkn-child-app-ai-assisted': 18,
+  // MyJKKN Agentic (5-8 extra AI questions per capability)
+  'myjkkn-module-agentic': 22,
+  'myjkkn-standalone-agentic': 22,
+  'myjkkn-child-app-agentic': 22,
 };
 
 type Step = 'loading' | 'context' | 'problems' | 'brief' | 'interviewing' | 'complete';

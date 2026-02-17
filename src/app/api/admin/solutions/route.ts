@@ -70,8 +70,14 @@ export async function POST(request: Request) {
     const validTemplates = [
       'generic',
       'myjkkn-module',
+      'myjkkn-module-ai-assisted',
+      'myjkkn-module-agentic',
       'myjkkn-standalone',
+      'myjkkn-standalone-ai-assisted',
+      'myjkkn-standalone-agentic',
       'myjkkn-child-app',
+      'myjkkn-child-app-ai-assisted',
+      'myjkkn-child-app-agentic',
       // JICATE Services templates
       'service-software',
       'service-training',

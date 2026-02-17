@@ -26,8 +26,14 @@ export type Territory =
 export type SolutionTemplate =
   | 'generic'
   | 'myjkkn-module'
+  | 'myjkkn-module-ai-assisted'
+  | 'myjkkn-module-agentic'
   | 'myjkkn-standalone'
+  | 'myjkkn-standalone-ai-assisted'
+  | 'myjkkn-standalone-agentic'
   | 'myjkkn-child-app'
+  | 'myjkkn-child-app-ai-assisted'
+  | 'myjkkn-child-app-agentic'
   | 'service-software'
   | 'service-training'
   | 'service-content';
