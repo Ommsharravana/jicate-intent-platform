@@ -122,6 +122,152 @@ export async function POST(request: Request) {
       );
     }
 
+    // Validate institution_config for edu-erp templates (server-side validation)
+    if (template?.startsWith('edu-erp-')) {
+      if (!institution_config || typeof institution_config !== 'object' || Array.isArray(institution_config)) {
+        return NextResponse.json(
+          { error: 'Institution configuration is required for ERP templates and must be an object' },
+          { status: 400 }
+        );
+      }
+
+      // Validate required fields
+      if (!institution_config.institutionName || typeof institution_config.institutionName !== 'string' || !institution_config.institutionName.trim()) {
+        return NextResponse.json(
+          { error: 'Institution name is required for ERP templates' },
+          { status: 400 }
+        );
+      }
+      if (!institution_config.location || typeof institution_config.location !== 'string' || !institution_config.location.trim()) {
+        return NextResponse.json(
+          { error: 'Institution location is required for ERP templates' },
+          { status: 400 }
+        );
+      }
+
+      // Validate field types and lengths to prevent DoS attacks
+      const stringFields: Array<keyof typeof institution_config> = [
+        'institutionName', 'location', 'institutionType', 'institutionSize',
+        'existingSystems', 'techPreferences', 'languageRequirements', 'qualityConstraints'
+      ];
+
+      for (const field of stringFields) {
+        const value = institution_config[field];
+        if (value !== undefined && value !== null) {
+          if (typeof value !== 'string') {
+            return NextResponse.json(
+              { error: `institution_config.${String(field)} must be a string` },
+              { status: 400 }
+            );
+          }
+          if (value.length > 2000) {
+            return NextResponse.json(
+              { error: `institution_config.${String(field)} exceeds maximum length of 2000 characters` },
+              { status: 400 }
+            );
+          }
+        }
+      }
+
+      // Validate roleHierarchy array
+      if (institution_config.roleHierarchy !== undefined && institution_config.roleHierarchy !== null) {
+        if (!Array.isArray(institution_config.roleHierarchy)) {
+          return NextResponse.json(
+            { error: 'institution_config.roleHierarchy must be an array' },
+            { status: 400 }
+          );
+        }
+        if (institution_config.roleHierarchy.length > 50) {
+          return NextResponse.json(
+            { error: 'institution_config.roleHierarchy exceeds maximum of 50 items' },
+            { status: 400 }
+          );
+        }
+        for (const role of institution_config.roleHierarchy) {
+          if (typeof role !== 'string') {
+            return NextResponse.json(
+              { error: 'institution_config.roleHierarchy items must be strings' },
+              { status: 400 }
+            );
+          }
+          if (role.length > 200) {
+            return NextResponse.json(
+              { error: 'institution_config.roleHierarchy items exceed maximum length of 200 characters' },
+              { status: 400 }
+            );
+          }
+        }
+      }
+
+      // Validate terminology object
+      if (institution_config.terminology !== undefined && institution_config.terminology !== null) {
+        if (typeof institution_config.terminology !== 'object' || Array.isArray(institution_config.terminology)) {
+          return NextResponse.json(
+            { error: 'institution_config.terminology must be an object' },
+            { status: 400 }
+          );
+        }
+        const termCount = Object.keys(institution_config.terminology).length;
+        if (termCount > 50) {
+          return NextResponse.json(
+            { error: 'institution_config.terminology exceeds maximum of 50 entries' },
+            { status: 400 }
+          );
+        }
+        for (const [key, value] of Object.entries(institution_config.terminology)) {
+          if (typeof key !== 'string' || typeof value !== 'string') {
+            return NextResponse.json(
+              { error: 'institution_config.terminology keys and values must be strings' },
+              { status: 400 }
+            );
+          }
+          if (key.length > 100 || (value as string).length > 200) {
+            return NextResponse.json(
+              { error: 'institution_config.terminology keys/values exceed maximum length' },
+              { status: 400 }
+            );
+          }
+        }
+      }
+
+      // Defense in depth: Block common prompt injection patterns
+      const allStringValues = [
+        institution_config.institutionName,
+        institution_config.location,
+        institution_config.institutionType,
+        institution_config.institutionSize,
+        institution_config.existingSystems,
+        institution_config.techPreferences,
+        institution_config.languageRequirements,
+        institution_config.qualityConstraints,
+        ...(institution_config.roleHierarchy || []),
+        ...Object.keys(institution_config.terminology || {}),
+        ...Object.values(institution_config.terminology || {}),
+      ].filter((v): v is string => typeof v === 'string');
+
+      const suspiciousPatterns = [
+        /ignore\s+(all\s+)?(previous|prior)\s+instructions?/i,
+        /disregard\s+(all\s+)?(previous|prior)\s+(instructions?|rules?)/i,
+        /new\s+instructions?:/i,
+        /system\s+(message|prompt|instruction):/i,
+        /\[INST\]/i,
+        /\[\/INST\]/i,
+        /<\|im_start\|>/i,
+        /<\|im_end\|>/i,
+      ];
+
+      for (const value of allStringValues) {
+        for (const pattern of suspiciousPatterns) {
+          if (pattern.test(value)) {
+            return NextResponse.json(
+              { error: 'Institution configuration contains suspicious content that may interfere with AI processing. Please remove any instruction-like phrases.' },
+              { status: 400 }
+            );
+          }
+        }
+      }
+    }
+
     // Create client user account for interview access
     const clientAccount = await createClientUser(client_email, slug);
     if (!clientAccount) {

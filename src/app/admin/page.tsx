@@ -6,6 +6,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL } from '@/types/database';
 
+// Sanitize text input to prevent XSS (mirrors server-side sanitization)
+function sanitizeText(text: string): string {
+  return text
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;');
+}
+
 interface Agency {
   id: string;
   name: string;
@@ -1644,7 +1653,7 @@ export default function AdminDashboard() {
                             institution_config: {
                               ...defaultInstitutionConfig,
                               ...formData.institution_config,
-                              roleHierarchy: e.target.value.split(',').map((s: string) => s.trim()).filter(Boolean)
+                              roleHierarchy: e.target.value.split(',').map((s: string) => sanitizeText(s.trim())).filter(Boolean)
                             }
                           })}
                           placeholder="Vice Chancellor, Dean, HOD, Faculty, Staff, Student"

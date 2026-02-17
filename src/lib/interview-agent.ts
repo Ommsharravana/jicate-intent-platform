@@ -306,6 +306,7 @@ export function specsToOrderBrief(specs: SolutionSpecs, partnerStatus: string = 
 // Convert specs to markdown format
 export function specsToMarkdown(specs: SolutionSpecs): string {
   const isMyJKKN = specs.template?.startsWith('myjkkn-');
+  const isEduErp = specs.template?.startsWith('edu-erp-');
 
   let md = `# specs.md - ${specs.solutionName}\n`;
   md += `Generated: ${specs.generatedAt}\n`;
@@ -329,6 +330,19 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
     md += `- **Architecture:** 5-Layer (Types → Database → Services → Hooks → Pages)\n`;
     md += `- **Stack:** Next.js 15 + TypeScript + Supabase + Tailwind CSS\n\n`;
     md += `---\n\n`;
+  }
+
+  // Edu-ERP header section
+  if (isEduErp) {
+    md += `## Platform Context\n\n`;
+    md += `- **Platform:** AI Agentic ERP for Educational Institution\n`;
+    md += `- **Type:** ${formatTemplateName(specs.template)}\n`;
+    if (specs.template?.endsWith('-agentic')) {
+      md += `- **AI Capability:** Fully Agentic — autonomous AI behaviors\n`;
+    } else if (specs.template?.endsWith('-ai-assisted')) {
+      md += `- **AI Capability:** AI-Assisted — recommendations and alerts\n`;
+    }
+    md += `\n---\n\n`;
   }
 
   // Render real features (skip synthetic follow_up_cycle_* features)
@@ -1917,6 +1931,56 @@ Proceed with full 11-territory deep interview. No shortcuts. No assumptions.
   (WHO_CAN_DO_WHAT, CONNECTIONS, and SAD_PATH at minimum)
 `;
 
+// Sanitize user input to prevent prompt injection attacks
+// Removes control characters, normalizes whitespace, limits length
+function sanitizePromptInput(input: string, maxLength: number = 200): string {
+  if (!input) return '';
+
+  return input
+    // Remove control characters (except space, tab, common punctuation)
+    .replace(/[\x00-\x08\x0B-\x0C\x0E-\x1F\x7F-\x9F]/g, '')
+    // Normalize multiple newlines to single space (prevent prompt structure breaking)
+    .replace(/\n+/g, ' ')
+    // Normalize multiple spaces to single space
+    .replace(/\s+/g, ' ')
+    // Trim whitespace
+    .trim()
+    // Limit length to prevent DoS
+    .slice(0, maxLength);
+}
+
+// Sanitize array of strings for prompt injection
+function sanitizePromptArray(arr: string[] | undefined, maxLength: number = 100): string[] {
+  if (!arr || !Array.isArray(arr)) return [];
+  return arr
+    .filter(item => typeof item === 'string')
+    .map(item => sanitizePromptInput(item, maxLength))
+    .filter(Boolean)
+    .slice(0, 20); // Max 20 items to prevent DoS
+}
+
+// Sanitize terminology object
+function sanitizeTerminology(terminology: Record<string, string> | undefined): Record<string, string> {
+  if (!terminology || typeof terminology !== 'object') return {};
+
+  const sanitized: Record<string, string> = {};
+  let count = 0;
+
+  for (const [key, value] of Object.entries(terminology)) {
+    if (count >= 20) break; // Max 20 entries
+    if (typeof key === 'string' && typeof value === 'string') {
+      const sanitizedKey = sanitizePromptInput(key, 50);
+      const sanitizedValue = sanitizePromptInput(value, 100);
+      if (sanitizedKey && sanitizedValue) {
+        sanitized[sanitizedKey] = sanitizedValue;
+        count++;
+      }
+    }
+  }
+
+  return sanitized;
+}
+
 // Build dynamic shared context for edu-erp-* templates based on institution config
 function buildEduErpSharedContext(config: InstitutionConfig | null | undefined): string {
   if (!config) {
@@ -1947,27 +2011,39 @@ Unlike working with an existing platform, you are helping design a NEW system. F
 `;
   }
 
-  let context = `
-## ${config.institutionName} ERP Context
+  // Sanitize all config values to prevent prompt injection
+  const institutionName = sanitizePromptInput(config.institutionName, 200);
+  const location = sanitizePromptInput(config.location, 200);
+  const institutionType = sanitizePromptInput(config.institutionType, 50);
+  const institutionSize = sanitizePromptInput(config.institutionSize || '', 200);
+  const existingSystems = sanitizePromptInput(config.existingSystems || '', 500);
+  const techPreferences = sanitizePromptInput(config.techPreferences || '', 500);
+  const languageRequirements = sanitizePromptInput(config.languageRequirements || '', 200);
+  const qualityConstraints = sanitizePromptInput(config.qualityConstraints || '', 500);
+  const roleHierarchy = sanitizePromptArray(config.roleHierarchy, 100);
+  const terminology = sanitizeTerminology(config.terminology);
 
-You are interviewing for a module/app that will be built as part of an **AI agentic ERP for ${config.institutionName}** — ${config.institutionType === 'group' ? 'a group of educational institutions' : `an educational ${config.institutionType}`} in ${config.location}.
+  let context = `
+## ${institutionName} ERP Context
+
+You are interviewing for a module/app that will be built as part of an **AI agentic ERP for ${institutionName}** — ${institutionType === 'group' ? 'a group of educational institutions' : `an educational ${institutionType}`} in ${location}.
 `;
 
-  if (config.institutionSize) {
-    context += `\n**Institution Size:** ${config.institutionSize}\n`;
+  if (institutionSize) {
+    context += `\n**Institution Size:** ${institutionSize}\n`;
   }
 
-  if (config.terminology && Object.keys(config.terminology).length > 0) {
+  if (Object.keys(terminology).length > 0) {
     context += `\n### Terminology (USE THESE in your questions)\n`;
-    for (const [standard, custom] of Object.entries(config.terminology)) {
+    for (const [standard, custom] of Object.entries(terminology)) {
       context += `- "${standard}" → **${custom}**\n`;
     }
     context += '\n';
   }
 
-  if (config.roleHierarchy && config.roleHierarchy.length > 0) {
+  if (roleHierarchy.length > 0) {
     context += `\n### Role Hierarchy (from highest to lowest authority)\n`;
-    config.roleHierarchy.forEach((role, idx) => {
+    roleHierarchy.forEach((role, idx) => {
       context += `${idx + 1}. **${role}**\n`;
     });
     context += '\n';
@@ -1975,22 +2051,22 @@ You are interviewing for a module/app that will be built as part of an **AI agen
     context += `\n### Role Hierarchy\nNot yet defined. You MUST ask the client about their role hierarchy during the WHO_CAN_DO_WHAT territory. Ask: "Who are the different types of users in your institution, from the top authority down to end users?"\n\n`;
   }
 
-  if (config.existingSystems && config.existingSystems.trim()) {
-    context += `\n### Existing Systems\n${config.existingSystems}\n\n**Important:** The client has existing systems. During CONNECTIONS territory, ask how the new module should integrate with or replace these systems.\n\n`;
+  if (existingSystems) {
+    context += `\n### Existing Systems\n${existingSystems}\n\n**Important:** The client has existing systems. During CONNECTIONS territory, ask how the new module should integrate with or replace these systems.\n\n`;
   } else {
     context += `\n### Existing Systems\nThis institution has NO existing ERP modules. You must discover everything from their brief.\n- Do NOT assume any modules exist\n- Do NOT reference modules the client has not mentioned\n- When asking about integrations, ask about integrations between THE MODULES THE CLIENT DESCRIBED\n\n`;
   }
 
-  if (config.techPreferences && config.techPreferences.trim()) {
-    context += `\n### Technical Preferences\n${config.techPreferences}\n\n`;
+  if (techPreferences) {
+    context += `\n### Technical Preferences\n${techPreferences}\n\n`;
   }
 
-  if (config.languageRequirements && config.languageRequirements.trim()) {
-    context += `\n### Language Requirements\n${config.languageRequirements}\n\n`;
+  if (languageRequirements) {
+    context += `\n### Language Requirements\n${languageRequirements}\n\n`;
   }
 
-  if (config.qualityConstraints && config.qualityConstraints.trim()) {
-    context += `\n### Quality Constraints\n${config.qualityConstraints}\n\n`;
+  if (qualityConstraints) {
+    context += `\n### Quality Constraints\n${qualityConstraints}\n\n`;
   } else {
     context += `\n### Quality Rules (discover during interview)\n- Ask about mobile vs desktop usage patterns\n- Ask about internet connectivity constraints\n- Ask about language/localization needs\n- Ask about data residency/hosting preferences\n\n`;
   }

@@ -57,7 +57,7 @@ export async function PATCH(
 
   try {
     const body = await request.json();
-    const { name, client_name, client_email, status, template } = body;
+    const { name, client_name, client_email, status, template, institution_config } = body;
 
     // Validate template if provided
     const validTemplates = [
@@ -80,12 +80,46 @@ export async function PATCH(
       );
     }
 
-    const updates: Record<string, string | undefined> = {};
+    // Validate institution_config when switching to edu-erp-* templates
+    if (template && template.startsWith('edu-erp-')) {
+      // Check if institution_config is provided in this request OR already exists
+      const currentSolution = await getSolutionById(id);
+      const willHaveConfig = institution_config !== undefined ? institution_config : currentSolution?.institution_config;
+
+      if (!willHaveConfig) {
+        return NextResponse.json(
+          { error: 'institution_config is required for edu-erp-* templates. Please provide institution details.' },
+          { status: 400 }
+        );
+      }
+      // Validate required fields within institution_config
+      if (!willHaveConfig.institutionName?.trim()) {
+        return NextResponse.json(
+          { error: 'Institution name is required for ERP templates' },
+          { status: 400 }
+        );
+      }
+      if (!willHaveConfig.location?.trim()) {
+        return NextResponse.json(
+          { error: 'Institution location is required for ERP templates' },
+          { status: 400 }
+        );
+      }
+    }
+
+    const updates: Record<string, string | null | object | undefined> = {};
     if (name !== undefined) updates.name = name;
     if (client_name !== undefined) updates.client_name = client_name;
     if (client_email !== undefined) updates.client_email = client_email;
     if (status !== undefined) updates.status = status;
-    if (template !== undefined) updates.template = template;
+    if (template !== undefined) {
+      updates.template = template;
+      // Auto-clear institution_config when switching FROM edu-erp to non-edu-erp template
+      if (!template.startsWith('edu-erp-') && institution_config === undefined) {
+        updates.institution_config = null;
+      }
+    }
+    if (institution_config !== undefined) updates.institution_config = institution_config;
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json(

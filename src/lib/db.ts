@@ -8,6 +8,32 @@ function getSupabase() {
   return createServerClient();
 }
 
+// Validate institution_config JSONB data at runtime
+function validateInstitutionConfig(data: unknown): InstitutionConfig | null {
+  if (!data || typeof data !== 'object') return null;
+
+  const config = data as Record<string, unknown>;
+
+  // Check required fields
+  if (
+    typeof config.institutionName !== 'string' ||
+    typeof config.location !== 'string' ||
+    typeof config.institutionType !== 'string' ||
+    typeof config.institutionSize !== 'string' ||
+    typeof config.existingSystems !== 'string' ||
+    !Array.isArray(config.roleHierarchy) ||
+    typeof config.terminology !== 'object' ||
+    typeof config.techPreferences !== 'string' ||
+    typeof config.languageRequirements !== 'string' ||
+    typeof config.qualityConstraints !== 'string'
+  ) {
+    console.warn('Invalid institution_config shape:', config);
+    return null;
+  }
+
+  return config as unknown as InstitutionConfig;
+}
+
 // Sanitize user input to prevent XSS
 function sanitizeText(text: string): string {
   return text
@@ -99,6 +125,7 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     validation_state: data.validation_state || null,
     deep_dive_questions: data.deep_dive_questions || null,
     builder_user_id: data.builder_user_id || null,
+    institution_config: validateInstitutionConfig(data.institution_config),
     created_at: data.created_at,
     agency: data.agency,
     // Service-specific fields
@@ -880,7 +907,7 @@ export async function createSolution(data: {
 
 export async function updateSolution(
   solutionId: string,
-  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'status' | 'template'>>
+  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'status' | 'template' | 'institution_config'>>
 ): Promise<Solution | null> {
   const supabase = getSupabase();
 
