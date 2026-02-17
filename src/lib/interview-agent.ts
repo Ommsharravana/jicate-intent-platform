@@ -1364,42 +1364,78 @@ export function validationSpecsToReport(
 const MYJKKN_SHARED_CONTEXT = `
 ## MyJKKN Platform Context
 
-You are interviewing for a module/app that will be built on the **MyJKKN platform** — an institutional management system for JKKN Institutions (9 colleges + 2 schools in Tamil Nadu, India).
+You are interviewing for a module/app that will be built on the **MyJKKN platform** — an AI agentic institutional ERP for JKKN Institutions (9 colleges + 2 schools in Tamil Nadu, India).
 
 ### JKKN Terminology (USE THESE — not traditional terms)
 | Traditional Term | JKKN Term |
 |------------------|-----------|
 | Student | **Learner** |
-| Teacher / Faculty / Professor | **Senior Learner** or **Learning Senior Learner** |
-| Classroom | **Learning Studio** |
+| Teacher / Faculty / Professor | **Faculty** (system role) or **Facilitator** (in learning context) |
 | Teaching | **Learning Facilitation** |
 | Course Outcomes | **Learning Outcomes** |
 | Syllabus | **Learning Pathway** |
 | Grades | **Learning Assessments** |
-| Students/Alumni/Staff (collective) | **JKKNers** |
 
 ### Role Hierarchy (from highest to lowest authority)
-1. **MD (Managing Director)** — S. Ommsharravana, overall institutional authority
-2. **Principal** — Head of each institution (9 institutions)
-3. **HOD (Head of Department)** — Department-level authority
-4. **Senior Learner** — Faculty equivalent, facilitates learning
-5. **Staff** — Administrative and support staff
-6. **Learner** — Student equivalent
+1. **Super Admin (MD/CAIO)** — S. Ommsharravana, overall institutional authority
+2. **Administrator** — Platform-wide administrative access
+3. **Principal** — Head of each institution (9 institutions)
+4. **HOD (Head of Department)** — Department-level authority
+5. **Faculty** — Facilitates learning, manages academic content
+6. **Staff** — Administrative and support staff
+7. **Student (Learner)** — Student equivalent, displayed as "Learner" in UI
+8. **Parent** — Parent/guardian portal access
+9. **Guest** — Limited external access
+10. **Driver** — Transport-related access
 
-### Existing MyJKKN Modules (already built)
-- **Billing** — Fee management, invoicing, payment tracking
-- **OKR Management** — Objectives & Key Results with weekly check-ins
-- **Academic Management** — Courses, timetables, learning pathways
-- **Admissions** — Lead tracking, application processing, enrollment
-- **Hostel Management** — Room allocation, mess, attendance
-- **Solutions Management** — Client solution tracking (JICATE)
-- **Staff Management** — HR, attendance, leave management
+*Additional Solutions Hub roles:* Builder, Cohort Member, Production Learner, JICATE Staff, Client
+
+### Existing MyJKKN Modules (already built — 24 module groups, 35+ modules)
+
+**Core Administration:**
+- **Admission CRM** — Full CRM with leads, consultants, campaigns, GD-PI, scholarships, education loans, hostels (50+ pages)
+- **User Management** — Analytics, roles, permissions, activity audit logs
+- **Organization Management** — Institutions, departments, programs, batches, semesters
+- **Billing Management** — Fee management, invoicing, payment tracking
+- **Administration** — Notifications, grievance, audit trail, stakeholder NPS
+- **System** — Settings, integrations, platform configuration
+
+**Academic & Learning:**
+- **Academic Management** — Courses, timetables, learning pathways, attendance, marks, exam management
+- **Value Added Courses (VAC)** — Certificate programs, admin panels
+- **Competency & Outcomes** — Fink's Taxonomy-based skill catalog, competency mapping
+- **Learning Paths** — Learner progression paths and personalization
+- **Personalization** — Adaptive learning experiences
+
+**People & Development:**
+- **Facilitators Management** — Faculty profiles, workload, development planning
+- **Facilitator Development** — Immersion programs, professional growth
+- **Learners Management** — Learner profiles, academic records, bulk operations
+- **Learners Council** — Student governance with forums, elections, OD management, events (NEW — added Feb 2026)
+- **OKR & Performance** — Objectives & Key Results with check-ins, reviews, analytics
+- **Accountability** — Tracking and reporting
+
+**Industry & Solutions:**
+- **Industry Connect** — Partners, mentors, industry engagements
+- **Solutions Hub** — Client solutions, compliance, billing, discovery (39 pages, includes JICATE workflow)
+- **Talent Portals** — Builder portal, cohort portal, production learner portal
+- **Client Portal** — Client-facing solution management
+
+**Quality & Intelligence:**
+- **Quality Management** — Process excellence, maturity assessments, TQM
+- **AI Query** — Institutional AI assistant for context-aware queries
+- **Social Media** — Social media management (Phase 1)
+
+**External Portals:**
+- **Parent Portal** — Parent/guardian access to learner information
+- **Alumni** — Alumni outcomes tracking and engagement
+- **Resource Management** — Venue booking, equipment, resource reservations
 
 ### Tech Stack
-- **Frontend:** Next.js 15, TypeScript, Tailwind CSS
-- **Backend:** Supabase (PostgreSQL + Auth + RLS)
-- **Architecture:** 5-Layer (Types → Database → Services → Hooks → Pages)
+- **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui
+- **Backend:** Supabase (PostgreSQL + Auth + RLS + Edge Functions)
 - **Deployment:** Vercel
+- **Auth:** Supabase Auth with RBAC (15 system roles)
 
 ### Quality Rules (MUST capture requirements for these)
 - Mobile-first design (learners use phones)
@@ -1412,18 +1448,18 @@ You are interviewing for a module/app that will be built on the **MyJKKN platfor
 const MYJKKN_MODULE_CONTEXT = `
 ### Module-Specific Interview Rules
 
-This is a **new module** being added to the existing MyJKKN platform.
+This is a **new module** being added to the existing MyJKKN platform (35+ modules already exist).
 
 **You MUST also discover during the interview:**
-1. **Schema Dependencies** — Which existing tables does this module need? (e.g., needs learners table, needs billing table)
-2. **Integration Points** — How does this module connect to existing modules? (e.g., triggers billing, updates OKR)
-3. **Role-Based Access** — Which roles can do what in this module? (MD, Principal, HOD, Senior Learner, Staff, Learner)
+1. **Schema Dependencies** — Which existing tables does this module need? (e.g., learners_profiles, billing, organizations, academic tables)
+2. **Integration Points** — How does this module connect to existing modules? (e.g., triggers billing, updates OKR, feeds into Quality Management, connects to AI Query)
+3. **Role-Based Access** — Which of the 15 system roles can do what? (Super Admin, Administrator, Principal, HOD, Faculty, Staff, Student, Parent, Guest, Driver, Builder, Cohort Member, Production Learner, JICATE Staff, Client)
 4. **Dashboard Widgets** — What should appear on each role's dashboard from this module?
 5. **Notification Triggers** — What events should send notifications? Via what channel? (WhatsApp, Google Chat, email, push)
 
 **Add these as extra questions in relevant territories:**
-- In WHO_CAN_DO_WHAT territory: Ask about EACH role's permissions specifically
-- In CONNECTIONS territory: Ask about integration with EACH existing module that might be relevant
+- In WHO_CAN_DO_WHAT territory: Ask about EACH relevant role's permissions specifically
+- In CONNECTIONS territory: Ask about integration with existing modules that might be relevant (especially Admission CRM, Academic Management, Billing, OKR, Solutions Hub, AI Query)
 - In WHAT_THEY_SEE territory: Ask about dashboard widgets per role
 - In SUCCESS territory: Ask about metrics that should be tracked and reported
 `;
@@ -1438,7 +1474,7 @@ This is a **standalone application** — separate from MyJKKN but may share auth
 2. **Data Sharing** — What data does this app read/write from MyJKKN?
 3. **Deployment** — Same Vercel solution or separate?
 4. **Branding** — JKKN branded or custom brand?
-5. **Target Users** — Internal (JKKNers only) or external (public)?
+5. **Target Users** — Internal (JKKN community only) or external (public)?
 `;
 
 const MYJKKN_CHILD_APP_CONTEXT = `
@@ -1465,17 +1501,17 @@ MyJKKN is an **AI agentic ERP** — every module should define how AI assists or
 **MQ1: AI Decision Authority**
 Ask: "When the AI detects something in this module (e.g., anomaly, threshold crossed, deadline missed), who should it notify first?"
 Options:
-- Direct to MD — Bypass hierarchy for critical alerts
-- Follow chain: Staff → HOD → Principal → MD — Respect institutional hierarchy
+- Direct to Super Admin — Bypass hierarchy for critical alerts
+- Follow chain: Staff → HOD → Principal → Super Admin — Respect institutional hierarchy
 - Notify the relevant role only — Only alert whoever owns that area
 - AI handles it silently — Log it but don't interrupt anyone
 
 **MQ2: AI Override Permissions**
 Ask: "Who should be able to override or correct what the AI does in this module?"
 Options:
-- Only MD and Principal — Top authority only
+- Only Super Admin and Principal — Top authority only
 - HOD and above — Department-level control
-- Any Senior Learner — Faculty-level override
+- Any Faculty member — Faculty-level override
 - The person it affects — Self-service correction
 
 **MQ3: Cross-Role AI Visibility**
