@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { name, slug, client_name, client_email, agency_id, template } = body;
+    const { name, slug, client_name, client_email, agency_id, template, institution_config } = body;
 
     if (!name || !slug || !agency_id) {
       return NextResponse.json(
@@ -69,19 +69,16 @@ export async function POST(request: Request) {
     // Validate template if provided
     const validTemplates = [
       'generic',
-      'myjkkn-module',
-      'myjkkn-module-ai-assisted',
-      'myjkkn-module-agentic',
-      'myjkkn-standalone',
-      'myjkkn-standalone-ai-assisted',
-      'myjkkn-standalone-agentic',
-      'myjkkn-child-app',
-      'myjkkn-child-app-ai-assisted',
-      'myjkkn-child-app-agentic',
-      // JICATE Services templates
-      'service-software',
-      'service-training',
-      'service-content',
+      // MyJKKN Platform
+      'myjkkn-module', 'myjkkn-module-ai-assisted', 'myjkkn-module-agentic',
+      'myjkkn-standalone', 'myjkkn-standalone-ai-assisted', 'myjkkn-standalone-agentic',
+      'myjkkn-child-app', 'myjkkn-child-app-ai-assisted', 'myjkkn-child-app-agentic',
+      // Edu-ERP (Any Educational Institution)
+      'edu-erp-module', 'edu-erp-module-ai-assisted', 'edu-erp-module-agentic',
+      'edu-erp-standalone', 'edu-erp-standalone-ai-assisted', 'edu-erp-standalone-agentic',
+      'edu-erp-child-app', 'edu-erp-child-app-ai-assisted', 'edu-erp-child-app-agentic',
+      // JICATE Services
+      'service-software', 'service-training', 'service-content',
     ];
     if (template && !validTemplates.includes(template)) {
       return NextResponse.json(
@@ -142,6 +139,7 @@ export async function POST(request: Request) {
       agency_id,
       client_user_id: clientAccount.userId,
       template: template || 'generic',
+      institution_config: template?.startsWith('edu-erp-') ? institution_config : null,
     });
 
     if ('error' in result) {

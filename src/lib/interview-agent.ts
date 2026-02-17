@@ -2,7 +2,7 @@
 // Conducts intelligent requirements gathering interviews
 
 import Anthropic from '@anthropic-ai/sdk';
-import type { BuildReport, UserContext } from '@/types/database';
+import type { BuildReport, InstitutionConfig, UserContext } from '@/types/database';
 
 // Initialize Anthropic client
 const anthropic = new Anthropic();
@@ -498,6 +498,15 @@ function formatTemplateName(template: string): string {
     'service-software': 'JICATE Software Solution',
     'service-training': 'JICATE Training Program',
     'service-content': 'JICATE Content Order',
+    'edu-erp-module': 'Edu-ERP Module',
+    'edu-erp-module-ai-assisted': 'Edu-ERP Module (AI-Assisted)',
+    'edu-erp-module-agentic': 'Edu-ERP Module (Agentic)',
+    'edu-erp-standalone': 'Edu-ERP Standalone App',
+    'edu-erp-standalone-ai-assisted': 'Edu-ERP Standalone App (AI-Assisted)',
+    'edu-erp-standalone-agentic': 'Edu-ERP Standalone App (Agentic)',
+    'edu-erp-child-app': 'Edu-ERP Child App',
+    'edu-erp-child-app-ai-assisted': 'Edu-ERP Child App (AI-Assisted)',
+    'edu-erp-child-app-agentic': 'Edu-ERP Child App (Agentic)',
   };
   return names[template] || template;
 }
@@ -1227,7 +1236,8 @@ function buildValidationSystemPrompt(
   originalSpecs: SolutionSpecs,
   buildReport: BuildReport,
   template: string,
-  specAmendments?: string | null
+  specAmendments?: string | null,
+  institutionConfig?: InstitutionConfig | null
 ): string {
   let prompt = VALIDATION_INTERVIEW_SYSTEM_PROMPT;
 
@@ -1278,7 +1288,35 @@ function buildValidationSystemPrompt(
     }
   }
 
-  // Add agentic context for AI/chatbot validations (non-MyJKKN)
+  // Edu-ERP templates — AI agentic ERP for any educational institution
+  if (template.startsWith('edu-erp-')) {
+    prompt += '\n\n' + buildEduErpSharedContext(institutionConfig);
+    prompt += '\n\n' + REFERENCE_IMPLEMENTATIONS;
+    prompt += '\n\n**VALIDATION NOTE — CROSS-REFERENCE AWARENESS:** Check that specs tagged [REF:module_name] align with the reference implementation capabilities listed above. Check that specs tagged [NOVEL] have full 11-territory coverage. Flag any modules that should have been cross-referenced but were not.';
+
+    const baseTemplate = template.replace(/-ai-assisted$|-agentic$/, '');
+    switch (baseTemplate) {
+      case 'edu-erp-module':
+        prompt += '\n\n' + PLATFORM_MODULE_CONTEXT;
+        break;
+      case 'edu-erp-standalone':
+        prompt += '\n\n' + PLATFORM_STANDALONE_CONTEXT;
+        break;
+      case 'edu-erp-child-app':
+        prompt += '\n\n' + PLATFORM_CHILD_APP_CONTEXT;
+        break;
+    }
+
+    if (template.endsWith('-agentic')) {
+      prompt += '\n\n' + PLATFORM_AGENTIC_CONTEXT;
+      prompt += '\n\n**VALIDATION NOTE — AI DEPTH: FULLY AGENTIC** — Validate that autonomous AI behaviors were built: role escalation logic, guardrails, cross-module AI coordination, and all MQ1-MQ8 requirements.';
+    } else if (template.endsWith('-ai-assisted')) {
+      prompt += '\n\n' + PLATFORM_AGENTIC_CONTEXT;
+      prompt += '\n\n**VALIDATION NOTE — AI DEPTH: AI-ASSISTED** — Validate that AI recommendation and alert behaviors were built (MQ1, MQ4, MQ7, MQ8 requirements).';
+    }
+  }
+
+  // Add agentic context for AI/chatbot validations (non-MyJKKN, non-edu-erp)
   if (isAgenticSolution(template, originalSpecs.brief)) {
     prompt += '\n\n' + AGENTIC_SOLUTION_CONTEXT;
   }
@@ -1302,6 +1340,20 @@ export function validationSpecsToReport(
   if (isMyJKKNReport) {
     md += `## Platform Context\n\n`;
     md += `- **Template:** ${formatTemplateName(originalSpecs.template)}\n`;
+    if (originalSpecs.template?.endsWith('-agentic')) {
+      md += `- **AI Capability:** Fully Agentic — autonomous AI behaviors were specified\n`;
+    } else if (originalSpecs.template?.endsWith('-ai-assisted')) {
+      md += `- **AI Capability:** AI-Assisted — recommendation/alert behaviors were specified\n`;
+    }
+    md += `\n`;
+  }
+
+  // Platform context for Edu-ERP templates
+  const isEduErpReport = originalSpecs.template?.startsWith('edu-erp-');
+  if (isEduErpReport) {
+    md += `## Platform Context\n\n`;
+    md += `- **Template:** ${formatTemplateName(originalSpecs.template)}\n`;
+    md += `- **Platform:** AI Agentic ERP for Educational Institution\n`;
     if (originalSpecs.template?.endsWith('-agentic')) {
       md += `- **AI Capability:** Fully Agentic — autonomous AI behaviors were specified\n`;
     } else if (originalSpecs.template?.endsWith('-ai-assisted')) {
@@ -1566,6 +1618,385 @@ Options:
 - Behind the scenes — Staff communicates, AI stays invisible
 - Depends on the action — Routine = invisible, impactful = transparent
 `;
+
+// =====================================================
+// EDU-ERP TEMPLATES (Any Educational Institution)
+// =====================================================
+
+// Architecture-specific context (generic versions for edu-erp-*)
+const PLATFORM_MODULE_CONTEXT = `
+### Module-Specific Interview Rules
+
+This is a **new module** being added to the institution's ERP platform.
+
+**You MUST also discover during the interview:**
+1. **Schema Dependencies** — What data does this module need from other modules? (e.g., student records, billing, academic tables)
+2. **Integration Points** — How does this module connect to other modules the client mentioned?
+3. **Role-Based Access** — Which roles in the institution's hierarchy can do what? Ask the client to specify.
+4. **Dashboard Widgets** — What should appear on each role's dashboard from this module?
+5. **Notification Triggers** — What events should send notifications? Via what channel?
+
+**Add these as extra questions in relevant territories:**
+- In WHO_CAN_DO_WHAT territory: Ask about EACH relevant role's permissions specifically
+- In CONNECTIONS territory: Ask about integration with OTHER MODULES THE CLIENT MENTIONED in their brief
+- In WHAT_THEY_SEE territory: Ask about dashboard widgets per role
+- In SUCCESS territory: Ask about metrics that should be tracked and reported
+`;
+
+const PLATFORM_STANDALONE_CONTEXT = `
+### Standalone App Interview Rules
+
+This is a **standalone application** — separate from the main ERP but may share authentication and some data.
+
+**You MUST also discover during the interview:**
+1. **Authentication** — Does this use the main ERP login or separate auth?
+2. **Data Sharing** — What data does this app read/write from the main ERP?
+3. **Deployment** — Same infrastructure or separate?
+4. **Branding** — Institution branded or custom brand?
+5. **Target Users** — Internal (institution community only) or external (public)?
+`;
+
+const PLATFORM_CHILD_APP_CONTEXT = `
+### Child App Interview Rules
+
+This is a **child application** — runs under the main ERP umbrella, shares auth, database, and infrastructure.
+
+**You MUST also discover during the interview:**
+1. **Parent Routes** — Where does this app live in the ERP's navigation?
+2. **Shared Components** — Which existing UI components should be reused?
+3. **Database Strategy** — New tables only, or extending existing tables?
+4. **Permission Inheritance** — Does it use the ERP's existing role system or needs custom permissions?
+5. **Cross-Module Navigation** — How do users get to/from this app within the ERP?
+`;
+
+const PLATFORM_AGENTIC_CONTEXT = `
+## AI Agent Behavior (ASK THESE for every module)
+
+This is an **AI agentic ERP** — every module should define how AI assists or automates workflows within the institutional hierarchy.
+
+### AI Role Escalation (3 questions -- add to WHO_CAN_DO_WHAT territory)
+
+**MQ1: AI Decision Authority**
+Ask: "When the AI detects something in this module (e.g., anomaly, threshold crossed, deadline missed), who should it notify first?"
+Options:
+- Direct to top authority — Bypass hierarchy for critical alerts
+- Follow chain — Respect institutional hierarchy (escalate upward)
+- Notify the relevant role only — Only alert whoever owns that area
+- AI handles it silently — Log it but don't interrupt anyone
+
+**MQ2: AI Override Permissions**
+Ask: "Who should be able to override or correct what the AI does in this module?"
+Options:
+- Only top authority — Highest-level administrators only
+- Department heads and above — Department-level control
+- Any staff member — Faculty/staff-level override
+- The person it affects — Self-service correction
+
+**MQ3: Cross-Role AI Visibility**
+Ask: "Should institutional leaders see what the AI is doing across ALL departments, or only their own?"
+Options:
+- Everything across all departments — Full visibility
+- Only their department/unit — Scoped to their authority
+- Only flagged items — AI decides what's worth surfacing
+- On-demand only — They ask, AI answers
+
+### Cross-Module AI Coordination (3 questions -- add to CONNECTIONS territory)
+
+**MQ4: Data Sharing Between Module AIs**
+Ask: "Should this module's AI share insights with other modules automatically?"
+Options:
+- Yes, share everything — Full data flow between modules
+- Share summaries only — Aggregated insights, not raw data
+- Only when asked — Other modules can query but no auto-push
+- Keep isolated — This module's AI works independently
+
+**MQ5: AI Trigger Chains**
+Ask: "When the AI in this module takes an action, should it trigger actions in other modules? For example, if attendance AI marks a student absent 3 days, should billing AI pause their fee reminder?"
+Options:
+- Yes, set up automatic chains — AI modules coordinate autonomously
+- Suggest but don't execute — AI proposes cross-module action, human approves
+- Notify only — Alert the other module's admin, they decide
+- No cross-module triggers — Each module acts independently
+
+**MQ6: Conflict Resolution Between Module AIs**
+Ask: "What if two module AIs disagree? For example, hostel records say a student checked out, but attendance shows them present. Who wins?"
+Options:
+- Most recent data wins — Latest update takes priority
+- Human review required — Flag for staff to verify
+- Source-of-truth module wins — Designated primary module decides
+- Ask the student directly — Verify with the person involved
+
+### User-Facing vs Admin-Facing AI (2 questions -- add to WHAT_THEY_SEE territory)
+
+**MQ7: AI Interface for End Users**
+Ask: "Should students/end users interact with AI in this module? If so, how?"
+Options:
+- No AI for end users — Only admin/staff see AI features
+- AI chatbot — Users can ask questions about this module
+- AI dashboard — Users see AI-generated insights about their own data
+- AI notifications — AI proactively sends users relevant alerts
+
+**MQ8: AI Transparency**
+Ask: "When the AI makes a decision that affects someone (like flagging attendance, adjusting fees), should they know it was AI?"
+Options:
+- Always transparent — "AI flagged: Your attendance dropped below 75%"
+- Transparent on request — They can ask "why was I flagged?" and AI explains
+- Behind the scenes — Staff communicates, AI stays invisible
+- Depends on the action — Routine = invisible, impactful = transparent
+`;
+
+const REFERENCE_IMPLEMENTATIONS = `
+### Reference Implementations (modules we've built before)
+
+When the client mentions a module similar to one below, use it as a starting
+point. Focus interview questions on DIFFERENCES from these references rather
+than rediscovering the entire domain from scratch.
+
+**Core Administration:**
+
+- **Admissions CRM**: End-to-end enrollment management -- lead capture,
+  application tracking, consultant/agent management, marketing campaigns,
+  group discussions and interviews (GD-PI), scholarship allocation,
+  education loan processing, hostel allocation, merit list generation.
+  50+ pages in reference implementation.
+
+- **Billing & Fee Management**: Fee structure definition, invoice generation,
+  payment tracking (online + offline), receipt generation, payment reminders,
+  refund processing, financial reporting, integration with admissions
+  (fee-after-enrollment) and academic management (semester-based billing).
+
+- **User Management**: User profiles, role-based access control (RBAC),
+  permission matrices, activity audit logs, analytics dashboards, bulk
+  user operations.
+
+- **Organization Management**: Multi-institution hierarchy (university >
+  college > department > program > batch > semester), organizational
+  structure configuration, academic year management.
+
+- **Administration & Governance**: Notification management (multi-channel:
+  email, SMS, WhatsApp, push), grievance/complaint system, audit trails,
+  stakeholder satisfaction surveys (NPS), system settings, integrations.
+
+**Academic & Learning:**
+
+- **Academic Management**: Course catalog, timetable scheduling, attendance
+  tracking (manual + biometric + geofenced), marks/grades entry, exam
+  scheduling and management, learning pathway design, academic calendar.
+
+- **Value Added Courses (VAC)**: Certificate programs alongside regular
+  curriculum, enrollment, completion tracking, certificate generation,
+  admin panels for course creation.
+
+- **Competency & Outcomes**: Skill/competency catalog (taxonomy-based),
+  competency mapping to courses, outcome measurement, gap analysis,
+  progression tracking.
+
+- **Learning Paths & Personalization**: Adaptive learning pathways,
+  personalized content recommendations, progression tracking, prerequisite
+  management, self-paced vs cohort-based learning.
+
+**People & Development:**
+
+- **Faculty Management**: Faculty profiles, workload tracking and balancing,
+  professional development planning, performance tracking, teaching
+  assignment management.
+
+- **Student Management**: Student profiles, academic records, enrollment
+  history, bulk operations (promotions, transfers), document management.
+
+- **Student Council / Governance**: Student body governance, forums,
+  elections, on-duty (OD) management for events and activities, event
+  planning and tracking.
+
+- **OKR & Performance**: Objectives and Key Results framework, weekly
+  check-ins, quarterly reviews, analytics dashboards, alignment tracking
+  (individual > department > institution), performance scoring.
+
+**Industry & External:**
+
+- **Industry Connect**: Industry partner management, mentor matching,
+  internship/placement tracking, industry engagement events.
+
+- **Solutions Hub / Project Management**: Client project management,
+  compliance tracking, billing for projects, content management, discovery
+  workflows, production pipelines.
+
+- **Talent Portals**: Role-specific portals (builder/developer portal,
+  cohort/team portal, production/intern portal) with customized views
+  and workflows.
+
+- **Client Portal**: External-facing portal for clients to track project
+  progress, approve deliverables, manage communications.
+
+**Quality & Intelligence:**
+
+- **Quality Management**: Process excellence frameworks, maturity
+  assessments, Total Quality Management (TQM), audit scheduling,
+  compliance checklists.
+
+- **AI Query / Institutional Assistant**: Context-aware AI chatbot for
+  institutional queries, pulling data from across modules to answer
+  questions for any role.
+
+- **Social Media Management**: Content calendar, multi-platform posting,
+  analytics, team collaboration on content.
+
+**Support Modules:**
+
+- **Parent Portal**: Parent/guardian access to student information,
+  attendance alerts, fee status, academic progress, communication channel
+  with faculty.
+
+- **Alumni Management**: Alumni profiles, outcome tracking (employment,
+  higher education), engagement campaigns, alumni events, donation/giving
+  tracking.
+
+- **Resource Management**: Venue/room booking, equipment reservation,
+  resource availability calendars, conflict resolution, utilization
+  reporting.
+
+- **Transport Management**: Route planning, driver assignment, vehicle
+  tracking, student pickup/drop scheduling, parent notifications.
+`;
+
+const EDU_ERP_CROSS_REFERENCE_RULES = `
+### Cross-Reference Interview Protocol
+
+You have access to a catalog of Reference Implementations above -- modules
+we have built before for other educational institutions. Use them to
+accelerate the interview.
+
+**When a client mentions a module that matches a Reference Implementation:**
+
+1. ACKNOWLEDGE: "We've built a [Module] system before. Let me describe what
+   it included so we can focus on what makes yours unique."
+
+2. PRESENT as a multi-select question: "Our reference [Module] implementation
+   includes these capabilities: [list 4-6 key capabilities from the catalog].
+   Which of these apply to your institution?"
+   Options:
+   a) All of these -- we need the same functionality
+   b) Most of these -- with some exceptions I'll explain
+   c) Only some of these -- ours is quite different
+   d) None of these match -- let's start fresh
+
+3. BRANCH based on answer:
+   - (a) All match: Ask 5-8 questions focused ONLY on edge cases, role
+     differences, and institution-specific workflows. Skip standard
+     discovery for this module. Focus on: "What roles handle this?",
+     "Any unique stages or steps?", "Special integrations needed?"
+   - (b) Most match: Ask which capabilities DON'T apply, then ask 8-12
+     questions about differences and additions.
+   - (c) Some match: Walk through each reference capability one by one
+     (confirm/deny), then discover novel parts. ~20-30 questions.
+   - (d) No match: Full 11-territory discovery as normal. ~60-100 questions.
+
+4. DISCOVER NOVEL ADDITIONS: Always end with "What does YOUR [module] need
+   that is NOT in this reference list? Any unique workflows, roles, or data
+   specific to your institution?"
+
+5. TAG in specs: When recording answers, note which capabilities were
+   confirmed from reference vs discovered as novel. Use format:
+   - Capability confirmed from reference: prefix with [REF:module_name]
+   - Capability that is novel/different: prefix with [NOVEL]
+
+**When a client mentions a module with NO reference match:**
+Proceed with full 11-territory deep interview. No shortcuts. No assumptions.
+
+**Rules:**
+- The reference is a STARTING POINT, never a constraint
+- Always give the client the option to say "ours is completely different"
+- Even when reference matches, ALWAYS still ask about:
+  - Roles and permissions (these vary the MOST between institutions)
+  - Integrations with OTHER modules in their brief
+  - Edge cases specific to their institution
+- If the client's brief lists multiple modules, apply cross-referencing
+  independently for each module
+- Never skip a territory entirely -- reduce depth, not breadth
+- For "All match" answers, still ask 1-2 questions per critical territory
+  (WHO_CAN_DO_WHAT, CONNECTIONS, and SAD_PATH at minimum)
+`;
+
+// Build dynamic shared context for edu-erp-* templates based on institution config
+function buildEduErpSharedContext(config: InstitutionConfig | null | undefined): string {
+  if (!config) {
+    return `
+## Educational Institution ERP Context
+
+You are interviewing for a module/app that will be built as part of an **AI agentic ERP for an educational institution**.
+
+**IMPORTANT:** This institution has NO existing ERP modules. You must discover everything from their brief and interview answers:
+- What modules they need (extracted from the brief)
+- Their role hierarchy (ask during WHO_CAN_DO_WHAT territory)
+- Their terminology preferences (ask naturally -- do they say "student" or something else?)
+- Their existing systems and integrations (ask during CURRENT_STATE and CONNECTIONS territories)
+- Their technical constraints (ask during CONNECTIONS territory)
+
+### Discovery-First Approach
+Unlike working with an existing platform, you are helping design a NEW system. For each module the client mentions:
+1. Do NOT assume any pre-existing modules exist
+2. Do NOT reference modules the client has not mentioned
+3. When asking about integrations (CONNECTIONS territory), ask about integrations between THE MODULES THE CLIENT DESCRIBED, not a predetermined list
+4. When asking about roles (WHO_CAN_DO_WHAT territory), ask the client to describe their hierarchy -- do not assume one
+
+### Quality Rules (discover during interview)
+- Ask about mobile vs desktop usage patterns
+- Ask about internet connectivity constraints
+- Ask about language/localization needs
+- Ask about data residency/hosting preferences
+`;
+  }
+
+  let context = `
+## ${config.institutionName} ERP Context
+
+You are interviewing for a module/app that will be built as part of an **AI agentic ERP for ${config.institutionName}** — ${config.institutionType === 'group' ? 'a group of educational institutions' : `an educational ${config.institutionType}`} in ${config.location}.
+`;
+
+  if (config.institutionSize) {
+    context += `\n**Institution Size:** ${config.institutionSize}\n`;
+  }
+
+  if (config.terminology && Object.keys(config.terminology).length > 0) {
+    context += `\n### Terminology (USE THESE in your questions)\n`;
+    for (const [standard, custom] of Object.entries(config.terminology)) {
+      context += `- "${standard}" → **${custom}**\n`;
+    }
+    context += '\n';
+  }
+
+  if (config.roleHierarchy && config.roleHierarchy.length > 0) {
+    context += `\n### Role Hierarchy (from highest to lowest authority)\n`;
+    config.roleHierarchy.forEach((role, idx) => {
+      context += `${idx + 1}. **${role}**\n`;
+    });
+    context += '\n';
+  } else {
+    context += `\n### Role Hierarchy\nNot yet defined. You MUST ask the client about their role hierarchy during the WHO_CAN_DO_WHAT territory. Ask: "Who are the different types of users in your institution, from the top authority down to end users?"\n\n`;
+  }
+
+  if (config.existingSystems && config.existingSystems.trim()) {
+    context += `\n### Existing Systems\n${config.existingSystems}\n\n**Important:** The client has existing systems. During CONNECTIONS territory, ask how the new module should integrate with or replace these systems.\n\n`;
+  } else {
+    context += `\n### Existing Systems\nThis institution has NO existing ERP modules. You must discover everything from their brief.\n- Do NOT assume any modules exist\n- Do NOT reference modules the client has not mentioned\n- When asking about integrations, ask about integrations between THE MODULES THE CLIENT DESCRIBED\n\n`;
+  }
+
+  if (config.techPreferences && config.techPreferences.trim()) {
+    context += `\n### Technical Preferences\n${config.techPreferences}\n\n`;
+  }
+
+  if (config.languageRequirements && config.languageRequirements.trim()) {
+    context += `\n### Language Requirements\n${config.languageRequirements}\n\n`;
+  }
+
+  if (config.qualityConstraints && config.qualityConstraints.trim()) {
+    context += `\n### Quality Constraints\n${config.qualityConstraints}\n\n`;
+  } else {
+    context += `\n### Quality Rules (discover during interview)\n- Ask about mobile vs desktop usage patterns\n- Ask about internet connectivity constraints\n- Ask about language/localization needs\n- Ask about data residency/hosting preferences\n\n`;
+  }
+
+  return context;
+}
 
 // =====================================================
 // JICATE SERVICE TEMPLATES (Training & Content)
@@ -1886,6 +2317,11 @@ function isAgenticSolution(template: string, brief?: string): boolean {
     return false;
   }
 
+  // edu-erp templates handle their own AI context (PLATFORM_AGENTIC_CONTEXT)
+  if (template.startsWith('edu-erp-')) {
+    return false;
+  }
+
   // Template-based detection
   const agenticTemplates = ['ai-assistant', 'chatbot', 'automation', 'agent'];
   if (agenticTemplates.includes(template)) {
@@ -2042,7 +2478,7 @@ ${ctx.timeline === 'asap' ? '- Time is critical - focus on essentials and quick 
 }
 
 // Build the full system prompt based on template and user context
-function buildSystemPrompt(template: string, userContext?: UserContext | null, brief?: string): string {
+function buildSystemPrompt(template: string, userContext?: UserContext | null, brief?: string, institutionConfig?: InstitutionConfig | null): string {
   // Defensive null check - default to 'generic' if template is null/undefined
   if (!template) {
     template = 'generic';
@@ -2086,6 +2522,36 @@ function buildSystemPrompt(template: string, userContext?: UserContext | null, b
       // Default MyJKKN (no suffix): still get base agentic questions via isAgenticSolution()
       // but also get light MyJKKN-specific AI framing
       prompt += '\n\n**Note:** MyJKKN is an AI-powered platform. During the interview, naturally ask about AI automation opportunities for this module — what tasks could AI handle, what alerts should AI generate, and how AI insights could help each role.';
+    }
+  }
+
+  // Edu-ERP templates — AI agentic ERP for any educational institution
+  if (template.startsWith('edu-erp-')) {
+    prompt += '\n\n' + buildEduErpSharedContext(institutionConfig);
+    prompt += '\n\n' + REFERENCE_IMPLEMENTATIONS;
+    prompt += '\n\n' + EDU_ERP_CROSS_REFERENCE_RULES;
+
+    const baseTemplate = template.replace(/-ai-assisted$|-agentic$/, '');
+    switch (baseTemplate) {
+      case 'edu-erp-module':
+        prompt += '\n\n' + PLATFORM_MODULE_CONTEXT;
+        break;
+      case 'edu-erp-standalone':
+        prompt += '\n\n' + PLATFORM_STANDALONE_CONTEXT;
+        break;
+      case 'edu-erp-child-app':
+        prompt += '\n\n' + PLATFORM_CHILD_APP_CONTEXT;
+        break;
+    }
+
+    if (template.endsWith('-agentic')) {
+      prompt += '\n\n' + PLATFORM_AGENTIC_CONTEXT;
+      prompt += '\n\n**AI DEPTH: FULLY AGENTIC** — This module should have autonomous AI behavior. Ask ALL 8 MQ questions above. Probe deeply into autonomy, guardrails, and cross-module AI coordination. Aim for 5-8 additional AI-specific questions beyond the standard interview.';
+    } else if (template.endsWith('-ai-assisted')) {
+      prompt += '\n\n' + PLATFORM_AGENTIC_CONTEXT;
+      prompt += '\n\n**AI DEPTH: AI-ASSISTED** — This module uses AI for recommendations and alerts, not full autonomy. Ask MQ1, MQ4, MQ7, MQ8 from the AI questions above (skip MQ2, MQ3, MQ5, MQ6 unless relevant). Focus on what AI suggests vs what humans decide.';
+    } else {
+      prompt += '\n\n**Note:** This is an AI-powered ERP platform. During the interview, naturally ask about AI automation opportunities for this module — what tasks could AI handle, what alerts should AI generate, and how AI insights could help each role.';
     }
   }
 
@@ -2189,7 +2655,8 @@ export async function* runInterviewAgent(
   existingState?: AgentState,
   template: string = 'generic',
   validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null },
-  userContext?: UserContext | null
+  userContext?: UserContext | null,
+  institutionConfig?: InstitutionConfig | null
 ): AsyncGenerator<InterviewMessage> {
   // Initialize or use existing state
   const state: AgentState = existingState || {
@@ -2232,8 +2699,8 @@ export async function* runInterviewAgent(
     // Build system prompt — base + template-specific additions, or validation prompt
     // Pass brief for agentic solution detection
     const systemPrompt = validationContext
-      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments)
-      : buildSystemPrompt(template, userContext, brief);
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments, institutionConfig)
+      : buildSystemPrompt(template, userContext, brief, institutionConfig);
 
     // Call Claude with the conversation
     const response = await anthropic.messages.create({
@@ -2451,7 +2918,8 @@ export async function* continueInterview(
   template: string = 'generic',
   validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null },
   userContext?: UserContext | null,
-  imageUrl?: string
+  imageUrl?: string,
+  institutionConfig?: InstitutionConfig | null
 ): AsyncGenerator<InterviewMessage> {
   // Verify the question ID matches
   if (state.pendingToolUseId !== questionId) {
@@ -2534,8 +3002,8 @@ export async function* continueInterview(
     // Build system prompt — base + template-specific additions, or validation prompt
     // Pass brief from state.specs for agentic solution detection
     const systemPrompt = validationContext
-      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments)
-      : buildSystemPrompt(template, userContext, state.specs.brief);
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments, institutionConfig)
+      : buildSystemPrompt(template, userContext, state.specs.brief, institutionConfig);
 
     // Continue the conversation
     const response = await anthropic.messages.create({

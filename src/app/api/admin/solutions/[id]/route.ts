@@ -62,18 +62,16 @@ export async function PATCH(
     // Validate template if provided
     const validTemplates = [
       'generic',
-      'myjkkn-module',
-      'myjkkn-module-ai-assisted',
-      'myjkkn-module-agentic',
-      'myjkkn-standalone',
-      'myjkkn-standalone-ai-assisted',
-      'myjkkn-standalone-agentic',
-      'myjkkn-child-app',
-      'myjkkn-child-app-ai-assisted',
-      'myjkkn-child-app-agentic',
-      'service-software',
-      'service-training',
-      'service-content',
+      // MyJKKN Platform
+      'myjkkn-module', 'myjkkn-module-ai-assisted', 'myjkkn-module-agentic',
+      'myjkkn-standalone', 'myjkkn-standalone-ai-assisted', 'myjkkn-standalone-agentic',
+      'myjkkn-child-app', 'myjkkn-child-app-ai-assisted', 'myjkkn-child-app-agentic',
+      // Edu-ERP (Any Educational Institution)
+      'edu-erp-module', 'edu-erp-module-ai-assisted', 'edu-erp-module-agentic',
+      'edu-erp-standalone', 'edu-erp-standalone-ai-assisted', 'edu-erp-standalone-agentic',
+      'edu-erp-child-app', 'edu-erp-child-app-ai-assisted', 'edu-erp-child-app-agentic',
+      // JICATE Services
+      'service-software', 'service-training', 'service-content',
     ];
     if (template && !validTemplates.includes(template)) {
       return NextResponse.json(

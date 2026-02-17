@@ -1,7 +1,7 @@
 // Database service layer using Supabase
 
 import { createServerClient } from './supabase';
-import type { Solution, Session, Capability, Question, PRD, QuestionOption, Agency, SolutionTemplate, BuildReport, PlatformRole } from '@/types/database';
+import type { Solution, Session, Capability, Question, PRD, QuestionOption, Agency, SolutionTemplate, BuildReport, PlatformRole, InstitutionConfig } from '@/types/database';
 
 // Create client per-request to ensure fresh connection in serverless environment
 function getSupabase() {
@@ -847,6 +847,7 @@ export async function createSolution(data: {
   agency_id: string;
   client_user_id?: string;
   template?: SolutionTemplate;
+  institution_config?: InstitutionConfig | null;
 }): Promise<{ solution: Solution } | { error: string }> {
   const supabase = getSupabase();
 
@@ -860,6 +861,7 @@ export async function createSolution(data: {
       agency_id: data.agency_id,
       client_user_id: data.client_user_id || null,
       template: data.template || 'generic',
+      institution_config: data.institution_config || null,
       status: 'active',
     })
     .select(`

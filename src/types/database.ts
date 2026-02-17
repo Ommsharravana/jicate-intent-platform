@@ -25,6 +25,7 @@ export type Territory =
 
 export type SolutionTemplate =
   | 'generic'
+  // MyJKKN Platform (JKKN Institutions)
   | 'myjkkn-module'
   | 'myjkkn-module-ai-assisted'
   | 'myjkkn-module-agentic'
@@ -34,6 +35,17 @@ export type SolutionTemplate =
   | 'myjkkn-child-app'
   | 'myjkkn-child-app-ai-assisted'
   | 'myjkkn-child-app-agentic'
+  // Edu-ERP (Any Educational Institution)
+  | 'edu-erp-module'
+  | 'edu-erp-module-ai-assisted'
+  | 'edu-erp-module-agentic'
+  | 'edu-erp-standalone'
+  | 'edu-erp-standalone-ai-assisted'
+  | 'edu-erp-standalone-agentic'
+  | 'edu-erp-child-app'
+  | 'edu-erp-child-app-ai-assisted'
+  | 'edu-erp-child-app-agentic'
+  // JICATE Services
   | 'service-software'
   | 'service-training'
   | 'service-content';
@@ -94,6 +106,20 @@ export interface ContentDetails {
   distribution_channels?: string[];
   style_preference?: 'professional' | 'casual' | 'bold' | 'educational';
   language?: 'english' | 'tamil' | 'both';
+}
+
+// Institution configuration for edu-erp-* templates
+export interface InstitutionConfig {
+  institutionName: string;
+  location: string;
+  institutionType: 'university' | 'college' | 'school' | 'group' | 'other';
+  institutionSize: string;
+  existingSystems: string;
+  roleHierarchy: string[];
+  terminology: Record<string, string>;
+  techPreferences: string;
+  languageRequirements: string;
+  qualityConstraints: string;
 }
 
 // Interview depth configuration by service type
@@ -285,6 +311,7 @@ export interface Solution {
   builder_user_id: string | null; // Legacy: single builder (kept for backward compatibility)
   builder_user_ids?: string[]; // Multiple assigned builders (from junction table)
   builder_emails?: string[]; // Builder emails for display
+  institution_config?: InstitutionConfig | null; // For edu-erp-* templates
   created_at: string;
   agency?: Agency;
   // Service type fields

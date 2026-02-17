@@ -220,7 +220,7 @@ export async function POST(request: Request) {
 
   try {
     // Pass solution name, template, validation context, and user context (including selectedProblems)
-    for await (const message of runInterviewAgent(effectiveBrief, solution.name || 'Untitled Solution', undefined, solution.template || 'generic', validationContext, extendedUserContext)) {
+    for await (const message of runInterviewAgent(effectiveBrief, solution.name || 'Untitled Solution', undefined, solution.template || 'generic', validationContext, extendedUserContext, solution.institution_config)) {
       messages.push(message);
 
       // Capture the agent state from any message that includes it

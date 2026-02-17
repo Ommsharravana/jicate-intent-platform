@@ -105,6 +105,18 @@ interface Solution {
   spec_amendments?: string | null;
   builder_user_id?: string | null; // Legacy single builder
   builder_user_ids?: string[]; // Multiple builders (many-to-many)
+  institution_config?: {
+    institutionName: string;
+    location: string;
+    institutionType: string;
+    institutionSize: string;
+    existingSystems: string;
+    roleHierarchy: string[];
+    terminology: Record<string, string>;
+    techPreferences: string;
+    languageRequirements: string;
+    qualityConstraints: string;
+  } | null;
 }
 
 type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | null;
@@ -163,6 +175,8 @@ function generateBuildPrompt(specsMarkdown: string, solution: Solution): string 
   prompt += `\n---\n\n`;
   prompt += `## Build Instructions\n\n`;
 
+  const isEduErp = solution.template?.startsWith('edu-erp-');
+
   if (isMyJKKN) {
     prompt += `### Platform: MyJKKN (Institutional Management System)\n\n`;
     prompt += `**Architecture:** Follow 5-Layer pattern strictly:\n`;
@@ -176,6 +190,22 @@ function generateBuildPrompt(specsMarkdown: string, solution: Solution): string 
     prompt += `**Roles:** MD > Principal > HOD > Senior Learner > Staff > Learner\n`;
     prompt += `**Quality:** Mobile-first, 2G-compatible, Tamil language support\n`;
     prompt += `**Terminology:** Learner (not student), Senior Learner (not teacher), Learning Studio (not classroom)\n\n`;
+  } else if (isEduErp) {
+    const config = solution.institution_config;
+    prompt += `### Platform: AI Agentic ERP for ${config?.institutionName || 'Educational Institution'}\n\n`;
+    if (config?.roleHierarchy && config.roleHierarchy.length > 0) {
+      prompt += `**Roles:** ${config.roleHierarchy.join(' > ')}\n`;
+    }
+    if (config?.languageRequirements) {
+      prompt += `**Language:** ${config.languageRequirements}\n`;
+    }
+    if (config?.qualityConstraints) {
+      prompt += `**Quality:** ${config.qualityConstraints}\n`;
+    }
+    if (config?.techPreferences) {
+      prompt += `**Tech:** ${config.techPreferences}\n`;
+    }
+    prompt += '\n';
   } else {
     prompt += `Build each feature as described in the specs above.\n`;
     prompt += `Follow the territory answers for implementation details.\n\n`;
@@ -248,6 +278,19 @@ export default function AdminDashboard() {
   } | null>(null);
 
   // Form state
+  const defaultInstitutionConfig = {
+    institutionName: '',
+    location: '',
+    institutionType: 'college',
+    institutionSize: '',
+    existingSystems: '',
+    roleHierarchy: [] as string[],
+    terminology: {} as Record<string, string>,
+    techPreferences: '',
+    languageRequirements: '',
+    qualityConstraints: '',
+  };
+
   const [formData, setFormData] = useState({
     name: '',
     slug: '',
@@ -255,6 +298,7 @@ export default function AdminDashboard() {
     client_email: '',
     agency_id: '',
     template: 'generic',
+    institution_config: null as typeof defaultInstitutionConfig | null,
   });
 
   const fetchSolutions = useCallback(async () => {
@@ -324,6 +368,18 @@ export default function AdminDashboard() {
       return;
     }
 
+    // Edu-ERP validation
+    if (formData.template.startsWith('edu-erp-')) {
+      if (!formData.institution_config?.institutionName?.trim()) {
+        alert('Institution name is required for ERP templates');
+        return;
+      }
+      if (!formData.institution_config?.location?.trim()) {
+        alert('Institution location is required for ERP templates');
+        return;
+      }
+    }
+
     try {
       const res = await fetch('/api/admin/solutions', {
         method: 'POST',
@@ -339,7 +395,7 @@ export default function AdminDashboard() {
         } else {
           setModalMode(null);
         }
-        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', template: 'generic' });
+        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', template: 'generic', institution_config: null });
         fetchSolutions();
       } else {
         alert(data.error || 'Failed to create solution');
@@ -456,6 +512,7 @@ export default function AdminDashboard() {
       client_email: solution.client_email || '',
       agency_id: solution.agency?.id || '',
       template: solution.template || 'generic',
+      institution_config: (solution.institution_config as typeof defaultInstitutionConfig) || null,
     });
     setModalMode('edit');
   };
@@ -469,6 +526,7 @@ export default function AdminDashboard() {
       client_email: '',
       agency_id: agencies[0]?.id || '',
       template: 'generic',
+      institution_config: null,
     });
     setModalMode('create');
   };
@@ -980,6 +1038,9 @@ export default function AdminDashboard() {
                           {solution.template?.startsWith('myjkkn-module') ? (solution.template.endsWith('-agentic') ? 'Module (Agentic)' : solution.template.endsWith('-ai-assisted') ? 'Module (AI)' : 'Module') :
                            solution.template?.startsWith('myjkkn-standalone') ? (solution.template.endsWith('-agentic') ? 'Standalone (Agentic)' : solution.template.endsWith('-ai-assisted') ? 'Standalone (AI)' : 'Standalone') :
                            solution.template?.startsWith('myjkkn-child-app') ? (solution.template.endsWith('-agentic') ? 'Child App (Agentic)' : solution.template.endsWith('-ai-assisted') ? 'Child App (AI)' : 'Child App') :
+                           solution.template?.startsWith('edu-erp-module') ? (solution.template.endsWith('-agentic') ? 'ERP Module (Agentic)' : solution.template.endsWith('-ai-assisted') ? 'ERP Module (AI)' : 'ERP Module') :
+                           solution.template?.startsWith('edu-erp-standalone') ? (solution.template.endsWith('-agentic') ? 'ERP Standalone (Agentic)' : solution.template.endsWith('-ai-assisted') ? 'ERP Standalone (AI)' : 'ERP Standalone') :
+                           solution.template?.startsWith('edu-erp-child-app') ? (solution.template.endsWith('-agentic') ? 'ERP Child App (Agentic)' : solution.template.endsWith('-ai-assisted') ? 'ERP Child App (AI)' : 'ERP Child App') :
                            solution.template === 'service-software' ? 'Software' :
                            solution.template === 'service-training' ? 'Training' :
                            solution.template === 'service-content' ? 'Content' : solution.template}
@@ -1440,6 +1501,17 @@ export default function AdminDashboard() {
                             <option value="myjkkn-child-app-ai-assisted">MyJKKN Child App — AI-Assisted</option>
                             <option value="myjkkn-child-app-agentic">MyJKKN Child App — Fully Agentic</option>
                           </optgroup>
+                          <optgroup label="AI Agentic ERP (Any Institution)">
+                            <option value="edu-erp-module">ERP Module</option>
+                            <option value="edu-erp-module-ai-assisted">ERP Module — AI-Assisted</option>
+                            <option value="edu-erp-module-agentic">ERP Module — Fully Agentic</option>
+                            <option value="edu-erp-standalone">ERP Standalone App</option>
+                            <option value="edu-erp-standalone-ai-assisted">ERP Standalone — AI-Assisted</option>
+                            <option value="edu-erp-standalone-agentic">ERP Standalone — Fully Agentic</option>
+                            <option value="edu-erp-child-app">ERP Child App</option>
+                            <option value="edu-erp-child-app-ai-assisted">ERP Child App — AI-Assisted</option>
+                            <option value="edu-erp-child-app-agentic">ERP Child App — Fully Agentic</option>
+                          </optgroup>
                         </select>
                         <p className="text-xs text-gray-500 mt-1">
                           {formData.template === 'generic' && 'Standard interview for any solution'}
@@ -1455,10 +1527,164 @@ export default function AdminDashboard() {
                           {formData.template === 'myjkkn-child-app' && 'Child app — AI asks about automation opportunities naturally'}
                           {formData.template === 'myjkkn-child-app-ai-assisted' && 'Child app with AI-assisted features and suggestions'}
                           {formData.template === 'myjkkn-child-app-agentic' && 'Child app with fully autonomous AI within the MyJKKN umbrella'}
+                          {formData.template === 'edu-erp-module' && 'New module for institutional ERP — AI discovers modules from brief'}
+                          {formData.template === 'edu-erp-module-ai-assisted' && 'Module with AI recommendations, alerts, and smart suggestions'}
+                          {formData.template === 'edu-erp-module-agentic' && 'Module with autonomous AI agents handling workflows'}
+                          {formData.template === 'edu-erp-standalone' && 'Standalone app alongside institutional ERP'}
+                          {formData.template === 'edu-erp-standalone-ai-assisted' && 'Standalone with AI-assisted features'}
+                          {formData.template === 'edu-erp-standalone-agentic' && 'Standalone with fully autonomous AI'}
+                          {formData.template === 'edu-erp-child-app' && 'Child app within institutional ERP umbrella'}
+                          {formData.template === 'edu-erp-child-app-ai-assisted' && 'Child app with AI-assisted features'}
+                          {formData.template === 'edu-erp-child-app-agentic' && 'Child app with fully autonomous AI'}
                         </p>
                       </div>
                     </>
                   )}
+
+                  {/* Institution config fields for edu-erp templates */}
+                  {formData.template.startsWith('edu-erp-') && (
+                    <div className="space-y-3 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                      <h4 className="font-medium text-blue-900">Institution Details</h4>
+                      <p className="text-xs text-blue-700">
+                        Provide what you know. The AI will discover anything left blank during the interview.
+                      </p>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Institution Name *</label>
+                          <Input
+                            value={formData.institution_config?.institutionName || ''}
+                            onChange={e => setFormData({
+                              ...formData,
+                              institution_config: {
+                                ...defaultInstitutionConfig,
+                                ...formData.institution_config,
+                                institutionName: e.target.value
+                              }
+                            })}
+                            placeholder="ABC University"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Location *</label>
+                          <Input
+                            value={formData.institution_config?.location || ''}
+                            onChange={e => setFormData({
+                              ...formData,
+                              institution_config: {
+                                ...defaultInstitutionConfig,
+                                ...formData.institution_config,
+                                location: e.target.value
+                              }
+                            })}
+                            placeholder="Rajasthan, India"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Institution Type</label>
+                          <select
+                            value={formData.institution_config?.institutionType || 'college'}
+                            onChange={e => setFormData({
+                              ...formData,
+                              institution_config: {
+                                ...defaultInstitutionConfig,
+                                ...formData.institution_config,
+                                institutionType: e.target.value
+                              }
+                            })}
+                            className="w-full border rounded-md px-3 py-2 text-sm"
+                          >
+                            <option value="university">University</option>
+                            <option value="college">College</option>
+                            <option value="school">School (K-12)</option>
+                            <option value="group">Group of Institutions</option>
+                            <option value="other">Other</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Size</label>
+                          <Input
+                            value={formData.institution_config?.institutionSize || ''}
+                            onChange={e => setFormData({
+                              ...formData,
+                              institution_config: {
+                                ...defaultInstitutionConfig,
+                                ...formData.institution_config,
+                                institutionSize: e.target.value
+                              }
+                            })}
+                            placeholder="3 campuses, ~12000 students"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-700 mb-1">Existing Systems</label>
+                        <Input
+                          value={formData.institution_config?.existingSystems || ''}
+                          onChange={e => setFormData({
+                            ...formData,
+                            institution_config: {
+                              ...defaultInstitutionConfig,
+                              ...formData.institution_config,
+                              existingSystems: e.target.value
+                            }
+                          })}
+                          placeholder="Tally for billing, manual attendance... or leave blank"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-700 mb-1">
+                          Role Hierarchy (comma-separated, highest to lowest)
+                        </label>
+                        <Input
+                          value={formData.institution_config?.roleHierarchy?.join(', ') || ''}
+                          onChange={e => setFormData({
+                            ...formData,
+                            institution_config: {
+                              ...defaultInstitutionConfig,
+                              ...formData.institution_config,
+                              roleHierarchy: e.target.value.split(',').map((s: string) => s.trim()).filter(Boolean)
+                            }
+                          })}
+                          placeholder="Vice Chancellor, Dean, HOD, Faculty, Staff, Student"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Language Requirements</label>
+                          <Input
+                            value={formData.institution_config?.languageRequirements || ''}
+                            onChange={e => setFormData({
+                              ...formData,
+                              institution_config: {
+                                ...defaultInstitutionConfig,
+                                ...formData.institution_config,
+                                languageRequirements: e.target.value
+                              }
+                            })}
+                            placeholder="Hindi/English bilingual"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Quality Constraints</label>
+                          <Input
+                            value={formData.institution_config?.qualityConstraints || ''}
+                            onChange={e => setFormData({
+                              ...formData,
+                              institution_config: {
+                                ...defaultInstitutionConfig,
+                                ...formData.institution_config,
+                                qualityConstraints: e.target.value
+                              }
+                            })}
+                            placeholder="Must work offline, NAAC compliance"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Client Name

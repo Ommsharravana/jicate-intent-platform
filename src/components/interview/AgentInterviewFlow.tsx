@@ -108,6 +108,18 @@ const TEMPLATE_QUESTIONS_PER_CAP: Record<string, number> = {
   'myjkkn-module-agentic': 22,
   'myjkkn-standalone-agentic': 22,
   'myjkkn-child-app-agentic': 22,
+  // Edu-ERP base templates (cross-referencing reduces count)
+  'edu-erp-module': 12,
+  'edu-erp-standalone': 12,
+  'edu-erp-child-app': 12,
+  // Edu-ERP AI-Assisted
+  'edu-erp-module-ai-assisted': 15,
+  'edu-erp-standalone-ai-assisted': 15,
+  'edu-erp-child-app-ai-assisted': 15,
+  // Edu-ERP Agentic
+  'edu-erp-module-agentic': 18,
+  'edu-erp-standalone-agentic': 18,
+  'edu-erp-child-app-agentic': 18,
 };
 
 type Step = 'loading' | 'context' | 'problems' | 'brief' | 'interviewing' | 'complete';
