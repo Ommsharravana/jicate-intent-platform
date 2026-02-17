@@ -15,6 +15,38 @@ function sanitizeText(text: string): string {
     .replace(/'/g, '&#x27;');
 }
 
+// Compose template string from picker parts
+function composeTemplate(platform: string, architecture: string, aiLevel: string): string {
+  if (['generic', 'service-software', 'service-training', 'service-content'].includes(platform)) {
+    return platform;
+  }
+  const base = `${platform}-${architecture}`;
+  if (aiLevel === 'standard') return base;
+  return `${base}-${aiLevel}`;
+}
+
+// Decompose template string back into picker parts (for edit modal)
+function decomposeTemplate(template: string): { platform: string; architecture: string; aiLevel: string } {
+  if (['generic', 'service-software', 'service-training', 'service-content'].includes(template)) {
+    return { platform: template, architecture: 'module', aiLevel: 'agentic' };
+  }
+  const prefix = template.startsWith('edu-erp-') ? 'edu-erp' : template.startsWith('myjkkn-') ? 'myjkkn' : 'generic';
+  const rest = template.slice(prefix.length + 1);
+  if (rest.endsWith('-agentic')) return { platform: prefix, architecture: rest.replace(/-agentic$/, ''), aiLevel: 'agentic' };
+  if (rest.endsWith('-ai-assisted')) return { platform: prefix, architecture: rest.replace(/-ai-assisted$/, ''), aiLevel: 'ai-assisted' };
+  return { platform: prefix, architecture: rest, aiLevel: 'standard' };
+}
+
+// Platform descriptions for the picker
+const PLATFORM_DESCRIPTIONS: Record<string, string> = {
+  'generic': 'Standard interview for any solution',
+  'service-software': 'Full deep interview for custom software (60-100 questions)',
+  'service-training': 'Focused interview for AI training programs (20-30 questions)',
+  'service-content': 'Quick interview for content/media orders (10-15 questions)',
+  'myjkkn': 'Interview for a MyJKKN platform solution. Uses JKKN terminology, roles, and module context.',
+  'edu-erp': 'Interview for an AI agentic ERP at any institution. Cross-references our module catalog.',
+};
+
 interface Agency {
   id: string;
   name: string;
@@ -306,9 +338,12 @@ export default function AdminDashboard() {
     client_name: '',
     client_email: '',
     agency_id: '',
-    template: 'generic',
+    platform: 'generic',
+    architecture: 'module',
+    aiLevel: 'agentic',
     institution_config: null as typeof defaultInstitutionConfig | null,
   });
+  const [showAdvancedTemplate, setShowAdvancedTemplate] = useState(false);
 
   const fetchSolutions = useCallback(async () => {
     try {
@@ -378,7 +413,7 @@ export default function AdminDashboard() {
     }
 
     // Edu-ERP validation
-    if (formData.template.startsWith('edu-erp-')) {
+    if (formData.platform === 'edu-erp') {
       if (!formData.institution_config?.institutionName?.trim()) {
         alert('Institution name is required for ERP templates');
         return;
@@ -390,10 +425,12 @@ export default function AdminDashboard() {
     }
 
     try {
+      const template = composeTemplate(formData.platform, formData.architecture, formData.aiLevel);
+      const { platform: _p, architecture: _a, aiLevel: _ai, ...rest } = formData;
       const res = await fetch('/api/admin/solutions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...rest, template }),
       });
       const data = await res.json();
       if (data.success) {
@@ -404,7 +441,7 @@ export default function AdminDashboard() {
         } else {
           setModalMode(null);
         }
-        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', template: 'generic', institution_config: null });
+        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null });
         fetchSolutions();
       } else {
         alert(data.error || 'Failed to create solution');
@@ -514,15 +551,19 @@ export default function AdminDashboard() {
 
   const openEditModal = (solution: Solution) => {
     setSelectedSolution(solution);
+    const { platform, architecture, aiLevel } = decomposeTemplate(solution.template || 'generic');
     setFormData({
       name: solution.name,
       slug: solution.slug,
       client_name: solution.client_name || '',
       client_email: solution.client_email || '',
       agency_id: solution.agency?.id || '',
-      template: solution.template || 'generic',
+      platform,
+      architecture,
+      aiLevel,
       institution_config: (solution.institution_config as typeof defaultInstitutionConfig) || null,
     });
+    setShowAdvancedTemplate(aiLevel !== 'agentic' || architecture !== 'module');
     setModalMode('edit');
   };
 
@@ -534,9 +575,12 @@ export default function AdminDashboard() {
       client_name: '',
       client_email: '',
       agency_id: agencies[0]?.id || '',
-      template: 'generic',
+      platform: 'generic',
+      architecture: 'module',
+      aiLevel: 'agentic',
       institution_config: null,
     });
+    setShowAdvancedTemplate(false);
     setModalMode('create');
   };
 
@@ -1484,74 +1528,78 @@ export default function AdminDashboard() {
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Project Template
+                          Project Type
                         </label>
                         <select
-                          value={formData.template}
-                          onChange={e => setFormData({ ...formData, template: e.target.value })}
+                          value={formData.platform}
+                          onChange={e => {
+                            const newPlatform = e.target.value;
+                            setFormData({
+                              ...formData,
+                              platform: newPlatform,
+                              // Reset institution_config when switching away from edu-erp
+                              institution_config: newPlatform === 'edu-erp' ? (formData.institution_config || { ...defaultInstitutionConfig }) : null,
+                            });
+                          }}
                           className="w-full border rounded-md px-3 py-2"
                         >
-                          <optgroup label="Generic">
-                            <option value="generic">Generic Solution</option>
-                          </optgroup>
-                          <optgroup label="JICATE Services">
-                            <option value="service-software">Software Solution (60-100 questions)</option>
-                            <option value="service-training">Training Program (20-30 questions)</option>
-                            <option value="service-content">Content Order (10-15 questions)</option>
-                          </optgroup>
-                          <optgroup label="MyJKKN Platform">
-                            <option value="myjkkn-module">MyJKKN Module</option>
-                            <option value="myjkkn-module-ai-assisted">MyJKKN Module — AI-Assisted</option>
-                            <option value="myjkkn-module-agentic">MyJKKN Module — Fully Agentic</option>
-                            <option value="myjkkn-standalone">MyJKKN Standalone App</option>
-                            <option value="myjkkn-standalone-ai-assisted">MyJKKN Standalone — AI-Assisted</option>
-                            <option value="myjkkn-standalone-agentic">MyJKKN Standalone — Fully Agentic</option>
-                            <option value="myjkkn-child-app">MyJKKN Child App</option>
-                            <option value="myjkkn-child-app-ai-assisted">MyJKKN Child App — AI-Assisted</option>
-                            <option value="myjkkn-child-app-agentic">MyJKKN Child App — Fully Agentic</option>
-                          </optgroup>
-                          <optgroup label="AI Agentic ERP (Any Institution)">
-                            <option value="edu-erp-module">ERP Module</option>
-                            <option value="edu-erp-module-ai-assisted">ERP Module — AI-Assisted</option>
-                            <option value="edu-erp-module-agentic">ERP Module — Fully Agentic</option>
-                            <option value="edu-erp-standalone">ERP Standalone App</option>
-                            <option value="edu-erp-standalone-ai-assisted">ERP Standalone — AI-Assisted</option>
-                            <option value="edu-erp-standalone-agentic">ERP Standalone — Fully Agentic</option>
-                            <option value="edu-erp-child-app">ERP Child App</option>
-                            <option value="edu-erp-child-app-ai-assisted">ERP Child App — AI-Assisted</option>
-                            <option value="edu-erp-child-app-agentic">ERP Child App — Fully Agentic</option>
-                          </optgroup>
+                          <option value="generic">Generic Solution</option>
+                          <option value="service-software">JICATE — Software Solution (60-100 questions)</option>
+                          <option value="service-training">JICATE — Training Program (20-30 questions)</option>
+                          <option value="service-content">JICATE — Content Order (10-15 questions)</option>
+                          <option value="myjkkn">MyJKKN Platform</option>
+                          <option value="edu-erp">AI Agentic ERP (Any Institution)</option>
                         </select>
                         <p className="text-xs text-gray-500 mt-1">
-                          {formData.template === 'generic' && 'Standard interview for any solution'}
-                          {formData.template === 'service-software' && 'Full deep interview for custom software solutions (60-100 questions)'}
-                          {formData.template === 'service-training' && 'Focused interview for AI training programs (20-30 questions)'}
-                          {formData.template === 'service-content' && 'Quick interview for content/media orders (10-15 questions)'}
-                          {formData.template === 'myjkkn-module' && 'Standard module — AI asks about automation opportunities naturally'}
-                          {formData.template === 'myjkkn-module-ai-assisted' && 'Module with AI recommendations, alerts, and smart suggestions'}
-                          {formData.template === 'myjkkn-module-agentic' && 'Module with autonomous AI — agents handle workflows, cross-module coordination'}
-                          {formData.template === 'myjkkn-standalone' && 'Standalone app — AI asks about automation opportunities naturally'}
-                          {formData.template === 'myjkkn-standalone-ai-assisted' && 'Standalone with AI recommendations and smart features'}
-                          {formData.template === 'myjkkn-standalone-agentic' && 'Standalone with fully autonomous AI agent behavior'}
-                          {formData.template === 'myjkkn-child-app' && 'Child app — AI asks about automation opportunities naturally'}
-                          {formData.template === 'myjkkn-child-app-ai-assisted' && 'Child app with AI-assisted features and suggestions'}
-                          {formData.template === 'myjkkn-child-app-agentic' && 'Child app with fully autonomous AI within the MyJKKN umbrella'}
-                          {formData.template === 'edu-erp-module' && 'New module for institutional ERP — AI discovers modules from brief'}
-                          {formData.template === 'edu-erp-module-ai-assisted' && 'Module with AI recommendations, alerts, and smart suggestions'}
-                          {formData.template === 'edu-erp-module-agentic' && 'Module with autonomous AI agents handling workflows'}
-                          {formData.template === 'edu-erp-standalone' && 'Standalone app alongside institutional ERP'}
-                          {formData.template === 'edu-erp-standalone-ai-assisted' && 'Standalone with AI-assisted features'}
-                          {formData.template === 'edu-erp-standalone-agentic' && 'Standalone with fully autonomous AI'}
-                          {formData.template === 'edu-erp-child-app' && 'Child app within institutional ERP umbrella'}
-                          {formData.template === 'edu-erp-child-app-ai-assisted' && 'Child app with AI-assisted features'}
-                          {formData.template === 'edu-erp-child-app-agentic' && 'Child app with fully autonomous AI'}
+                          {PLATFORM_DESCRIPTIONS[formData.platform]}
                         </p>
                       </div>
+
+                      {/* Advanced options: Architecture + AI Level — only for myjkkn/edu-erp */}
+                      {(formData.platform === 'myjkkn' || formData.platform === 'edu-erp') && (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => setShowAdvancedTemplate(!showAdvancedTemplate)}
+                            className="text-xs text-blue-600 hover:text-blue-800 underline"
+                          >
+                            {showAdvancedTemplate ? 'Hide advanced options' : 'Advanced options'} (defaults: Module + Fully Agentic)
+                          </button>
+                          {showAdvancedTemplate && (
+                            <div className="mt-2 grid grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-xs font-medium text-gray-700 mb-1">Architecture</label>
+                                <select
+                                  value={formData.architecture}
+                                  onChange={e => setFormData({ ...formData, architecture: e.target.value })}
+                                  className="w-full border rounded-md px-3 py-2 text-sm"
+                                >
+                                  <option value="module">Module (integrates into ERP)</option>
+                                  <option value="standalone">Standalone App (separate)</option>
+                                  <option value="child-app">Child App (under ERP umbrella)</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-xs font-medium text-gray-700 mb-1">AI Level</label>
+                                <select
+                                  value={formData.aiLevel}
+                                  onChange={e => setFormData({ ...formData, aiLevel: e.target.value })}
+                                  className="w-full border rounded-md px-3 py-2 text-sm"
+                                >
+                                  <option value="agentic">Fully Agentic (recommended)</option>
+                                  <option value="ai-assisted">AI-Assisted (recommendations only)</option>
+                                  <option value="standard">Standard (no special AI)</option>
+                                </select>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </>
                   )}
 
                   {/* Institution config fields for edu-erp templates */}
-                  {formData.template.startsWith('edu-erp-') && (
+                  {formData.platform === 'edu-erp' && (
                     <div className="space-y-3 p-4 bg-blue-50 border border-blue-200 rounded-lg">
                       <h4 className="font-medium text-blue-900">Institution Details</h4>
                       <p className="text-xs text-blue-700">
