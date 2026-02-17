@@ -33,11 +33,25 @@ export async function GET() {
       }
     });
 
-    const builders = authData.users.map(user => ({
+    // Also get client_user_ids from solutions to filter out interview client accounts
+    // (covers both metadata-tagged and legacy accounts)
+    const { data: clientLinks } = await supabase
+      .from('intent_solutions')
+      .select('client_user_id')
+      .not('client_user_id', 'is', null);
+
+    const clientUserIds = new Set(
+      (clientLinks || []).map(s => s.client_user_id).filter(Boolean)
+    );
+
+    // Filter out client accounts — check both metadata role and solution linkage
+    const platformUsers = authData.users.filter(user =>
+      user.user_metadata?.role !== 'client' && !clientUserIds.has(user.id)
+    );
+
+    const builders = platformUsers.map(user => ({
       id: user.id,
       email: user.email || 'No email',
-      // Note: 'admin' is intentional default - users without explicit role are treated as admins
-      // New builders are explicitly created with role='builder'
       role: (user.user_metadata?.role as PlatformRole) || 'admin',
       created_at: user.created_at,
       last_sign_in_at: user.last_sign_in_at,

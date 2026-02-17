@@ -810,6 +810,9 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
     }
   }
 
+  // Fetch builder assignments for all solutions
+  const builderAssignments = await getBuilderAssignments(solutionIds);
+
   // Build result with sessions and specs
   const solutionsWithSessions: SolutionWithSession[] = solutions.map(solution => {
     const session = sessionsBySolutionId.get(solution.id) || null;
@@ -855,6 +858,8 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
 
     return {
       ...solution,
+      builder_user_id: solution.builder_user_id || null,
+      builder_user_ids: builderAssignments[solution.id] || [],
       session,
       specs,
       apiCost,
@@ -1480,12 +1485,24 @@ export async function getAllPlatformUsers(): Promise<PlatformUser[]> {
     return [];
   }
 
-  return data.users.map(user => ({
-    id: user.id,
-    email: user.email || 'No email',
-    role: (user.user_metadata?.role as PlatformRole) || 'builder',
-    created_at: user.created_at,
-  }));
+  // Filter out client accounts (interview users) by metadata and solution linkage
+  const { data: clientLinks } = await supabase
+    .from('intent_solutions')
+    .select('client_user_id')
+    .not('client_user_id', 'is', null);
+
+  const clientUserIds = new Set(
+    (clientLinks || []).map(s => s.client_user_id).filter(Boolean)
+  );
+
+  return data.users
+    .filter(user => user.user_metadata?.role !== 'client' && !clientUserIds.has(user.id))
+    .map(user => ({
+      id: user.id,
+      email: user.email || 'No email',
+      role: (user.user_metadata?.role as PlatformRole) || 'builder',
+      created_at: user.created_at,
+    }));
 }
 
 // Set user role (admin only)

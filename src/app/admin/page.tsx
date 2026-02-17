@@ -1364,7 +1364,7 @@ export default function AdminDashboard() {
       {activeTab === 'builders' && isSuperAdmin(userRole) && (
         <Card>
           <CardHeader>
-            <CardTitle>Platform Users</CardTitle>
+            <CardTitle>Builders</CardTitle>
           </CardHeader>
           <CardContent>
             {buildersLoading ? (
@@ -1389,42 +1389,53 @@ export default function AdminDashboard() {
                         </td>
                       </tr>
                     )}
-                    {builders.map(builder => (
+                    {builders.map(builder => {
+                      const isSelf = builder.email?.toLowerCase() === SUPER_ADMIN_EMAIL;
+                      return (
                       <tr key={builder.id} className="border-b hover:bg-gray-50">
                         <td className="py-3 px-4">
                           <div className="font-medium">{builder.email}</div>
-                          <div className="text-xs text-gray-400">{builder.id.slice(0, 8)}...</div>
                         </td>
                         <td className="py-3 px-4">
-                          <select
-                            value={builder.role}
-                            onChange={(e) => handleUpdateBuilderRole(builder.id, e.target.value as UserRole)}
-                            disabled={roleUpdatingId === builder.id}
-                            className={`text-xs px-2 py-1 rounded border ${
-                              roleUpdatingId === builder.id
-                                ? 'opacity-50 cursor-wait'
-                                : builder.role === 'admin'
-                                ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                : 'bg-blue-50 text-blue-700 border-blue-200'
-                            }`}
-                          >
-                            <option value="admin">Full Access</option>
-                            <option value="builder">Assigned Only</option>
-                          </select>
+                          {isSelf ? (
+                            <span className="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 border border-amber-200 font-medium">
+                              Super Admin
+                            </span>
+                          ) : (
+                            <select
+                              value={builder.role}
+                              onChange={(e) => handleUpdateBuilderRole(builder.id, e.target.value as UserRole)}
+                              disabled={roleUpdatingId === builder.id}
+                              className={`text-xs px-2 py-1 rounded border ${
+                                roleUpdatingId === builder.id
+                                  ? 'opacity-50 cursor-wait'
+                                  : builder.role === 'admin'
+                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                              }`}
+                            >
+                              <option value="admin">Full Access</option>
+                              <option value="builder">Assigned Only</option>
+                            </select>
+                          )}
                         </td>
                         <td className="py-3 px-4">
-                          <button
-                            onClick={() => handleOpenBuilderClients(builder)}
-                            className={`text-sm hover:underline ${
-                              builder.assigned_solutions > 0 ? 'text-blue-600' : 'text-blue-500'
-                            }`}
-                          >
-                            {builder.assigned_solutions > 0 ? (
-                              <>{builder.assigned_solutions} client{builder.assigned_solutions > 1 ? 's' : ''}</>
-                            ) : (
-                              <>+ Assign</>
-                            )}
-                          </button>
+                          {isSelf ? (
+                            <span className="text-sm text-gray-400">All</span>
+                          ) : (
+                            <button
+                              onClick={() => handleOpenBuilderClients(builder)}
+                              className={`text-sm hover:underline ${
+                                builder.assigned_solutions > 0 ? 'text-blue-600' : 'text-blue-500'
+                              }`}
+                            >
+                              {builder.assigned_solutions > 0 ? (
+                                <>{builder.assigned_solutions} client{builder.assigned_solutions > 1 ? 's' : ''}</>
+                              ) : (
+                                <>+ Assign</>
+                              )}
+                            </button>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-sm text-gray-500">
                           {builder.last_sign_in_at
@@ -1432,18 +1443,21 @@ export default function AdminDashboard() {
                             : 'Never'}
                         </td>
                         <td className="py-3 px-4">
-                          <button
-                            onClick={() => {
-                              setSelectedBuilder(builder);
-                              setModalMode('delete_builder');
-                            }}
-                            className="text-sm text-red-600 hover:underline"
-                          >
-                            Delete
-                          </button>
+                          {!isSelf && (
+                            <button
+                              onClick={() => {
+                                setSelectedBuilder(builder);
+                                setModalMode('delete_builder');
+                              }}
+                              className="text-sm text-red-600 hover:underline"
+                            >
+                              Delete
+                            </button>
+                          )}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
