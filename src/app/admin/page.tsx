@@ -1367,6 +1367,21 @@ export default function AdminDashboard() {
             <CardTitle>Builders</CardTitle>
           </CardHeader>
           <CardContent>
+            {/* Role guide */}
+            <div className="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <div className="font-semibold text-amber-800 mb-1">Super Admin</div>
+                <p className="text-amber-700">Full platform control. Create &amp; delete clients, manage builders, run validation, export specs.</p>
+              </div>
+              <div className="rounded-lg border border-purple-200 bg-purple-50 p-3">
+                <div className="font-semibold text-purple-800 mb-1">Full Access</div>
+                <p className="text-purple-700">Edit any client, run validation, export specs, manage assignments. Cannot create or delete clients.</p>
+              </div>
+              <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
+                <div className="font-semibold text-blue-800 mb-1">Assigned Only</div>
+                <p className="text-blue-700">View-only access to assigned clients. Can see interview progress and specs but cannot edit.</p>
+              </div>
+            </div>
             {buildersLoading ? (
               <div className="py-8 text-center text-gray-500">Loading...</div>
             ) : (
