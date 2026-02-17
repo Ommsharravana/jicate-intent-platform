@@ -412,18 +412,6 @@ export default function AdminDashboard() {
       return;
     }
 
-    // Edu-ERP validation
-    if (formData.platform === 'edu-erp') {
-      if (!formData.institution_config?.institutionName?.trim()) {
-        alert('Institution name is required for ERP templates');
-        return;
-      }
-      if (!formData.institution_config?.location?.trim()) {
-        alert('Institution location is required for ERP templates');
-        return;
-      }
-    }
-
     try {
       const template = composeTemplate(formData.platform, formData.architecture, formData.aiLevel);
       const { platform: _p, architecture: _a, aiLevel: _ai, ...rest } = formData;
@@ -1532,15 +1520,7 @@ export default function AdminDashboard() {
                         </label>
                         <select
                           value={formData.platform}
-                          onChange={e => {
-                            const newPlatform = e.target.value;
-                            setFormData({
-                              ...formData,
-                              platform: newPlatform,
-                              // Reset institution_config when switching away from edu-erp
-                              institution_config: newPlatform === 'edu-erp' ? (formData.institution_config || { ...defaultInstitutionConfig }) : null,
-                            });
-                          }}
+                          onChange={e => setFormData({ ...formData, platform: e.target.value, institution_config: null })}
                           className="w-full border rounded-md px-3 py-2"
                         >
                           <option value="generic">Generic Solution</option>
@@ -1555,8 +1535,8 @@ export default function AdminDashboard() {
                         </p>
                       </div>
 
-                      {/* Advanced options: Architecture + AI Level — only for myjkkn/edu-erp */}
-                      {(formData.platform === 'myjkkn' || formData.platform === 'edu-erp') && (
+                      {/* Advanced options: Architecture + AI Level — only for myjkkn */}
+                      {formData.platform === 'myjkkn' && (
                         <div>
                           <button
                             type="button"
@@ -1598,148 +1578,11 @@ export default function AdminDashboard() {
                     </>
                   )}
 
-                  {/* Institution config fields for edu-erp templates */}
+                  {/* Edu-ERP hint — institution details come from the brief */}
                   {formData.platform === 'edu-erp' && (
-                    <div className="space-y-3 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                      <h4 className="font-medium text-blue-900">Institution Details</h4>
-                      <p className="text-xs text-blue-700">
-                        Provide what you know. The AI will discover anything left blank during the interview.
-                      </p>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">Institution Name *</label>
-                          <Input
-                            value={formData.institution_config?.institutionName || ''}
-                            onChange={e => setFormData({
-                              ...formData,
-                              institution_config: {
-                                ...defaultInstitutionConfig,
-                                ...formData.institution_config,
-                                institutionName: e.target.value
-                              }
-                            })}
-                            placeholder="ABC University"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">Location *</label>
-                          <Input
-                            value={formData.institution_config?.location || ''}
-                            onChange={e => setFormData({
-                              ...formData,
-                              institution_config: {
-                                ...defaultInstitutionConfig,
-                                ...formData.institution_config,
-                                location: e.target.value
-                              }
-                            })}
-                            placeholder="Rajasthan, India"
-                          />
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">Institution Type</label>
-                          <select
-                            value={formData.institution_config?.institutionType || 'college'}
-                            onChange={e => setFormData({
-                              ...formData,
-                              institution_config: {
-                                ...defaultInstitutionConfig,
-                                ...formData.institution_config,
-                                institutionType: e.target.value
-                              }
-                            })}
-                            className="w-full border rounded-md px-3 py-2 text-sm"
-                          >
-                            <option value="university">University</option>
-                            <option value="college">College</option>
-                            <option value="school">School (K-12)</option>
-                            <option value="group">Group of Institutions</option>
-                            <option value="other">Other</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">Size</label>
-                          <Input
-                            value={formData.institution_config?.institutionSize || ''}
-                            onChange={e => setFormData({
-                              ...formData,
-                              institution_config: {
-                                ...defaultInstitutionConfig,
-                                ...formData.institution_config,
-                                institutionSize: e.target.value
-                              }
-                            })}
-                            placeholder="3 campuses, ~12000 students"
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">Existing Systems</label>
-                        <Input
-                          value={formData.institution_config?.existingSystems || ''}
-                          onChange={e => setFormData({
-                            ...formData,
-                            institution_config: {
-                              ...defaultInstitutionConfig,
-                              ...formData.institution_config,
-                              existingSystems: e.target.value
-                            }
-                          })}
-                          placeholder="Tally for billing, manual attendance... or leave blank"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                          Role Hierarchy (comma-separated, highest to lowest)
-                        </label>
-                        <Input
-                          value={formData.institution_config?.roleHierarchy?.join(', ') || ''}
-                          onChange={e => setFormData({
-                            ...formData,
-                            institution_config: {
-                              ...defaultInstitutionConfig,
-                              ...formData.institution_config,
-                              roleHierarchy: e.target.value.split(',').map((s: string) => sanitizeText(s.trim())).filter(Boolean)
-                            }
-                          })}
-                          placeholder="Vice Chancellor, Dean, HOD, Faculty, Staff, Student"
-                        />
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">Language Requirements</label>
-                          <Input
-                            value={formData.institution_config?.languageRequirements || ''}
-                            onChange={e => setFormData({
-                              ...formData,
-                              institution_config: {
-                                ...defaultInstitutionConfig,
-                                ...formData.institution_config,
-                                languageRequirements: e.target.value
-                              }
-                            })}
-                            placeholder="Hindi/English bilingual"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">Quality Constraints</label>
-                          <Input
-                            value={formData.institution_config?.qualityConstraints || ''}
-                            onChange={e => setFormData({
-                              ...formData,
-                              institution_config: {
-                                ...defaultInstitutionConfig,
-                                ...formData.institution_config,
-                                qualityConstraints: e.target.value
-                              }
-                            })}
-                            placeholder="Must work offline, NAAC compliance"
-                          />
-                        </div>
-                      </div>
-                    </div>
+                    <p className="text-xs text-blue-600 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                      The client will describe their institution in the interview brief. The AI will discover all modules needed, role hierarchy, existing systems, and constraints automatically.
+                    </p>
                   )}
 
                   <div>
