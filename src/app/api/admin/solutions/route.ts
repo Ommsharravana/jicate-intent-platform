@@ -122,29 +122,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // Validate institution_config for edu-erp templates (server-side validation)
-    if (template?.startsWith('edu-erp-')) {
-      if (!institution_config || typeof institution_config !== 'object' || Array.isArray(institution_config)) {
-        return NextResponse.json(
-          { error: 'Institution configuration is required for ERP templates and must be an object' },
-          { status: 400 }
-        );
-      }
-
-      // Validate required fields
-      if (!institution_config.institutionName || typeof institution_config.institutionName !== 'string' || !institution_config.institutionName.trim()) {
-        return NextResponse.json(
-          { error: 'Institution name is required for ERP templates' },
-          { status: 400 }
-        );
-      }
-      if (!institution_config.location || typeof institution_config.location !== 'string' || !institution_config.location.trim()) {
-        return NextResponse.json(
-          { error: 'Institution location is required for ERP templates' },
-          { status: 400 }
-        );
-      }
-
+    // Validate institution_config if provided (optional for edu-erp — client provides details in brief)
+    if (institution_config && typeof institution_config === 'object' && !Array.isArray(institution_config)) {
       // Validate field types and lengths to prevent DoS attacks
       const stringFields: Array<keyof typeof institution_config> = [
         'institutionName', 'location', 'institutionType', 'institutionSize',

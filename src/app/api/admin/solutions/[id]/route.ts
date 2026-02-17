@@ -80,32 +80,7 @@ export async function PATCH(
       );
     }
 
-    // Validate institution_config when switching to edu-erp-* templates
-    if (template && template.startsWith('edu-erp-')) {
-      // Check if institution_config is provided in this request OR already exists
-      const currentSolution = await getSolutionById(id);
-      const willHaveConfig = institution_config !== undefined ? institution_config : currentSolution?.institution_config;
-
-      if (!willHaveConfig) {
-        return NextResponse.json(
-          { error: 'institution_config is required for edu-erp-* templates. Please provide institution details.' },
-          { status: 400 }
-        );
-      }
-      // Validate required fields within institution_config
-      if (!willHaveConfig.institutionName?.trim()) {
-        return NextResponse.json(
-          { error: 'Institution name is required for ERP templates' },
-          { status: 400 }
-        );
-      }
-      if (!willHaveConfig.location?.trim()) {
-        return NextResponse.json(
-          { error: 'Institution location is required for ERP templates' },
-          { status: 400 }
-        );
-      }
-    }
+    // institution_config is optional for edu-erp — client provides details in brief
 
     const updates: Record<string, string | null | object | undefined> = {};
     if (name !== undefined) updates.name = name;
