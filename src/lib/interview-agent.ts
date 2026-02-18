@@ -695,7 +695,8 @@ export function specsToContext(specs: SolutionSpecs): string {
 export function specsToStructuredJSON(
   specs: SolutionSpecs,
   validationState?: { currentScore: number; lastEvaluatedAt: string; cycles: unknown[] } | null,
-  specVersions?: { version: number; trigger: string; createdAt: string }[] | null
+  specVersions?: { version: number; trigger: string; createdAt: string }[] | null,
+  forceAgentic?: boolean
 ): Record<string, unknown> {
   // Filter out synthetic follow_up_cycle_* features
   const realFeatures: Record<string, unknown> = {};
@@ -730,6 +731,7 @@ export function specsToStructuredJSON(
       totalQuestions: specs.totalQuestions,
       generatedAt: specs.generatedAt,
       brief: specs.brief || null,
+      forceAgentic: forceAgentic ?? false,
     },
     features: realFeatures,
     validation: validationState ? {

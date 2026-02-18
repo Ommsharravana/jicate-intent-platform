@@ -58,7 +58,7 @@ export async function GET(
     const validationState = solution.validation_state as ValidationState | null;
     const specVersions = (solution.spec_versions as SpecVersion[] | undefined) || [];
 
-    const structured = specsToStructuredJSON(specs, validationState, specVersions);
+    const structured = specsToStructuredJSON(specs, validationState, specVersions, solution.force_agentic);
 
     return NextResponse.json({
       success: true,
