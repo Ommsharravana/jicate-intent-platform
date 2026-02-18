@@ -1315,9 +1315,11 @@ function buildValidationSystemPrompt(
     prompt += '\n\n**VALIDATION NOTE — FULL PLATFORM + FULLY AGENTIC:** Validate that ALL discovered modules have autonomous AI behaviors: role escalation logic, guardrails, cross-module AI coordination, and all MQ1-MQ8 requirements. Check cross-module integration specs exist.';
   }
 
-  // Add agentic context for AI/chatbot validations (non-MyJKKN, non-edu-erp)
+  // Agentic context for validations (non-MyJKKN, non-edu-erp)
   if (isAgenticSolution(template, originalSpecs.brief, forceAgentic)) {
     prompt += '\n\n' + AGENTIC_SOLUTION_CONTEXT;
+  } else if (!template.startsWith('myjkkn-') && !template.startsWith('edu-erp-')) {
+    prompt += '\n\n' + CONDITIONAL_AGENTIC_CONTEXT + '\n\n' + AGENTIC_SOLUTION_CONTEXT;
   }
 
   return prompt;
@@ -2239,6 +2241,26 @@ In addition to standard territories, probe:
 // AGENTIC SOLUTION CONTEXT (AI/Chatbot/Automation)
 // =====================================================
 
+// Conditional version: always included in prompt for non-MyJKKN/edu-erp templates
+// when the keyword scanner and toggle didn't fire. Claude reads the brief and
+// decides whether the 8 agentic questions are relevant.
+const CONDITIONAL_AGENTIC_CONTEXT = `
+## Agentic Solution Detection (YOUR JUDGMENT)
+
+Read the client's brief carefully. If this solution involves ANY of the following:
+- AI assistants, chatbots, or conversational interfaces
+- Automated decision-making or autonomous agents
+- Machine learning, recommendations, or predictions
+- LLM integration, generative AI, or content generation
+- Intelligent automation that acts on behalf of users
+
+Then you MUST follow the "Agentic Solution Adaptations" section below in full — ask all 8 agentic questions (Q1-Q8) integrated into the relevant territories.
+
+If the solution does NOT involve AI/agentic capabilities (e.g., a standard CRUD app, dashboard, or workflow tool), SKIP the section below entirely. Do not ask the 8 agentic questions.
+
+**Decision rule:** When in doubt, ask. It's better to ask 8 extra questions than to miss critical AI safety and autonomy requirements.
+`;
+
 const AGENTIC_SOLUTION_CONTEXT = `
 ## Agentic Solution Adaptations
 
@@ -2612,10 +2634,13 @@ function buildSystemPrompt(template: string, userContext?: UserContext | null, b
     }
   }
 
-  // Add agentic context if this is an AI/agent/chatbot/automation solution
-  // Applies to all templates including service templates
+  // Agentic context: two modes
+  // 1. Deterministic (toggle ON or keyword match) → inject as mandatory
+  // 2. Neither → inject as conditional preamble + full Q1-Q8, Claude decides
   if (isAgenticSolution(template, brief, forceAgentic)) {
     prompt += '\n\n' + AGENTIC_SOLUTION_CONTEXT;
+  } else if (!template.startsWith('myjkkn-') && !template.startsWith('edu-erp-')) {
+    prompt += '\n\n' + CONDITIONAL_AGENTIC_CONTEXT + '\n\n' + AGENTIC_SOLUTION_CONTEXT;
   }
 
   return prompt;
