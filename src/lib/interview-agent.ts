@@ -99,6 +99,7 @@ export interface AgentState {
   lastQuestion: string | null;
   totalInputTokens: number;
   totalOutputTokens: number;
+  forceAgentic?: boolean; // Snapshotted at interview start — immune to mid-interview toggle changes
 }
 
 // Feature key for solution-wide design preferences (Design DNA, Cross-Feature, Journeys).
@@ -2701,6 +2702,7 @@ export async function* runInterviewAgent(
     lastQuestion: null,
     totalInputTokens: 0,
     totalOutputTokens: 0,
+    forceAgentic: forceAgentic ?? false,
   };
 
   // Build the initial prompt
@@ -2943,8 +2945,7 @@ export async function* continueInterview(
   validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null },
   userContext?: UserContext | null,
   imageUrl?: string,
-  institutionConfig?: InstitutionConfig | null,
-  forceAgentic?: boolean
+  institutionConfig?: InstitutionConfig | null
 ): AsyncGenerator<InterviewMessage> {
   // Verify the question ID matches
   if (state.pendingToolUseId !== questionId) {
@@ -3025,10 +3026,10 @@ export async function* continueInterview(
 
   try {
     // Build system prompt — base + template-specific additions, or validation prompt
-    // Pass brief from state.specs for agentic solution detection
+    // Use state.forceAgentic (snapshotted at interview start) to prevent mid-interview toggle race
     const systemPrompt = validationContext
-      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments, institutionConfig, forceAgentic)
-      : buildSystemPrompt(template, userContext, state.specs.brief, institutionConfig, forceAgentic);
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments, institutionConfig, state.forceAgentic)
+      : buildSystemPrompt(template, userContext, state.specs.brief, institutionConfig, state.forceAgentic);
 
     // Continue the conversation
     const response = await anthropic.messages.create({

@@ -104,7 +104,7 @@ export async function POST(request: Request) {
   let updatedState: AgentState | null = null;
 
   try {
-    for await (const message of continueInterview(agentState, fullAnswer, questionId, solution.template || 'generic', validationContext, userContext, imageUrl, solution.institution_config, solution.force_agentic)) {
+    for await (const message of continueInterview(agentState, fullAnswer, questionId, solution.template || 'generic', validationContext, userContext, imageUrl, solution.institution_config)) {
       messages.push(message);
 
       // Capture updated state
