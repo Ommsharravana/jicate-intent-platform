@@ -2351,6 +2351,10 @@ When asking agentic questions, use these territories:
 
 // Check if a solution is agentic based on template or brief keywords
 function isAgenticSolution(template: string, brief?: string, forceAgentic?: boolean): boolean {
+  // Defensive: prevent crash on null/undefined, normalize case
+  if (!template) template = 'generic';
+  template = template.toLowerCase();
+
   // MyJKKN templates handle their own AI context (MYJKKN_AGENTIC_CONTEXT)
   // Never inject the generic AGENTIC_SOLUTION_CONTEXT for them
   if (template.startsWith('myjkkn-')) {
