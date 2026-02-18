@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { name, slug, client_name, client_email, agency_id, template, institution_config } = body;
+    const { name, slug, client_name, client_email, agency_id, template, institution_config, force_agentic } = body;
 
     if (!name || !slug || !agency_id) {
       return NextResponse.json(
@@ -265,6 +265,7 @@ export async function POST(request: Request) {
       client_user_id: clientAccount.userId,
       template: template || 'generic',
       institution_config: template?.startsWith('edu-erp-') ? institution_config : null,
+      force_agentic: force_agentic ?? false,
     });
 
     if ('error' in result) {

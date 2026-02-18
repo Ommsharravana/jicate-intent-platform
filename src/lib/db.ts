@@ -126,6 +126,7 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     deep_dive_questions: data.deep_dive_questions || null,
     builder_user_id: data.builder_user_id || null,
     institution_config: validateInstitutionConfig(data.institution_config),
+    force_agentic: data.force_agentic ?? false,
     created_at: data.created_at,
     agency: data.agency,
     // Service-specific fields
@@ -880,6 +881,7 @@ export async function createSolution(data: {
   client_user_id?: string;
   template?: SolutionTemplate;
   institution_config?: InstitutionConfig | null;
+  force_agentic?: boolean;
 }): Promise<{ solution: Solution } | { error: string }> {
   const supabase = getSupabase();
 
@@ -894,6 +896,7 @@ export async function createSolution(data: {
       client_user_id: data.client_user_id || null,
       template: data.template || 'generic',
       institution_config: data.institution_config || null,
+      force_agentic: data.force_agentic ?? false,
       status: 'active',
     })
     .select(`
@@ -912,7 +915,7 @@ export async function createSolution(data: {
 
 export async function updateSolution(
   solutionId: string,
-  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'status' | 'template' | 'institution_config'>>
+  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'status' | 'template' | 'institution_config' | 'force_agentic'>>
 ): Promise<Solution | null> {
   const supabase = getSupabase();
 

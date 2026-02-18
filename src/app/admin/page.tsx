@@ -158,6 +158,7 @@ interface Solution {
     languageRequirements: string;
     qualityConstraints: string;
   } | null;
+  force_agentic?: boolean;
 }
 
 type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | null;
@@ -342,6 +343,7 @@ export default function AdminDashboard() {
     architecture: 'module',
     aiLevel: 'agentic',
     institution_config: null as typeof defaultInstitutionConfig | null,
+    force_agentic: false,
   });
   const [showAdvancedTemplate, setShowAdvancedTemplate] = useState(false);
 
@@ -429,7 +431,7 @@ export default function AdminDashboard() {
         } else {
           setModalMode(null);
         }
-        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null });
+        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null, force_agentic: false });
         fetchSolutions();
       } else {
         alert(data.error || 'Failed to create solution');
@@ -457,6 +459,7 @@ export default function AdminDashboard() {
           name: formData.name,
           client_name: formData.client_name,
           client_email: formData.client_email,
+          force_agentic: formData.force_agentic,
         }),
       });
       const data = await res.json();
@@ -550,6 +553,7 @@ export default function AdminDashboard() {
       architecture,
       aiLevel,
       institution_config: (solution.institution_config as typeof defaultInstitutionConfig) || null,
+      force_agentic: solution.force_agentic ?? false,
     });
     setShowAdvancedTemplate(aiLevel !== 'agentic' || architecture !== 'module');
     setModalMode('edit');
@@ -567,6 +571,7 @@ export default function AdminDashboard() {
       architecture: 'module',
       aiLevel: 'agentic',
       institution_config: null,
+      force_agentic: false,
     });
     setShowAdvancedTemplate(false);
     setModalMode('create');
@@ -1563,6 +1568,20 @@ export default function AdminDashboard() {
                           {PLATFORM_DESCRIPTIONS[formData.platform]}
                         </p>
                       </div>
+
+                      {/* AI-Powered toggle — only for generic and service templates */}
+                      {['generic', 'service-software', 'service-training', 'service-content'].includes(formData.platform) && (
+                        <label className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={formData.force_agentic}
+                            onChange={e => setFormData({ ...formData, force_agentic: e.target.checked })}
+                            className="rounded border-gray-300"
+                          />
+                          <span className="font-medium text-gray-700">AI-Powered Solution</span>
+                          <span className="text-xs text-gray-500">— Forces 8 additional AI/agentic questions during interview</span>
+                        </label>
+                      )}
 
                       {/* Advanced options: Architecture + AI Level — only for myjkkn */}
                       {formData.platform === 'myjkkn' && (

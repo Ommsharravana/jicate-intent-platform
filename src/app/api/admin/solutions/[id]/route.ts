@@ -57,7 +57,7 @@ export async function PATCH(
 
   try {
     const body = await request.json();
-    const { name, client_name, client_email, status, template, institution_config } = body;
+    const { name, client_name, client_email, status, template, institution_config, force_agentic } = body;
 
     // Validate template if provided
     const validTemplates = [
@@ -82,7 +82,7 @@ export async function PATCH(
 
     // institution_config is optional for edu-erp — client provides details in brief
 
-    const updates: Record<string, string | null | object | undefined> = {};
+    const updates: Record<string, string | boolean | null | object | undefined> = {};
     if (name !== undefined) updates.name = name;
     if (client_name !== undefined) updates.client_name = client_name;
     if (client_email !== undefined) updates.client_email = client_email;
@@ -95,6 +95,7 @@ export async function PATCH(
       }
     }
     if (institution_config !== undefined) updates.institution_config = institution_config;
+    if (force_agentic !== undefined) updates.force_agentic = force_agentic;
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json(

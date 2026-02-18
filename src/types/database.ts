@@ -312,6 +312,7 @@ export interface Solution {
   builder_user_ids?: string[]; // Multiple assigned builders (from junction table)
   builder_emails?: string[]; // Builder emails for display
   institution_config?: InstitutionConfig | null; // For edu-erp-* templates
+  force_agentic?: boolean; // Force agentic interview questions for generic/service templates
   created_at: string;
   agency?: Agency;
   // Service type fields

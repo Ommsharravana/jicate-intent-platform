@@ -1251,7 +1251,8 @@ function buildValidationSystemPrompt(
   buildReport: BuildReport,
   template: string,
   specAmendments?: string | null,
-  institutionConfig?: InstitutionConfig | null
+  institutionConfig?: InstitutionConfig | null,
+  forceAgentic?: boolean
 ): string {
   let prompt = VALIDATION_INTERVIEW_SYSTEM_PROMPT;
 
@@ -1312,7 +1313,7 @@ function buildValidationSystemPrompt(
   }
 
   // Add agentic context for AI/chatbot validations (non-MyJKKN, non-edu-erp)
-  if (isAgenticSolution(template, originalSpecs.brief)) {
+  if (isAgenticSolution(template, originalSpecs.brief, forceAgentic)) {
     prompt += '\n\n' + AGENTIC_SOLUTION_CONTEXT;
   }
 
@@ -2346,7 +2347,10 @@ When asking agentic questions, use these territories:
 `;
 
 // Check if a solution is agentic based on template or brief keywords
-function isAgenticSolution(template: string, brief?: string): boolean {
+function isAgenticSolution(template: string, brief?: string, forceAgentic?: boolean): boolean {
+  // Admin toggle override — forces agentic for generic/service templates
+  if (forceAgentic) return true;
+
   // MyJKKN templates handle their own AI context (MYJKKN_AGENTIC_CONTEXT)
   // Never inject the generic AGENTIC_SOLUTION_CONTEXT for them
   if (template.startsWith('myjkkn-')) {
@@ -2514,7 +2518,7 @@ ${ctx.timeline === 'asap' ? '- Time is critical - focus on essentials and quick 
 }
 
 // Build the full system prompt based on template and user context
-function buildSystemPrompt(template: string, userContext?: UserContext | null, brief?: string, institutionConfig?: InstitutionConfig | null): string {
+function buildSystemPrompt(template: string, userContext?: UserContext | null, brief?: string, institutionConfig?: InstitutionConfig | null, forceAgentic?: boolean): string {
   // Defensive null check - default to 'generic' if template is null/undefined
   if (!template) {
     template = 'generic';
@@ -2602,7 +2606,7 @@ function buildSystemPrompt(template: string, userContext?: UserContext | null, b
 
   // Add agentic context if this is an AI/agent/chatbot/automation solution
   // Applies to all templates including service templates
-  if (isAgenticSolution(template, brief)) {
+  if (isAgenticSolution(template, brief, forceAgentic)) {
     prompt += '\n\n' + AGENTIC_SOLUTION_CONTEXT;
   }
 
@@ -2672,7 +2676,8 @@ export async function* runInterviewAgent(
   template: string = 'generic',
   validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null },
   userContext?: UserContext | null,
-  institutionConfig?: InstitutionConfig | null
+  institutionConfig?: InstitutionConfig | null,
+  forceAgentic?: boolean
 ): AsyncGenerator<InterviewMessage> {
   // Initialize or use existing state
   const state: AgentState = existingState || {
@@ -2715,8 +2720,8 @@ export async function* runInterviewAgent(
     // Build system prompt — base + template-specific additions, or validation prompt
     // Pass brief for agentic solution detection
     const systemPrompt = validationContext
-      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments, institutionConfig)
-      : buildSystemPrompt(template, userContext, brief, institutionConfig);
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments, institutionConfig, forceAgentic)
+      : buildSystemPrompt(template, userContext, brief, institutionConfig, forceAgentic);
 
     // Call Claude with the conversation
     const response = await anthropic.messages.create({
@@ -2935,7 +2940,8 @@ export async function* continueInterview(
   validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null },
   userContext?: UserContext | null,
   imageUrl?: string,
-  institutionConfig?: InstitutionConfig | null
+  institutionConfig?: InstitutionConfig | null,
+  forceAgentic?: boolean
 ): AsyncGenerator<InterviewMessage> {
   // Verify the question ID matches
   if (state.pendingToolUseId !== questionId) {
@@ -3018,8 +3024,8 @@ export async function* continueInterview(
     // Build system prompt — base + template-specific additions, or validation prompt
     // Pass brief from state.specs for agentic solution detection
     const systemPrompt = validationContext
-      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments, institutionConfig)
-      : buildSystemPrompt(template, userContext, state.specs.brief, institutionConfig);
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments, institutionConfig, forceAgentic)
+      : buildSystemPrompt(template, userContext, state.specs.brief, institutionConfig, forceAgentic);
 
     // Continue the conversation
     const response = await anthropic.messages.create({
