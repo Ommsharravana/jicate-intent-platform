@@ -1554,7 +1554,7 @@ export default function AdminDashboard() {
                         </label>
                         <select
                           value={formData.platform}
-                          onChange={e => setFormData({ ...formData, platform: e.target.value, institution_config: null })}
+                          onChange={e => setFormData({ ...formData, platform: e.target.value, institution_config: null, force_agentic: ['generic', 'service-software', 'service-training', 'service-content'].includes(e.target.value) ? formData.force_agentic : false })}
                           className="w-full border rounded-md px-3 py-2"
                         >
                           <option value="generic">Generic Solution</option>
