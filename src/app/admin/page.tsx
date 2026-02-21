@@ -325,6 +325,14 @@ export default function AdminDashboard() {
     details?: string[];
   } | null>(null);
 
+  // Synthesize build sections state
+  const [synthesizeLoading, setSynthesizeLoading] = useState(false);
+  const [synthesizeResult, setSynthesizeResult] = useState<{
+    success: boolean;
+    message: string;
+    cost?: { inputTokens: number; outputTokens: number; totalCost: number };
+  } | null>(null);
+
   // Data health state (territory grid for view modal)
   const [dataHealthLoading, setDataHealthLoading] = useState(false);
   const [dataHealth, setDataHealth] = useState<{
@@ -779,6 +787,28 @@ export default function AdminDashboard() {
       setRepairResult({ success: false, message: 'Failed to connect to server', migratedQuestions: 0, normalizedTerritories: 0 });
     } finally {
       setRepairLoading(false);
+    }
+  };
+
+  const handleSynthesizeBuildSections = async (solution: Solution) => {
+    setSynthesizeLoading(true);
+    setSynthesizeResult(null);
+    try {
+      const res = await fetch(`/api/admin/solutions/${solution.id}/synthesize`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSynthesizeResult(data);
+        fetchSolutions();
+      } else {
+        setSynthesizeResult({ success: false, message: data.error || 'Synthesis failed' });
+      }
+    } catch (err) {
+      console.error('Synthesize error:', err);
+      setSynthesizeResult({ success: false, message: 'Failed to connect to server' });
+    } finally {
+      setSynthesizeLoading(false);
     }
   };
 
@@ -1838,8 +1868,44 @@ export default function AdminDashboard() {
                         )}
                       </Button>
                     )}
+                    {hasFullAccess(userRole) && selectedSolution.specs && (
+                      <Button
+                        variant="outline"
+                        onClick={() => handleSynthesizeBuildSections(selectedSolution)}
+                        disabled={synthesizeLoading}
+                        className="text-purple-600 border-purple-200 hover:bg-purple-50"
+                      >
+                        {synthesizeLoading ? (
+                          <span className="flex items-center gap-2">
+                            <span className="animate-spin inline-block w-3 h-3 border-2 border-purple-400 border-t-transparent rounded-full" />
+                            Synthesizing...
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" /></svg>
+                            Synthesize Build Sections
+                          </span>
+                        )}
+                      </Button>
+                    )}
                   </div>
                 </div>
+
+                {/* Synthesize Result Banner */}
+                {synthesizeResult && (
+                  <div className={`mb-4 rounded-lg p-3 text-sm ${
+                    synthesizeResult.success
+                      ? 'bg-purple-50 border border-purple-200 text-purple-700'
+                      : 'bg-red-50 border border-red-200 text-red-700'
+                  }`}>
+                    <div className="font-medium">{synthesizeResult.message}</div>
+                    {synthesizeResult.cost && (
+                      <div className="mt-1 text-xs opacity-80">
+                        Cost: ${synthesizeResult.cost.totalCost.toFixed(4)} ({synthesizeResult.cost.inputTokens} in / {synthesizeResult.cost.outputTokens} out tokens)
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Repair Result Banner */}
                 {repairResult && (

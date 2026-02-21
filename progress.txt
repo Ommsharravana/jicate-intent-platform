@@ -1,5 +1,49 @@
 # Intent Interview Platform - Progress Log
 
+## Session: 2026-02-21
+
+### Feature: Spec Data Quality Hardening (4-Agent Swarm)
+
+---
+
+**Spec Data Quality Hardening — Complete**
+
+1. **Problem**: Indent JKKNDCH had 100% coverage only because of manual data surgery. Other projects (Papama 91%, Roboco 82%, Learners Council 76%, SUXUS 83%) had lower coverage. Root cause: no automated repair tooling, no write-time validation, no coverage enforcement during interviews.
+
+2. **FST Analysis**: Code fixes from Feb 2026 prevented FUTURE bugs but didn't heal PAST damage. The remaining low scores are genuine territory gaps (not misrouted data — that was already cleaned).
+
+3. **4-Agent Swarm Deployed**:
+
+   | Agent | Task | Status |
+   |-------|------|--------|
+   | repair-api | Built `/api/admin/solutions/[id]/repair` endpoint | Done |
+   | write-guard | Created `territory-utils.ts` + write-time validation | Done |
+   | coverage-enforcer | Added coverage tracking to interview agent prompts | Done |
+   | admin-ui | Built repair button + coverage heatmap + badges | Done |
+
+4. **New Files**:
+   - `src/lib/territory-utils.ts` — Single source of truth for 11 territories, normalization map, utility functions
+   - `src/app/api/admin/solutions/[id]/repair/route.ts` — One-click spec repair API
+
+5. **Files Modified**:
+   - `src/app/admin/page.tsx` — Coverage badges (green/yellow/red), Repair Specs button, territory heatmap grid
+   - `src/app/api/admin/solutions/[id]/validate/route.ts` — Uses shared territory-utils instead of inline maps
+   - `src/app/api/client/solutions/[id]/follow-up/route.ts` — Write-time territory normalization
+   - `src/lib/interview-agent.ts` — Coverage tracking in system prompt + coverage checkpoint nudges
+   - `src/lib/db.ts` — `coveragePercent` field in SolutionWithSession, calculateCoveragePercent function
+
+6. **Prevention Mechanisms Added**:
+   - Write-time: `normalizeTerritory()` called before every territory write (interview + follow-up)
+   - Interview-time: Claude prompted to track all 11 territories and fill gaps before moving to next feature
+   - Admin visibility: Color-coded coverage badges + territory heatmap shows exactly what's missing
+   - One-click repair: Admin can run programmatic migration for any solution
+
+7. **Build Status**: PASSING
+8. **Commit**: `f2de27f` — feat: Spec data quality hardening
+9. **Deployed**: Pushed to production
+
+---
+
 ## Session: 2026-02-15
 
 ### Feature: Optional Image Upload During Interviews

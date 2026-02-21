@@ -63,6 +63,19 @@ export interface SpecEntry {
   timestamp: string;
 }
 
+// Build sections synthesized by AI from interview data
+export interface BuildSections {
+  synthesizedAt: string;
+  roles: string[];
+  roleAccessMatrix: Record<string, Record<string, string>>;
+  newTablesRequired: Array<{
+    tableName: string;
+    purpose: string;
+    keyColumns: string[];
+    relatedFeature: string;
+  }>;
+}
+
 // Full specs structure
 export interface SolutionSpecs {
   solutionName: string;
@@ -72,6 +85,7 @@ export interface SolutionSpecs {
   features: Record<string, FeatureSpec>;
   totalQuestions: number;
   brief?: string; // Original client brief/description
+  buildSections?: BuildSections;
 }
 
 export interface FeatureSpec {
@@ -575,7 +589,17 @@ function generateMyJKKNSections(specs: SolutionSpecs): string {
   }
 
   md += `\n### New Tables Required\n\n`;
-  md += `_To be determined during database schema design based on features above._\n\n`;
+
+  if (specs.buildSections?.newTablesRequired && specs.buildSections.newTablesRequired.length > 0) {
+    md += `| Table Name | Purpose | Key Columns | Feature |\n`;
+    md += `|------------|---------|-------------|--------|\n`;
+    for (const table of specs.buildSections.newTablesRequired) {
+      md += `| \`${table.tableName}\` | ${table.purpose} | ${table.keyColumns.join(', ')} | ${table.relatedFeature} |\n`;
+    }
+    md += `\n`;
+  } else {
+    md += `_Run "Synthesize Build Sections" in admin to infer required tables from interview data._\n\n`;
+  }
 
   // --- 5-Layer Build Checklist ---
   md += `---\n\n`;
@@ -648,13 +672,27 @@ function generateMyJKKNSections(specs: SolutionSpecs): string {
   // --- Role Access Matrix ---
   md += `---\n\n`;
   md += `## Role Access Matrix\n\n`;
-  md += `| Feature | MD | Principal | HOD | Senior Learner | Staff | Learner |\n`;
-  md += `|---------|----|-----------|----|----------------|-------|---------|\n`;
-  for (const [featureKey, feature] of Object.entries(specs.features)) {
-    if (featureKey.startsWith('follow_up_cycle_')) continue;
-    md += `| ${feature.name} | TBD | TBD | TBD | TBD | TBD | TBD |\n`;
+
+  if (specs.buildSections?.roleAccessMatrix && specs.buildSections.roles?.length > 0) {
+    const roles = specs.buildSections.roles;
+    md += `| Feature | ${roles.join(' | ')} |\n`;
+    md += `|---------|${roles.map(() => '---').join('|')}|\n`;
+    for (const [featureKey, feature] of Object.entries(specs.features)) {
+      if (featureKey.startsWith('follow_up_cycle_')) continue;
+      const accessMap = specs.buildSections.roleAccessMatrix[featureKey] || {};
+      const cells = roles.map(role => accessMap[role] || '-');
+      md += `| ${feature.name} | ${cells.join(' | ')} |\n`;
+    }
+    md += `\n_Synthesized from interview answers on ${new Date(specs.buildSections.synthesizedAt).toLocaleDateString()}._\n\n`;
+  } else {
+    md += `| Feature | MD | Principal | HOD | Senior Learner | Staff | Learner |\n`;
+    md += `|---------|----|-----------|----|----------------|-------|---------|\n`;
+    for (const [featureKey, feature] of Object.entries(specs.features)) {
+      if (featureKey.startsWith('follow_up_cycle_')) continue;
+      md += `| ${feature.name} | TBD | TBD | TBD | TBD | TBD | TBD |\n`;
+    }
+    md += `\n_Run "Synthesize Build Sections" in admin to populate this matrix from interview answers._\n\n`;
   }
-  md += `\n_Fill in based on Permissions & Roles territory answers above._\n\n`;
 
   return md;
 }
@@ -759,6 +797,7 @@ export function specsToStructuredJSON(
       exportedAt: new Date().toISOString(),
       platformVersion: '1.0',
     },
+    buildSections: specs.buildSections || null,
   };
 }
 
