@@ -735,6 +735,39 @@ export async function getPRD(sessionId: string): Promise<PRD | null> {
 }
 
 // =====================================================
+// COVERAGE CALCULATION
+// =====================================================
+
+const ALL_TERRITORIES = [
+  'true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path',
+  'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'
+];
+
+/**
+ * Calculate territory coverage: % of (real features * 11 territories) with at least 1 Q&A.
+ * Excludes follow_up_cycle_* features from the count.
+ */
+function calculateCoveragePercent(features: Record<string, { territories?: Record<string, { questions?: unknown[] }> }>): number {
+  const realFeatures = Object.entries(features).filter(([key]) => !key.startsWith('follow_up_cycle_'));
+  if (realFeatures.length === 0) return 0;
+
+  const totalSlots = realFeatures.length * ALL_TERRITORIES.length;
+  let coveredSlots = 0;
+
+  for (const [, feature] of realFeatures) {
+    if (!feature.territories) continue;
+    for (const territory of ALL_TERRITORIES) {
+      const t = feature.territories[territory];
+      if (t && Array.isArray(t.questions) && t.questions.length > 0) {
+        coveredSlots++;
+      }
+    }
+  }
+
+  return totalSlots > 0 ? Math.round((coveredSlots / totalSlots) * 100) : 0;
+}
+
+// =====================================================
 // ADMIN FUNCTIONS
 // =====================================================
 
@@ -744,6 +777,8 @@ export interface SolutionWithSession extends Solution {
     totalQuestions: number;
     status: string;
     featuresCount: number;
+    coveragePercent: number; // % of (features * 11 territories) with at least 1 Q&A
+    hasFakeFeatures: boolean; // true if follow_up_cycle_* features exist (need repair)
   } | null;
   apiCost?: {
     inputTokens: number;
@@ -823,15 +858,19 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
     let apiCost = null;
     if (session?.agent_state) {
       const agentState = session.agent_state as {
-        specs?: { totalQuestions?: number; status?: string; features?: Record<string, unknown> };
+        specs?: { totalQuestions?: number; status?: string; features?: Record<string, { territories?: Record<string, { questions?: unknown[] }> }> };
         totalInputTokens?: number;
         totalOutputTokens?: number;
       };
       if (agentState.specs) {
+        const features = agentState.specs.features || {};
+        const featureKeys = Object.keys(features);
         specs = {
           totalQuestions: agentState.specs.totalQuestions || 0,
           status: agentState.specs.status || 'unknown',
-          featuresCount: Object.keys(agentState.specs.features || {}).length,
+          featuresCount: featureKeys.filter(k => !k.startsWith('follow_up_cycle_')).length,
+          coveragePercent: calculateCoveragePercent(features),
+          hasFakeFeatures: featureKeys.some(k => k.startsWith('follow_up_cycle_')),
         };
       }
       // Calculate API cost from token usage (Sonnet 4 pricing: $3/M input, $15/M output)
@@ -1041,12 +1080,16 @@ export async function getSolutionById(solutionId: string): Promise<SolutionWithS
 
   let specs = null;
   if (session?.agent_state) {
-    const agentState = session.agent_state as { specs?: { totalQuestions?: number; status?: string; features?: Record<string, unknown> } };
+    const agentState = session.agent_state as { specs?: { totalQuestions?: number; status?: string; features?: Record<string, { territories?: Record<string, { questions?: unknown[] }> }> } };
     if (agentState.specs) {
+      const features = agentState.specs.features || {};
+      const featureKeys = Object.keys(features);
       specs = {
         totalQuestions: agentState.specs.totalQuestions || 0,
         status: agentState.specs.status || 'unknown',
-        featuresCount: Object.keys(agentState.specs.features || {}).length,
+        featuresCount: featureKeys.filter(k => !k.startsWith('follow_up_cycle_')).length,
+        coveragePercent: calculateCoveragePercent(features),
+        hasFakeFeatures: featureKeys.some(k => k.startsWith('follow_up_cycle_')),
       };
     }
   }
@@ -1325,15 +1368,19 @@ export async function getSolutionsForUser(userId: string, role: PlatformRole): P
     let apiCost = null;
     if (session?.agent_state) {
       const agentState = session.agent_state as {
-        specs?: { totalQuestions?: number; status?: string; features?: Record<string, unknown> };
+        specs?: { totalQuestions?: number; status?: string; features?: Record<string, { territories?: Record<string, { questions?: unknown[] }> }> };
         totalInputTokens?: number;
         totalOutputTokens?: number;
       };
       if (agentState.specs) {
+        const features = agentState.specs.features || {};
+        const featureKeys = Object.keys(features);
         specs = {
           totalQuestions: agentState.specs.totalQuestions || 0,
           status: agentState.specs.status || 'unknown',
-          featuresCount: Object.keys(agentState.specs.features || {}).length,
+          featuresCount: featureKeys.filter(k => !k.startsWith('follow_up_cycle_')).length,
+          coveragePercent: calculateCoveragePercent(features),
+          hasFakeFeatures: featureKeys.some(k => k.startsWith('follow_up_cycle_')),
         };
       }
       const inputTokens = agentState.totalInputTokens || 0;

@@ -3,6 +3,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import type { BuildReport, InstitutionConfig, UserContext } from '@/types/database';
+import { normalizeTerritory } from './territory-utils';
 
 // Initialize Anthropic client
 const anthropic = new Anthropic();
@@ -675,8 +676,16 @@ export function specsToContext(specs: SolutionSpecs): string {
     const missingTerritories = allTerritories.filter(t => !coveredTerritories.includes(t));
 
     context += `### ${feature.name} (${feature.questionCount} questions)\n`;
+    context += `**Territory coverage:** ${coveredTerritories.length}/11\n`;
     context += `**Covered:** ${coveredTerritories.join(', ') || 'none'}\n`;
-    context += `**Missing:** ${missingTerritories.join(', ')}\n`;
+    if (missingTerritories.length > 0) {
+      context += `**Missing:** ${missingTerritories.join(', ')}\n`;
+    }
+
+    // Coverage gap warning: many questions asked but few territories covered
+    if (feature.questionCount >= 8 && coveredTerritories.length < 8) {
+      context += `**⚠ COVERAGE GAP:** Feature '${feature.name}' has ${feature.questionCount} questions but only ${coveredTerritories.length}/11 territories. Consider asking about: ${missingTerritories.slice(0, 3).join(', ')} before moving on.\n`;
+    }
 
     // Show key answers for context
     for (const [territory, data] of Object.entries(feature.territories)) {
@@ -900,6 +909,25 @@ After each answer, internally track:
 - Questions asked for this feature: [X of 14-20]
 
 Announce transitions: "Now exploring [Feature] - [Territory Name]"
+
+## Territory Coverage Tracking
+
+After every 5 questions for a feature, check which of the 11 territories you have NOT yet asked about:
+- true_goal: WHY does this feature exist? What problem does it solve?
+- who_when: WHO uses it and WHEN?
+- current_state: What exists TODAY before we build this?
+- happy_path: Step-by-step success flow
+- sad_path: What happens when things go wrong?
+- recovery: How to fix/undo mistakes?
+- edge_cases: Unusual but valid scenarios
+- who_can_do_what: Permissions, roles, access control
+- what_they_see: What does the UI show? What data is displayed?
+- connections: External systems, APIs, integrations
+- success: How do we measure if this works?
+
+PRIORITY RULE: Before moving to a NEW feature, ensure the current feature has at least 8 of 11 territories covered. If territories are missing, ask about them naturally — don't list them mechanically. Weave missing territory questions into the conversation flow.
+
+Example: If you've covered true_goal, who_when, happy_path, and sad_path for "User Registration" but haven't asked about recovery, you might ask: "If someone enters the wrong email during registration, should they be able to change it later, or do they need to create a new account?"
 
 ## Rules
 
@@ -2937,6 +2965,13 @@ function validateTerritory(territory: string | undefined, question: string): str
   if (territory && VALID_TERRITORIES.includes(territory as Territory)) {
     return territory;
   }
+  // Try normalizing non-standard territory names before falling back to inference
+  if (territory) {
+    const normalized = normalizeTerritory(territory);
+    if (normalized !== 'current_state' || territory === 'current_state') {
+      return normalized;
+    }
+  }
   return inferTerritory(question);
 }
 
@@ -3007,14 +3042,29 @@ export async function* continueInterview(
   // Generate specs context for adaptive questioning
   const specsContext = specsToContext(state.specs);
 
+  // Coverage checkpoint: nudge Claude when a feature has many questions but poor territory coverage
+  let coverageHint = '';
+  if (state.currentFeature) {
+    const currentFeatureKey = state.currentFeature.toLowerCase().replace(/\s+/g, '_');
+    const currentFeatureSpec = state.specs.features[currentFeatureKey];
+    if (currentFeatureSpec) {
+      const allTerritories = ['true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path', 'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'];
+      const coveredTerritories = Object.keys(currentFeatureSpec.territories);
+      const missingTerritories = allTerritories.filter(t => !coveredTerritories.includes(t));
+      if (currentFeatureSpec.questionCount >= 8 && coveredTerritories.length < 8 && missingTerritories.length > 0) {
+        coverageHint = `\n\nNote: Feature '${currentFeatureSpec.name}' has been asked about extensively (${currentFeatureSpec.questionCount} questions) but still missing territories: ${missingTerritories.join(', ')}. Consider asking about these before moving to the next feature.`;
+      }
+    }
+  }
+
   // Add the tool result with specs context for adaptive questioning
   // If an image was attached, send it as multimodal content so Claude can see it
   const toolResultContent: Anthropic.Messages.ToolResultBlockParam['content'] = imageUrl
     ? [
         { type: 'image' as const, source: { type: 'url' as const, url: imageUrl } },
-        { type: 'text' as const, text: `User answered: "${answer}" and attached the image above. Briefly acknowledge what you see in the image, then ask "What about this resonates with you?" to extract their intent. Use the visual context to ask sharper follow-up questions.${specsContext}` },
+        { type: 'text' as const, text: `User answered: "${answer}" and attached the image above. Briefly acknowledge what you see in the image, then ask "What about this resonates with you?" to extract their intent. Use the visual context to ask sharper follow-up questions.${specsContext}${coverageHint}` },
       ]
-    : `User answered: "${answer}"${specsContext}`;
+    : `User answered: "${answer}"${specsContext}${coverageHint}`;
 
   state.messages.push({
     role: 'user',

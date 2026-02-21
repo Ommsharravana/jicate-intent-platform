@@ -84,6 +84,8 @@ interface SolutionSpecs {
   totalQuestions: number;
   status: string;
   featuresCount: number;
+  coveragePercent: number;
+  hasFakeFeatures: boolean;
 }
 
 interface Session {
@@ -311,6 +313,25 @@ export default function AdminDashboard() {
   const [specAmendments, setSpecAmendments] = useState<string>('');
   const [amendmentsSaving, setAmendmentsSaving] = useState(false);
 
+  // Repair state
+  const [repairLoading, setRepairLoading] = useState(false);
+  const [repairResult, setRepairResult] = useState<{
+    success: boolean;
+    message: string;
+    migratedQuestions: number;
+    normalizedTerritories: number;
+    coverageBefore?: number;
+    coverageAfter?: number;
+    details?: string[];
+  } | null>(null);
+
+  // Data health state (territory grid for view modal)
+  const [dataHealthLoading, setDataHealthLoading] = useState(false);
+  const [dataHealth, setDataHealth] = useState<{
+    coveragePercent: number;
+    features: { name: string; key: string; territories: Record<string, boolean> }[];
+  } | null>(null);
+
   // Validation state (iterative validation with follow-up questions)
   const [validationStateData, setValidationStateData] = useState<{
     currentScore: number;
@@ -520,7 +541,12 @@ export default function AdminDashboard() {
     setSpecsContent(null);
     setSpecsError(null);
     setSpecsLoading(true);
+    setRepairResult(null);
+    setDataHealth(null);
     setModalMode('view');
+
+    // Load data health in parallel
+    loadDataHealth(solution.id);
 
     try {
       const res = await fetch(`/api/admin/solutions/${solution.id}`);
@@ -726,6 +752,66 @@ export default function AdminDashboard() {
       return false;
     } finally {
       setAmendmentsSaving(false);
+    }
+  };
+
+  const handleRepairSpecs = async (solution: Solution) => {
+    setRepairLoading(true);
+    setRepairResult(null);
+    try {
+      const res = await fetch(`/api/admin/solutions/${solution.id}/repair`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.success !== undefined) {
+        setRepairResult(data);
+        // Refresh solutions list if repairs were made
+        if (data.migratedQuestions > 0 || data.normalizedTerritories > 0) {
+          fetchSolutions();
+          // Reload data health
+          loadDataHealth(solution.id);
+        }
+      } else {
+        setRepairResult({ success: false, message: data.error || 'Repair failed', migratedQuestions: 0, normalizedTerritories: 0 });
+      }
+    } catch (err) {
+      console.error('Repair error:', err);
+      setRepairResult({ success: false, message: 'Failed to connect to server', migratedQuestions: 0, normalizedTerritories: 0 });
+    } finally {
+      setRepairLoading(false);
+    }
+  };
+
+  const loadDataHealth = async (solutionId: string) => {
+    setDataHealthLoading(true);
+    try {
+      const res = await fetch(`/api/admin/solutions/${solutionId}`);
+      const data = await res.json();
+      if (data.success && data.solution?.session?.agent_state?.specs?.features) {
+        const features = data.solution.session.agent_state.specs.features as Record<string, { name: string; territories?: Record<string, { questions?: unknown[] }> }>;
+        const territoryNames = ['true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path', 'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'];
+
+        const realFeatures = Object.entries(features)
+          .filter(([key]) => !key.startsWith('follow_up_cycle_'))
+          .map(([key, feature]) => {
+            const territories: Record<string, boolean> = {};
+            for (const t of territoryNames) {
+              const td = feature.territories?.[t];
+              territories[t] = !!(td && Array.isArray((td as { questions?: unknown[] }).questions) && (td as { questions: unknown[] }).questions.length > 0);
+            }
+            return { name: feature.name || key, key, territories };
+          });
+
+        const totalSlots = realFeatures.length * territoryNames.length;
+        const covered = realFeatures.reduce((sum, f) => sum + Object.values(f.territories).filter(Boolean).length, 0);
+        const coveragePercent = totalSlots > 0 ? Math.round((covered / totalSlots) * 100) : 0;
+
+        setDataHealth({ coveragePercent, features: realFeatures });
+      }
+    } catch (err) {
+      console.error('Failed to load data health:', err);
+    } finally {
+      setDataHealthLoading(false);
     }
   };
 
@@ -1182,8 +1268,23 @@ export default function AdminDashboard() {
                               {solution.specs.totalQuestions}q
                             </span>
                           </div>
-                          <div className="text-xs text-gray-500">
-                            {solution.specs.featuresCount} features
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs text-gray-500">
+                              {solution.specs.featuresCount} features
+                            </span>
+                            <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${
+                              solution.specs.coveragePercent >= 90 ? 'bg-green-100 text-green-700' :
+                              solution.specs.coveragePercent >= 75 ? 'bg-yellow-100 text-yellow-700' :
+                              solution.specs.coveragePercent > 0 ? 'bg-red-100 text-red-700' :
+                              'bg-gray-100 text-gray-500'
+                            }`}>
+                              {solution.specs.coveragePercent}%
+                            </span>
+                            {solution.specs.hasFakeFeatures && (
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 font-medium" title="Misrouted follow-up data detected — use Repair Specs to fix">
+                                Needs repair
+                              </span>
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -1493,7 +1594,9 @@ export default function AdminDashboard() {
           onClick={() => setModalMode(null)}
         >
           <div
-            className="bg-white rounded-lg p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto"
+            className={`bg-white rounded-lg p-6 w-full mx-4 max-h-[90vh] overflow-y-auto ${
+              modalMode === 'view' || modalMode === 'validate' ? 'max-w-4xl' : 'max-w-2xl'
+            }`}
             onClick={e => e.stopPropagation()}
           >
             {/* Create/Edit Modal */}
@@ -1675,47 +1778,153 @@ export default function AdminDashboard() {
                     <h2 className="text-xl font-bold">{selectedSolution.name}</h2>
                     <p className="text-sm text-gray-500">specs.md</p>
                   </div>
-                  {specsContent && (
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          const blob = new Blob([specsContent], { type: 'text/markdown' });
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement('a');
-                          a.href = url;
-                          a.download = `specs-${selectedSolution.slug}.md`;
-                          a.click();
-                          URL.revokeObjectURL(url);
-                        }}
-                      >
-                        Markdown
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={async () => {
-                          try {
-                            const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/specs?format=structured`);
-                            if (!res.ok) throw new Error('Failed to fetch');
-                            const data = await res.json();
-                            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                  <div className="flex gap-2">
+                    {specsContent && (
+                      <>
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            const blob = new Blob([specsContent], { type: 'text/markdown' });
                             const url = URL.createObjectURL(blob);
                             const a = document.createElement('a');
                             a.href = url;
-                            a.download = `specs-${selectedSolution.slug}.json`;
+                            a.download = `specs-${selectedSolution.slug}.md`;
                             a.click();
                             URL.revokeObjectURL(url);
-                          } catch {
-                            alert('Failed to download JSON specs');
-                          }
-                        }}
+                          }}
+                        >
+                          Markdown
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={async () => {
+                            try {
+                              const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/specs?format=structured`);
+                              if (!res.ok) throw new Error('Failed to fetch');
+                              const data = await res.json();
+                              const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = `specs-${selectedSolution.slug}.json`;
+                              a.click();
+                              URL.revokeObjectURL(url);
+                            } catch {
+                              alert('Failed to download JSON specs');
+                            }
+                          }}
+                        >
+                          JSON
+                        </Button>
+                      </>
+                    )}
+                    {hasFullAccess(userRole) && selectedSolution.specs && !(selectedSolution.specs.coveragePercent >= 100 && !selectedSolution.specs.hasFakeFeatures) && (
+                      <Button
+                        variant="outline"
+                        onClick={() => handleRepairSpecs(selectedSolution)}
+                        disabled={repairLoading}
+                        className="text-orange-600 border-orange-200 hover:bg-orange-50"
                       >
-                        JSON
+                        {repairLoading ? (
+                          <span className="flex items-center gap-2">
+                            <span className="animate-spin inline-block w-3 h-3 border-2 border-orange-400 border-t-transparent rounded-full" />
+                            Repairing...
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                            Repair Specs
+                          </span>
+                        )}
                       </Button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
-                <div className="bg-gray-50 rounded-lg p-4 max-h-[60vh] overflow-y-auto">
+
+                {/* Repair Result Banner */}
+                {repairResult && (
+                  <div className={`mb-4 rounded-lg p-3 text-sm ${
+                    repairResult.migratedQuestions === 0 && repairResult.normalizedTerritories === 0
+                      ? 'bg-blue-50 border border-blue-200 text-blue-700'
+                      : repairResult.success
+                      ? 'bg-green-50 border border-green-200 text-green-700'
+                      : 'bg-red-50 border border-red-200 text-red-700'
+                  }`}>
+                    <div className="font-medium">{repairResult.message}</div>
+                    {repairResult.migratedQuestions > 0 && (
+                      <div className="mt-1">
+                        {repairResult.migratedQuestions} question{repairResult.migratedQuestions !== 1 ? 's' : ''} migrated
+                        {repairResult.normalizedTerritories > 0 && `, ${repairResult.normalizedTerritories} territor${repairResult.normalizedTerritories !== 1 ? 'ies' : 'y'} normalized`}
+                        {repairResult.coverageBefore !== undefined && repairResult.coverageAfter !== undefined && (
+                          <span className="ml-2 font-medium">
+                            Coverage: {repairResult.coverageBefore}% → {repairResult.coverageAfter}%
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {repairResult.details && repairResult.details.length > 0 && repairResult.details.length <= 10 && (
+                      <ul className="mt-2 text-xs space-y-0.5 opacity-80">
+                        {repairResult.details.map((d, i) => <li key={i}>{d}</li>)}
+                      </ul>
+                    )}
+                    {repairResult.details && repairResult.details.length > 10 && (
+                      <p className="mt-1 text-xs opacity-80">{repairResult.details.length} changes made. Check console for full details.</p>
+                    )}
+                  </div>
+                )}
+
+                {/* Data Health Section */}
+                {dataHealth && (
+                  <div className="mb-4">
+                    <div className="flex items-center gap-3 mb-2">
+                      <h3 className="text-sm font-medium text-gray-700">Territory Coverage</h3>
+                      <span className={`text-sm font-bold px-2 py-0.5 rounded ${
+                        dataHealth.coveragePercent >= 90 ? 'bg-green-100 text-green-700' :
+                        dataHealth.coveragePercent >= 75 ? 'bg-yellow-100 text-yellow-700' :
+                        'bg-red-100 text-red-700'
+                      }`}>
+                        {dataHealth.coveragePercent}%
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto border rounded-lg">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="bg-gray-50 border-b">
+                            <th className="text-left py-1.5 px-2 font-medium text-gray-600 sticky left-0 bg-gray-50">Feature</th>
+                            {Object.entries(TERRITORY_NAMES).map(([key, name]) => (
+                              <th key={key} className="py-1.5 px-1 font-medium text-gray-500 text-center" title={name}>
+                                {name.length > 6 ? name.substring(0, 5) + '.' : name}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {dataHealth.features.map((feature) => (
+                            <tr key={feature.key} className="border-b last:border-b-0 hover:bg-gray-50">
+                              <td className="py-1 px-2 text-gray-700 truncate max-w-[150px] sticky left-0 bg-white" title={feature.name}>
+                                {feature.name}
+                              </td>
+                              {Object.keys(TERRITORY_NAMES).map((territory) => (
+                                <td key={territory} className="py-1 px-1 text-center">
+                                  {feature.territories[territory] ? (
+                                    <span className="inline-block w-3 h-3 rounded-full bg-green-500" title="Covered" />
+                                  ) : (
+                                    <span className="inline-block w-3 h-3 rounded-full bg-red-200" title="Missing" />
+                                  )}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+                {dataHealthLoading && !dataHealth && (
+                  <div className="mb-4 text-xs text-gray-400 animate-pulse">Loading coverage data...</div>
+                )}
+
+                <div className="bg-gray-50 rounded-lg p-4 max-h-[40vh] overflow-y-auto">
                   {specsLoading && (
                     <div className="text-gray-500 animate-pulse">Loading specs...</div>
                   )}

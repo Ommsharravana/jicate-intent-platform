@@ -4,6 +4,7 @@ import { createServerClient as createSupabaseServerClient } from '@supabase/ssr'
 import { createServerClient } from '@/lib/supabase';
 import { cookies } from 'next/headers';
 import type { ValidationState, ValidationCycle, FollowUpQuestion } from '@/types/database';
+import { normalizeTerritory } from '@/lib/territory-utils';
 
 // GET /api/client/solutions/[id]/follow-up - Get pending follow-up questions
 export async function GET(
@@ -272,7 +273,7 @@ export async function POST(
         const question = updatedQuestions.find(q => q.id === answer.questionId);
         if (!question) continue;
 
-        const territory = question.territory || 'current_state';
+        const territory = normalizeTerritory(question.territory || 'current_state');
         const targetFeatureKey = question.featureKey;
 
         if (targetFeatureKey && agentState.specs.features[targetFeatureKey]) {
