@@ -486,9 +486,9 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
     md += `---\n\n`;
   }
 
-  // MyJKKN-specific output sections
-  if (isMyJKKN && specs.status === 'complete') {
-    md += generateMyJKKNSections(specs);
+  // Build-ready output sections (for all completed interviews)
+  if (specs.status === 'complete') {
+    md += generateBuildSections(specs);
   }
 
   return md;
@@ -541,51 +541,73 @@ function formatTemplateName(template: string): string {
   return names[template] || template;
 }
 
-// Generate MyJKKN-specific output sections from interview answers
-function generateMyJKKNSections(specs: SolutionSpecs): string {
+// Generate build-ready output sections from interview answers (works for ALL templates)
+function generateBuildSections(specs: SolutionSpecs): string {
   let md = '';
+  const isMyJKKN = specs.template?.startsWith('myjkkn-');
 
-  // --- Schema Dependency Report ---
+  // --- Schema Dependency Report (MyJKKN-specific existing modules + universal new tables) ---
   md += `## Schema Dependency Report\n\n`;
-  md += `### Existing Tables Needed\n\n`;
 
-  const existingModules = ['billing', 'okr', 'academic', 'admissions', 'hostel', 'solutions', 'staff'];
-  const mentionedModules: string[] = [];
+  if (isMyJKKN) {
+    md += `### Existing Tables Needed\n\n`;
 
-  // Scan answers for mentions of existing modules (word boundary match to avoid
-  // false positives like "hostile" matching "hostel" or "staffing" matching "staff")
-  for (const [featureKey, feature] of Object.entries(specs.features)) {
-    if (featureKey.startsWith('follow_up_cycle_')) continue;
-    for (const territory of Object.values(feature.territories)) {
-      for (const qa of territory.questions) {
-        const combined = `${qa.q} ${qa.a}`.toLowerCase();
-        for (const mod of existingModules) {
-          const pattern = new RegExp(`\\b${mod}\\b`);
-          if (pattern.test(combined) && !mentionedModules.includes(mod)) {
-            mentionedModules.push(mod);
+    const existingModules = ['billing', 'okr', 'academic', 'admissions', 'hostel', 'solutions', 'staff'];
+    const mentionedModules: string[] = [];
+
+    for (const [featureKey, feature] of Object.entries(specs.features)) {
+      if (featureKey.startsWith('follow_up_cycle_')) continue;
+      for (const territory of Object.values(feature.territories)) {
+        for (const qa of territory.questions) {
+          const combined = `${qa.q} ${qa.a}`.toLowerCase();
+          for (const mod of existingModules) {
+            const pattern = new RegExp(`\\b${mod}\\b`);
+            if (pattern.test(combined) && !mentionedModules.includes(mod)) {
+              mentionedModules.push(mod);
+            }
           }
         }
       }
     }
-  }
 
-  if (mentionedModules.length > 0) {
-    md += `| Module | Dependency Type | Tables Likely Needed |\n`;
-    md += `|--------|----------------|---------------------|\n`;
-    const moduleTableMap: Record<string, string> = {
-      billing: 'invoices, payments, fee_structures',
-      okr: 'objectives, key_results, check_ins',
-      academic: 'courses, timetables, learning_pathways, enrollments',
-      admissions: 'leads, applications, enrollment_status',
-      hostel: 'rooms, allocations, mess_attendance',
-      solutions: 'engagements, phases, builders',
-      staff: 'employees, attendance, leave_records',
-    };
-    for (const mod of mentionedModules) {
-      md += `| ${mod.charAt(0).toUpperCase() + mod.slice(1)} | Read/Reference | ${moduleTableMap[mod] || 'TBD'} |\n`;
+    if (mentionedModules.length > 0) {
+      md += `| Module | Dependency Type | Tables Likely Needed |\n`;
+      md += `|--------|----------------|---------------------|\n`;
+      const moduleTableMap: Record<string, string> = {
+        billing: 'invoices, payments, fee_structures',
+        okr: 'objectives, key_results, check_ins',
+        academic: 'courses, timetables, learning_pathways, enrollments',
+        admissions: 'leads, applications, enrollment_status',
+        hostel: 'rooms, allocations, mess_attendance',
+        solutions: 'engagements, phases, builders',
+        staff: 'employees, attendance, leave_records',
+      };
+      for (const mod of mentionedModules) {
+        md += `| ${mod.charAt(0).toUpperCase() + mod.slice(1)} | Read/Reference | ${moduleTableMap[mod] || 'TBD'} |\n`;
+      }
+    } else {
+      md += `No existing module dependencies detected. This module appears self-contained.\n`;
     }
-  } else {
-    md += `No existing module dependencies detected. This module appears self-contained.\n`;
+
+    // Module Integration Map (MyJKKN only)
+    if (mentionedModules.length > 0) {
+      md += `\n### Module Integration Map\n\n`;
+      const displayName = specs.solutionName.length > 22
+        ? specs.solutionName.slice(0, 19) + '...'
+        : specs.solutionName;
+      md += `\`\`\`\n`;
+      md += `┌─────────────────────────┐\n`;
+      md += `│  ${displayName.padEnd(22)} │\n`;
+      md += `│  (NEW MODULE)           │\n`;
+      md += `└───────────┬─────────────┘\n`;
+      md += `            │\n`;
+      for (let i = 0; i < mentionedModules.length; i++) {
+        const mod = mentionedModules[i];
+        const isLast = i === mentionedModules.length - 1;
+        md += `            ${isLast ? '└' : '├'}── ${mod.charAt(0).toUpperCase() + mod.slice(1)} Module\n`;
+      }
+      md += `\`\`\`\n`;
+    }
   }
 
   md += `\n### New Tables Required\n\n`;
@@ -601,7 +623,7 @@ function generateMyJKKNSections(specs: SolutionSpecs): string {
     md += `_Run "Synthesize Build Sections" in admin to infer required tables from interview data._\n\n`;
   }
 
-  // --- 5-Layer Build Checklist ---
+  // --- 5-Layer Build Checklist (universal) ---
   md += `---\n\n`;
   md += `## 5-Layer Build Checklist\n\n`;
 
@@ -615,11 +637,11 @@ function generateMyJKKNSections(specs: SolutionSpecs): string {
   md += `- [ ] Define enums for statuses, roles, categories\n`;
   md += `- [ ] Define Zod validation schemas\n\n`;
 
-  md += `### Layer 2: Database (Supabase Migrations)\n`;
+  md += `### Layer 2: Database (Migrations)\n`;
   for (const name of featureNames) {
     md += `- [ ] Create tables for ${name}\n`;
   }
-  md += `- [ ] Add RLS policies per role (MD, Principal, HOD, Senior Learner, Staff, Learner)\n`;
+  md += `- [ ] Add RLS policies per role\n`;
   md += `- [ ] Add indexes for common queries\n`;
   md += `- [ ] Write DOWN migration for rollback\n\n`;
 
@@ -645,31 +667,7 @@ function generateMyJKKNSections(specs: SolutionSpecs): string {
   md += `- [ ] Dashboard widgets\n`;
   md += `- [ ] Mobile-responsive layouts\n\n`;
 
-  // --- Module Integration Map ---
-  md += `---\n\n`;
-  md += `## Module Integration Map\n\n`;
-
-  if (mentionedModules.length > 0) {
-    const displayName = specs.solutionName.length > 22
-      ? specs.solutionName.slice(0, 19) + '...'
-      : specs.solutionName;
-    md += `\`\`\`\n`;
-    md += `┌─────────────────────────┐\n`;
-    md += `│  ${displayName.padEnd(22)} │\n`;
-    md += `│  (NEW MODULE)           │\n`;
-    md += `└───────────┬─────────────┘\n`;
-    md += `            │\n`;
-    for (let i = 0; i < mentionedModules.length; i++) {
-      const mod = mentionedModules[i];
-      const isLast = i === mentionedModules.length - 1;
-      md += `            ${isLast ? '└' : '├'}── ${mod.charAt(0).toUpperCase() + mod.slice(1)} Module\n`;
-    }
-    md += `\`\`\`\n\n`;
-  } else {
-    md += `This module has no detected integrations with existing MyJKKN modules.\n\n`;
-  }
-
-  // --- Role Access Matrix ---
+  // --- Role Access Matrix (universal) ---
   md += `---\n\n`;
   md += `## Role Access Matrix\n\n`;
 
@@ -685,11 +683,15 @@ function generateMyJKKNSections(specs: SolutionSpecs): string {
     }
     md += `\n_Synthesized from interview answers on ${new Date(specs.buildSections.synthesizedAt).toLocaleDateString()}._\n\n`;
   } else {
-    md += `| Feature | MD | Principal | HOD | Senior Learner | Staff | Learner |\n`;
-    md += `|---------|----|-----------|----|----------------|-------|---------|\n`;
+    // Generic role columns when no synthesis has been run
+    const defaultRoles = isMyJKKN
+      ? ['MD', 'Principal', 'HOD', 'Senior Learner', 'Staff', 'Learner']
+      : ['Admin', 'Manager', 'User', 'Guest'];
+    md += `| Feature | ${defaultRoles.join(' | ')} |\n`;
+    md += `|---------|${defaultRoles.map(() => '---').join('|')}|\n`;
     for (const [featureKey, feature] of Object.entries(specs.features)) {
       if (featureKey.startsWith('follow_up_cycle_')) continue;
-      md += `| ${feature.name} | TBD | TBD | TBD | TBD | TBD | TBD |\n`;
+      md += `| ${feature.name} | ${defaultRoles.map(() => 'TBD').join(' | ')} |\n`;
     }
     md += `\n_Run "Synthesize Build Sections" in admin to populate this matrix from interview answers._\n\n`;
   }

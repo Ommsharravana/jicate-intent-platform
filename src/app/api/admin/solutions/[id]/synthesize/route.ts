@@ -14,6 +14,7 @@ interface FeatureSpec {
 
 interface SolutionSpecs {
   solutionName: string;
+  template?: string;
   features: Record<string, FeatureSpec>;
   totalQuestions: number;
   status: string;
@@ -92,15 +93,10 @@ export async function POST(
       featureDescriptionSummary += '\n';
     }
 
-    // Build the synthesis prompt
-    const synthesizePrompt = `You are a database architect and RBAC specialist for the MyJKKN platform (JKKN educational institution management system).
-
-## Task
-Analyze the interview answers below and produce TWO outputs:
-1. A Role Access Matrix showing what each role can do for each feature
-2. A list of new database tables this module will need
-
-## JKKN Role Hierarchy (highest to lowest authority)
+    // Build template-aware role context
+    const isMyJKKN = specs.template?.startsWith('myjkkn-');
+    const roleContext = isMyJKKN
+      ? `## JKKN Role Hierarchy (highest to lowest authority)
 1. MD (Managing Director) - master access across all institutions
 2. Principal - head of each institution
 3. HOD (Head of Department) - department-level authority
@@ -108,7 +104,31 @@ Analyze the interview answers below and produce TWO outputs:
 5. Staff - non-teaching administrative/support staff
 6. Learner (Student) - enrolled learner
 
-Additional roles if mentioned in answers: Administrator, Parent, Guest, Builder, Client
+Additional roles if mentioned in answers: Administrator, Parent, Guest, Builder, Client`
+      : `## Role Hierarchy
+Infer the roles from the interview answers. Common roles include:
+- Admin - full system access
+- Manager - department/team management
+- User - standard authenticated user
+- Guest - limited/public access
+
+Use whatever roles the interview answers mention. If no roles are explicitly mentioned, default to: Admin, Manager, User, Guest.`;
+
+    const roleExample = isMyJKKN
+      ? `"roles": ["MD", "Principal", "HOD", "Senior Learner", "Staff", "Learner"]`
+      : `"roles": ["Admin", "Manager", "User", "Guest"]`;
+
+    // Build the synthesis prompt
+    const synthesizePrompt = `You are a database architect and RBAC specialist analyzing software requirements.
+
+## Solution: ${specs.solutionName}
+
+## Task
+Analyze the interview answers below and produce TWO outputs:
+1. A Role Access Matrix showing what each role can do for each feature
+2. A list of new database tables this module will need
+
+${roleContext}
 
 ## Access Levels
 Use these standard access levels:
@@ -130,14 +150,14 @@ ${featureDescriptionSummary}
 
 ## Instructions
 
-1. For the Role Access Matrix: Infer each role's access level from the interview answers. If a role is not mentioned for a feature, use reasonable defaults based on the JKKN hierarchy (MD gets CRUD, Learner gets Read or Own, etc.). Only include roles that are relevant to this solution.
+1. For the Role Access Matrix: Infer each role's access level from the interview answers. If a role is not mentioned for a feature, use reasonable defaults based on the role hierarchy (highest authority gets CRUD, lowest gets Read or None). Only include roles that are relevant to this solution.
 
 2. For New Tables: Based on the feature descriptions and answers, infer what new database tables will be needed. Consider: main entity tables, junction/mapping tables, status/history tracking tables, and configuration tables.
 
 ## Required Output Format (JSON only, no markdown fences, no explanation)
 
 {
-  "roles": ["MD", "Principal", "HOD", "Senior Learner", "Staff", "Learner"],
+  ${roleExample},
   "roleAccessMatrix": {
     "feature_key": {
       "MD": "CRUD",
