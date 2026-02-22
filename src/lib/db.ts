@@ -1097,7 +1097,9 @@ export async function getSolutionById(solutionId: string): Promise<SolutionWithS
 
   if (error || !solution) return null;
 
-  const session = await getSessionBySolutionId(solution.id);
+  // Always fetch round 1 session for specs (round 2 is validation and may have no specs)
+  // Fall back to any session for legacy data without interview_round
+  const session = await getSessionByRound(solution.id, 1) ?? await getSessionBySolutionId(solution.id);
 
   let specs = null;
   if (session?.agent_state) {
