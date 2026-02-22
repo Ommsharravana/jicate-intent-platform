@@ -884,10 +884,42 @@ export function specsToClientSummary(specs: SolutionSpecs): string {
   return summary;
 }
 
+// Parse confidence/priority prefix from answer text
+function parseConfidence(answer: string): { priority: 'must_have' | 'nice_to_have' | 'not_sure' | null; text: string } {
+  if (answer.startsWith('[MUST HAVE] ')) return { priority: 'must_have', text: answer.slice(12) };
+  if (answer.startsWith('[NICE TO HAVE] ')) return { priority: 'nice_to_have', text: answer.slice(15) };
+  if (answer.startsWith('[NOT SURE] ')) return { priority: 'not_sure', text: answer.slice(11) };
+  return { priority: null, text: answer };
+}
+
+// Render a single Q&A item with optional priority label
+function renderQA(qa: { q: string; a: string; imageUrl?: string }, priorityLabels: Record<string, string>): string {
+  let out = '';
+  const { priority, text } = parseConfidence(qa.a);
+  if (qa.q) {
+    out += `**${qa.q}**\n`;
+  }
+  if (priority && priorityLabels[priority]) {
+    out += `${priorityLabels[priority]} ${text}\n`;
+  } else {
+    out += `${text}\n`;
+  }
+  if (qa.imageUrl) {
+    out += `![Reference image](${qa.imageUrl})\n`;
+  }
+  out += `\n`;
+  return out;
+}
+
 // Generate a plain-English requirement document for client signoff
-// No technical jargon, no territory names, no build sections — just clear requirements
+// Shows questions alongside answers, highlights priorities, flags items needing discussion
 export function specsToClientDocument(specs: SolutionSpecs): string {
   const date = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const priorityLabels: Record<string, string> = {
+    must_have: '**Must Have:**',
+    nice_to_have: '*Nice to Have:*',
+    not_sure: '*Needs Discussion:*',
+  };
 
   let doc = `# Requirement Specification\n`;
   doc += `## ${specs.solutionName}\n\n`;
@@ -898,8 +930,77 @@ export function specsToClientDocument(specs: SolutionSpecs): string {
 
   doc += `## About This Document\n\n`;
   doc += `This document captures everything discussed during our requirements interview. `;
-  doc += `Please review each section carefully. If anything is missing, unclear, or incorrect, `;
+  doc += `Each section shows what we asked and what you told us, so you can verify nothing was missed or misunderstood. `;
+  doc += `Items are marked by priority where you indicated one.\n\n`;
+  doc += `Please review carefully. If anything is missing, unclear, or incorrect, `;
   doc += `let us know before we begin building.\n\n`;
+
+  // Real features only (exclude follow_up_cycle_* and system_integration which gets its own section)
+  const realFeatures = Object.entries(specs.features)
+    .filter(([key]) => !key.startsWith('follow_up_cycle_') && key !== SYSTEM_INTEGRATION_KEY);
+
+  // Territory config (used in multiple places)
+  const territoryConfig: Array<{ key: string; heading: string; intro: string }> = [
+    { key: 'true_goal', heading: 'Purpose', intro: 'What this part of the system is for:' },
+    { key: 'who_when', heading: 'Who Uses It', intro: 'The people who will use this and when:' },
+    { key: 'current_state', heading: 'Current Situation', intro: 'How things work today (before this is built):' },
+    { key: 'happy_path', heading: 'How It Should Work', intro: 'The main flow — what happens when everything goes right:' },
+    { key: 'what_they_see', heading: 'What Users See', intro: 'What the screens and interface should look like:' },
+    { key: 'who_can_do_what', heading: 'Permissions and Access', intro: 'Who is allowed to do what:' },
+    { key: 'sad_path', heading: 'When Things Go Wrong', intro: 'What should happen when there are errors or problems:' },
+    { key: 'recovery', heading: 'Recovery and Undo', intro: 'How users recover from mistakes:' },
+    { key: 'edge_cases', heading: 'Special Cases', intro: 'Unusual situations that need to be handled:' },
+    { key: 'connections', heading: 'Connections to Other Parts', intro: 'How this connects to other features or systems:' },
+    { key: 'success', heading: 'How We Measure Success', intro: 'How we will know this is working correctly:' },
+  ];
+
+  // Count priorities across all features for the executive summary
+  let mustHaveCount = 0, niceToHaveCount = 0, notSureCount = 0, totalItems = 0;
+  const needsDiscussion: Array<{ feature: string; territory: string; question: string; text: string }> = [];
+  const uncoveredAreas: Array<{ feature: string; territory: string }> = [];
+
+  for (const [, feature] of realFeatures) {
+    for (const config of territoryConfig) {
+      const territory = feature.territories[config.key];
+      if (!territory?.questions?.length) {
+        uncoveredAreas.push({ feature: feature.name, territory: config.heading });
+        continue;
+      }
+      for (const qa of territory.questions) {
+        totalItems++;
+        const { priority, text } = parseConfidence(qa.a);
+        if (priority === 'must_have') mustHaveCount++;
+        else if (priority === 'nice_to_have') niceToHaveCount++;
+        else if (priority === 'not_sure') {
+          notSureCount++;
+          needsDiscussion.push({ feature: feature.name, territory: config.heading, question: qa.q, text });
+        }
+      }
+    }
+  }
+
+  // === Executive Summary ===
+  doc += `---\n\n`;
+  doc += `## At a Glance\n\n`;
+  doc += `| | |\n`;
+  doc += `|---|---|\n`;
+  doc += `| **Features** | ${realFeatures.length} main ${realFeatures.length === 1 ? 'area' : 'areas'} |\n`;
+  doc += `| **Requirements captured** | ${specs.totalQuestions} questions answered |\n`;
+  if (mustHaveCount > 0) doc += `| **Must-have items** | ${mustHaveCount} |\n`;
+  if (niceToHaveCount > 0) doc += `| **Nice-to-have items** | ${niceToHaveCount} |\n`;
+  if (notSureCount > 0) doc += `| **Needs discussion** | ${notSureCount} |\n`;
+  doc += `\n`;
+
+  // Feature overview with one-liner from true_goal
+  doc += `### Features Overview\n\n`;
+  for (let i = 0; i < realFeatures.length; i++) {
+    const feature = realFeatures[i][1];
+    const goalQAs = feature.territories?.true_goal?.questions || [];
+    const firstGoal = goalQAs.length > 0 ? parseConfidence(goalQAs[0].a).text : '';
+    const summary = firstGoal ? ` — ${firstGoal.length > 120 ? firstGoal.slice(0, 120) + '...' : firstGoal}` : '';
+    doc += `${i + 1}. **${feature.name}**${summary}\n`;
+  }
+  doc += `\n`;
 
   // Include original brief if present
   if (specs.brief && specs.brief.trim()) {
@@ -910,44 +1011,21 @@ export function specsToClientDocument(specs: SolutionSpecs): string {
 
   doc += `---\n\n`;
 
-  // Real features only (exclude follow_up_cycle_* and system_integration which gets its own section)
-  const realFeatures = Object.entries(specs.features)
-    .filter(([key]) => !key.startsWith('follow_up_cycle_') && key !== SYSTEM_INTEGRATION_KEY);
-
   if (realFeatures.length === 0) {
     doc += `_No features captured yet._\n`;
     return doc;
   }
 
-  doc += `## What We're Building\n\n`;
-  doc += `Based on our conversation, the solution has **${realFeatures.length} main ${realFeatures.length === 1 ? 'area' : 'areas'}**:\n\n`;
-
-  for (let i = 0; i < realFeatures.length; i++) {
-    doc += `${i + 1}. **${realFeatures[i][1].name}**\n`;
-  }
-  doc += `\nBelow is a detailed breakdown of each.\n\n`;
+  doc += `## Detailed Requirements\n\n`;
+  doc += `Below is a detailed breakdown of each feature. Each item shows the question we asked `;
+  doc += `and your response.\n\n`;
 
   doc += `---\n\n`;
 
-  // Render each feature in client-friendly language
+  // === Feature-by-Feature Detail ===
   for (let i = 0; i < realFeatures.length; i++) {
     const [, feature] = realFeatures[i];
     doc += `## ${i + 1}. ${feature.name}\n\n`;
-
-    // Territory → client-friendly heading and answer rendering
-    const territoryConfig: Array<{ key: string; heading: string; intro: string }> = [
-      { key: 'true_goal', heading: 'Purpose', intro: 'What this part of the system is for:' },
-      { key: 'who_when', heading: 'Who Uses It', intro: 'The people who will use this and when:' },
-      { key: 'current_state', heading: 'Current Situation', intro: 'How things work today (before this is built):' },
-      { key: 'happy_path', heading: 'How It Should Work', intro: 'The main flow — what happens when everything goes right:' },
-      { key: 'what_they_see', heading: 'What Users See', intro: 'What the screens and interface should look like:' },
-      { key: 'who_can_do_what', heading: 'Permissions and Access', intro: 'Who is allowed to do what:' },
-      { key: 'sad_path', heading: 'When Things Go Wrong', intro: 'What should happen when there are errors or problems:' },
-      { key: 'recovery', heading: 'Recovery and Undo', intro: 'How users recover from mistakes:' },
-      { key: 'edge_cases', heading: 'Special Cases', intro: 'Unusual situations that need to be handled:' },
-      { key: 'connections', heading: 'Connections to Other Parts', intro: 'How this connects to other features or systems:' },
-      { key: 'success', heading: 'How We Measure Success', intro: 'How we will know this is working correctly:' },
-    ];
 
     let hasContent = false;
     for (const config of territoryConfig) {
@@ -959,13 +1037,8 @@ export function specsToClientDocument(specs: SolutionSpecs): string {
       doc += `${config.intro}\n\n`;
 
       for (const qa of territory.questions) {
-        // Present answers as requirement statements
-        doc += `- ${qa.a}\n`;
-        if (qa.imageUrl) {
-          doc += `  ![Reference image](${qa.imageUrl})\n`;
-        }
+        doc += renderQA(qa, priorityLabels);
       }
-      doc += `\n`;
     }
 
     if (!hasContent) {
@@ -977,7 +1050,7 @@ export function specsToClientDocument(specs: SolutionSpecs): string {
     }
   }
 
-  // System-level sections from system_integration feature
+  // === System-level sections from system_integration feature ===
   const systemIntegration = specs.features[SYSTEM_INTEGRATION_KEY];
   if (systemIntegration) {
     const designDnaQAs = systemIntegration.territories?.what_they_see?.questions || [];
@@ -986,12 +1059,8 @@ export function specsToClientDocument(specs: SolutionSpecs): string {
       doc += `## Overall Look and Feel\n\n`;
       doc += `Design preferences that apply across the entire solution:\n\n`;
       for (const qa of designDnaQAs) {
-        doc += `- ${qa.a}\n`;
-        if (qa.imageUrl) {
-          doc += `  ![Reference image](${qa.imageUrl})\n`;
-        }
+        doc += renderQA(qa, priorityLabels);
       }
-      doc += `\n`;
     }
 
     const connectionQAs = systemIntegration.territories?.connections?.questions || [];
@@ -1009,35 +1078,23 @@ export function specsToClientDocument(specs: SolutionSpecs): string {
       if (connectionQAs.length > 0) {
         doc += `### Data Sharing Between Features\n\n`;
         for (const qa of connectionQAs) {
-          doc += `- ${qa.a}\n`;
-          if (qa.imageUrl) {
-            doc += `  ![Reference image](${qa.imageUrl})\n`;
-          }
+          doc += renderQA(qa, priorityLabels);
         }
-        doc += `\n`;
       }
 
       if (permissionQAs.length > 0) {
         doc += `### Access Rules Across Features\n\n`;
         for (const qa of permissionQAs) {
-          doc += `- ${qa.a}\n`;
-          if (qa.imageUrl) {
-            doc += `  ![Reference image](${qa.imageUrl})\n`;
-          }
+          doc += renderQA(qa, priorityLabels);
         }
-        doc += `\n`;
       }
 
       if (conflictQAs.length > 0) {
         doc += `### Conflict Rules\n\n`;
         doc += `What happens when features interact in unexpected ways:\n\n`;
         for (const qa of conflictQAs) {
-          doc += `- ${qa.a}\n`;
-          if (qa.imageUrl) {
-            doc += `  ![Reference image](${qa.imageUrl})\n`;
-          }
+          doc += renderQA(qa, priorityLabels);
         }
-        doc += `\n`;
       }
     }
 
@@ -1046,16 +1103,37 @@ export function specsToClientDocument(specs: SolutionSpecs): string {
       doc += `## The Big Picture\n\n`;
       doc += `How users interact with the solution as a whole:\n\n`;
       for (const qa of journeyQAs) {
-        doc += `- ${qa.a}\n`;
-        if (qa.imageUrl) {
-          doc += `  ![Reference image](${qa.imageUrl})\n`;
-        }
+        doc += renderQA(qa, priorityLabels);
       }
-      doc += `\n`;
     }
   }
 
-  // Sign-off section
+  // === Items Needing Discussion ===
+  if (needsDiscussion.length > 0) {
+    doc += `\n---\n\n`;
+    doc += `## Items Still Needing Discussion\n\n`;
+    doc += `The following items were flagged as uncertain during the interview. `;
+    doc += `Please review and clarify before sign-off:\n\n`;
+    for (let i = 0; i < needsDiscussion.length; i++) {
+      const item = needsDiscussion[i];
+      doc += `${i + 1}. **${item.feature} — ${item.territory}:** ${item.text}\n`;
+    }
+    doc += `\n`;
+  }
+
+  // === Areas Not Yet Covered ===
+  if (uncoveredAreas.length > 0) {
+    doc += `\n---\n\n`;
+    doc += `## Areas Not Yet Covered\n\n`;
+    doc += `Some standard areas were not discussed during this interview. `;
+    doc += `These may need follow-up before development begins:\n\n`;
+    for (const area of uncoveredAreas) {
+      doc += `- **${area.feature}** — ${area.territory}\n`;
+    }
+    doc += `\n`;
+  }
+
+  // === Sign-off section ===
   doc += `\n---\n\n`;
   doc += `## Sign-Off\n\n`;
   doc += `By signing below, I confirm that this document accurately represents my requirements `;
@@ -1069,7 +1147,7 @@ export function specsToClientDocument(specs: SolutionSpecs): string {
   doc += `| **Organization** | _________________________ |\n\n`;
 
   doc += `---\n\n`;
-  doc += `_This document was generated from ${specs.totalQuestions} interview questions. `;
+  doc += `_This document was generated from ${specs.totalQuestions} interview questions across ${realFeatures.length} features. `;
   doc += `It reflects the requirements as understood at the time of the interview._\n`;
 
   return doc;
