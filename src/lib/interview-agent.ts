@@ -558,6 +558,7 @@ function generateBuildSections(specs: SolutionSpecs): string {
     for (const [featureKey, feature] of Object.entries(specs.features)) {
       if (featureKey.startsWith('follow_up_cycle_')) continue;
       for (const territory of Object.values(feature.territories)) {
+        if (!territory.questions) continue;
         for (const qa of territory.questions) {
           const combined = `${qa.q} ${qa.a}`.toLowerCase();
           for (const mod of existingModules) {
@@ -1333,7 +1334,7 @@ After each answer, track:
 // Build the validation system prompt with original specs and build report context
 function buildValidationSystemPrompt(
   originalSpecs: SolutionSpecs,
-  buildReport: BuildReport,
+  buildReport: BuildReport | undefined,
   template: string,
   specAmendments?: string | null,
   institutionConfig?: InstitutionConfig | null,
@@ -1352,13 +1353,15 @@ function buildValidationSystemPrompt(
     prompt += '\n\n**Important:** These amendments should be considered as part of the requirements when validating.\n';
   }
 
-  prompt += '\n\n## Build Report\n\n';
-  prompt += `- **Deployment URL:** ${buildReport.deployment_url || 'Not provided'}\n`;
-  prompt += `- **Features Built:**\n${buildReport.feature_list}\n`;
-  prompt += `- **Build Notes:** ${buildReport.notes || 'None'}\n`;
+  if (buildReport) {
+    prompt += '\n\n## Build Report\n\n';
+    prompt += `- **Deployment URL:** ${buildReport.deployment_url || 'Not provided'}\n`;
+    prompt += `- **Features Built:**\n${buildReport.feature_list}\n`;
+    prompt += `- **Build Notes:** ${buildReport.notes || 'None'}\n`;
 
-  if (buildReport.claude_code_output) {
-    prompt += `\n### Claude Code Output (excerpt)\n\n${buildReport.claude_code_output.slice(0, 3000)}`;
+    if (buildReport.claude_code_output) {
+      prompt += `\n### Claude Code Output (excerpt)\n\n${buildReport.claude_code_output.slice(0, 3000)}`;
+    }
   }
 
   if (template.startsWith('myjkkn-')) {
@@ -1409,7 +1412,7 @@ function buildValidationSystemPrompt(
 export function validationSpecsToReport(
   originalSpecs: SolutionSpecs,
   validationSpecs: SolutionSpecs,
-  buildReport: BuildReport
+  buildReport?: BuildReport
 ): string {
   const date = new Date().toISOString().split('T')[0];
 
@@ -1455,13 +1458,15 @@ export function validationSpecsToReport(
   md += `\n`;
 
   // What Was Built
-  md += `## What Was Built\n\n`;
-  md += `- **Deployment URL:** ${buildReport.deployment_url || 'Not provided'}\n`;
-  md += `- **Features Built:**\n${buildReport.feature_list}\n`;
-  if (buildReport.notes) {
-    md += `- **Notes:** ${buildReport.notes}\n`;
+  if (buildReport) {
+    md += `## What Was Built\n\n`;
+    md += `- **Deployment URL:** ${buildReport.deployment_url || 'Not provided'}\n`;
+    md += `- **Features Built:**\n${buildReport.feature_list}\n`;
+    if (buildReport.notes) {
+      md += `- **Notes:** ${buildReport.notes}\n`;
+    }
+    md += `\n`;
   }
-  md += `\n`;
 
   // Validation Findings
   md += `## Validation Findings\n\n`;
@@ -2764,7 +2769,7 @@ export async function* runInterviewAgent(
   solutionName: string = 'Untitled Solution',
   existingState?: AgentState,
   template: string = 'generic',
-  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null },
+  validationContext?: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; specAmendments?: string | null },
   userContext?: UserContext | null,
   institutionConfig?: InstitutionConfig | null,
   forceAgentic?: boolean
@@ -3035,7 +3040,7 @@ export async function* continueInterview(
   answer: string,
   questionId: string,
   template: string = 'generic',
-  validationContext?: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null },
+  validationContext?: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; specAmendments?: string | null },
   userContext?: UserContext | null,
   imageUrl?: string,
   institutionConfig?: InstitutionConfig | null

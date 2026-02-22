@@ -104,14 +104,6 @@ interface ApiCost {
   totalCost: number;
 }
 
-interface BuildReport {
-  deployment_url?: string;
-  feature_list: string;
-  claude_code_output: string;
-  notes?: string;
-  submitted_at: string;
-}
-
 // Validation cycle tracking
 interface ValidationCycle {
   cycleNumber: number;
@@ -143,7 +135,7 @@ interface Solution {
   apiCost?: ApiCost | null;
   validationCost?: ApiCost | null; // Cost from FST validation
   validation_state?: ValidationState | null; // Iterative validation cycles
-  build_report?: BuildReport | null;
+  build_report?: Record<string, unknown> | null;
   validation_report?: string | null;
   spec_amendments?: string | null;
   builder_user_id?: string | null; // Legacy single builder
@@ -161,9 +153,27 @@ interface Solution {
     qualityConstraints: string;
   } | null;
   force_agentic?: boolean;
+  repository_url?: string | null;
+  build_analysis?: {
+    analyzedAt: string;
+    repositoryUrl: string;
+    repositoryOwner: string;
+    repositoryName: string;
+    defaultBranch: string;
+    filesRead: number;
+    tokensUsed: { input: number; output: number; cost: number };
+    report: {
+      summary: string;
+      specifiedNotBuilt: Array<{ featureKey: string; featureName: string; severity: string; details: string }>;
+      builtNotSpecified: Array<{ filePath: string; description: string; suggestedFeature: string }>;
+      partialImplementations: Array<{ featureKey: string; featureName: string; implemented: string; missing: string; completionEstimate: number }>;
+      clarifyingQuestions: Array<{ featureKey: string; question: string; reason: string }>;
+      techStackMatch: { specImplied: string[]; actualFound: string[]; mismatches: string[] };
+    };
+  } | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'build_report' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | null;
 
 interface ClientCredentials {
   email: string;
@@ -301,13 +311,6 @@ export default function AdminDashboard() {
   const [validationLoading, setValidationLoading] = useState(false);
   const [buildPrompt, setBuildPrompt] = useState<string | null>(null);
   const [buildCopied, setBuildCopied] = useState(false);
-  const [buildReportData, setBuildReportData] = useState({
-    deployment_url: '',
-    feature_list: '',
-    claude_code_output: '',
-    notes: '',
-  });
-  const [buildReportSaving, setBuildReportSaving] = useState(false);
   const [validationStatus, setValidationStatus] = useState<'none' | 'in_progress' | 'complete'>('none');
   const [validationReportContent, setValidationReportContent] = useState<string | null>(null);
   const [specAmendments, setSpecAmendments] = useState<string>('');
@@ -331,6 +334,30 @@ export default function AdminDashboard() {
     success: boolean;
     message: string;
     cost?: { inputTokens: number; outputTokens: number; totalCost: number };
+  } | null>(null);
+
+  // Build analysis state (GitHub repo vs spec comparison)
+  const [buildAnalysisLoading, setBuildAnalysisLoading] = useState(false);
+  const [buildAnalysisResult, setBuildAnalysisResult] = useState<{
+    success: boolean;
+    message?: string;
+    analysis?: {
+      analyzedAt: string;
+      repositoryUrl: string;
+      repositoryOwner: string;
+      repositoryName: string;
+      defaultBranch: string;
+      filesRead: number;
+      tokensUsed: { input: number; output: number; cost: number };
+      report: {
+        summary: string;
+        specifiedNotBuilt: Array<{ featureKey: string; featureName: string; severity: string; details: string }>;
+        builtNotSpecified: Array<{ filePath: string; description: string; suggestedFeature: string }>;
+        partialImplementations: Array<{ featureKey: string; featureName: string; implemented: string; missing: string; completionEstimate: number }>;
+        clarifyingQuestions: Array<{ featureKey: string; question: string; reason: string }>;
+        techStackMatch: { specImplied: string[]; actualFound: string[]; mismatches: string[] };
+      };
+    };
   } | null>(null);
 
   // Data health state (territory grid for view modal)
@@ -373,6 +400,7 @@ export default function AdminDashboard() {
     aiLevel: 'agentic',
     institution_config: null as typeof defaultInstitutionConfig | null,
     force_agentic: false,
+    repository_url: '',
   });
   const [showAdvancedTemplate, setShowAdvancedTemplate] = useState(false);
 
@@ -460,7 +488,7 @@ export default function AdminDashboard() {
         } else {
           setModalMode(null);
         }
-        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null, force_agentic: false });
+        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null, force_agentic: false, repository_url: '' });
         fetchSolutions();
       } else {
         alert(data.error || 'Failed to create solution');
@@ -489,6 +517,7 @@ export default function AdminDashboard() {
           client_name: formData.client_name,
           client_email: formData.client_email,
           force_agentic: formData.force_agentic,
+          repository_url: formData.repository_url || null,
         }),
       });
       const data = await res.json();
@@ -550,6 +579,13 @@ export default function AdminDashboard() {
     setSpecsError(null);
     setSpecsLoading(true);
     setRepairResult(null);
+    setSynthesizeResult(null);
+    // Load previous build analysis if exists
+    if (solution.build_analysis) {
+      setBuildAnalysisResult({ success: true, analysis: solution.build_analysis });
+    } else {
+      setBuildAnalysisResult(null);
+    }
     setDataHealth(null);
     setModalMode('view');
 
@@ -588,6 +624,7 @@ export default function AdminDashboard() {
       aiLevel,
       institution_config: (solution.institution_config as typeof defaultInstitutionConfig) || null,
       force_agentic: solution.force_agentic ?? false,
+      repository_url: solution.repository_url || '',
     });
     setShowAdvancedTemplate(aiLevel !== 'agentic' || architecture !== 'module');
     setModalMode('edit');
@@ -606,6 +643,7 @@ export default function AdminDashboard() {
       aiLevel: 'agentic',
       institution_config: null,
       force_agentic: false,
+      repository_url: '',
     });
     setShowAdvancedTemplate(false);
     setModalMode('create');
@@ -661,58 +699,6 @@ export default function AdminDashboard() {
       setBuildPrompt('Failed to load specs.');
     } finally {
       setSpecsLoading(false);
-    }
-  };
-
-  const handleOpenBuildReport = async (solution: Solution) => {
-    setSelectedSolution(solution);
-    setBuildReportData({
-      deployment_url: '',
-      feature_list: '',
-      claude_code_output: '',
-      notes: '',
-    });
-
-    try {
-      const res = await fetch(`/api/admin/solutions/${solution.id}/build-report`);
-      const data = await res.json();
-      if (data.success && data.buildReport) {
-        setBuildReportData({
-          deployment_url: data.buildReport.deployment_url || '',
-          feature_list: data.buildReport.feature_list || '',
-          claude_code_output: data.buildReport.claude_code_output || '',
-          notes: data.buildReport.notes || '',
-        });
-      }
-    } catch (err) {
-      console.error('Failed to fetch build report:', err);
-    }
-
-    setModalMode('build_report');
-  };
-
-  const handleSaveBuildReport = async () => {
-    if (!selectedSolution) return;
-    setBuildReportSaving(true);
-
-    try {
-      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/build-report`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildReportData),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setModalMode(null);
-        fetchSolutions();
-      } else {
-        alert(data.error || 'Failed to save build report');
-      }
-    } catch (err) {
-      console.error('Failed to save build report:', err);
-      alert('Failed to connect to server. Please try again.');
-    } finally {
-      setBuildReportSaving(false);
     }
   };
 
@@ -809,6 +795,28 @@ export default function AdminDashboard() {
       setSynthesizeResult({ success: false, message: 'Failed to connect to server' });
     } finally {
       setSynthesizeLoading(false);
+    }
+  };
+
+  const handleAnalyzeBuild = async (solution: Solution) => {
+    setBuildAnalysisLoading(true);
+    setBuildAnalysisResult(null);
+    try {
+      const res = await fetch(`/api/admin/solutions/${solution.id}/analyze-build`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.success) {
+        setBuildAnalysisResult({ success: true, analysis: data.analysis });
+        fetchSolutions();
+      } else {
+        setBuildAnalysisResult({ success: false, message: data.error || 'Analysis failed' });
+      }
+    } catch (err) {
+      console.error('Build analysis error:', err);
+      setBuildAnalysisResult({ success: false, message: 'Failed to connect to server' });
+    } finally {
+      setBuildAnalysisLoading(false);
     }
   };
 
@@ -1307,7 +1315,7 @@ export default function AdminDashboard() {
                               solution.specs.coveragePercent >= 75 ? 'bg-yellow-100 text-yellow-700' :
                               solution.specs.coveragePercent > 0 ? 'bg-red-100 text-red-700' :
                               'bg-gray-100 text-gray-500'
-                            }`} title="Data Completeness: % of feature×territory slots with at least 1 question">
+                            }`} title="Data Completeness: % of feature×territory slots that have at least 1 question. Measures breadth of coverage, not answer quality. Run AI Analysis for a quality-based Intent Score.">
                               {solution.specs.coveragePercent}% data
                             </span>
                             {solution.specs.hasFakeFeatures && (
@@ -1341,7 +1349,7 @@ export default function AdminDashboard() {
                                 </div>
                               );
                             })()}
-                            <span className="text-xs text-gray-400" title="Intent Score: AI-judged build readiness from FST validation">intent</span>
+                            <span className="text-xs text-gray-400" title="Intent Score: AI judges whether the answers are detailed enough to actually build the software. Different from Data Completeness which only counts slots filled.">intent</span>
                           </div>
                           {/* Cycle Progress */}
                           <div className="flex gap-1">
@@ -1438,14 +1446,6 @@ export default function AdminDashboard() {
                                   </button>
                                 )}
                                 {solution.specs?.status === 'complete' && (
-                                  <button
-                                    onClick={() => handleOpenBuildReport(solution)}
-                                    className="text-xs px-2 py-1 rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100"
-                                  >
-                                    Report
-                                  </button>
-                                )}
-                                {solution.build_report && (
                                   <button
                                     onClick={() => handleOpenValidation(solution)}
                                     className={`text-xs px-2 py-1 rounded ${
@@ -1788,6 +1788,19 @@ export default function AdminDashboard() {
                       required={modalMode === 'create'}
                     />
                   </div>
+                  {modalMode === 'edit' && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        GitHub Repository URL <span className="text-gray-400 font-normal">(for build analysis)</span>
+                      </label>
+                      <Input
+                        value={formData.repository_url}
+                        onChange={e => setFormData({ ...formData, repository_url: e.target.value })}
+                        placeholder="https://github.com/owner/repo"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">Paste the GitHub repo URL to compare built code against interview spec</p>
+                    </div>
+                  )}
                 </div>
                 <div className="flex justify-end gap-3 mt-6">
                   <Button variant="outline" onClick={() => setModalMode(null)}>
@@ -1860,7 +1873,7 @@ export default function AdminDashboard() {
                         <Button
                           variant="outline"
                           onClick={() => handleRepairSpecs(selectedSolution)}
-                          disabled={repairLoading}
+                          disabled={repairLoading || synthesizeLoading || buildAnalysisLoading}
                           className="text-orange-600 border-orange-200 hover:bg-orange-50 shrink-0"
                         >
                           {repairLoading ? (
@@ -1886,7 +1899,7 @@ export default function AdminDashboard() {
                       <Button
                         variant="outline"
                         onClick={() => handleSynthesizeBuildSections(selectedSolution)}
-                        disabled={synthesizeLoading}
+                        disabled={synthesizeLoading || repairLoading || buildAnalysisLoading}
                         className="text-purple-600 border-purple-200 hover:bg-purple-50 shrink-0"
                       >
                         {synthesizeLoading ? (
@@ -1905,6 +1918,33 @@ export default function AdminDashboard() {
                         <span className="font-medium">When to use:</span> The downloaded spec shows &quot;TBD&quot; in the Role Access Matrix or &quot;To be determined&quot; in New Tables. Uses AI to read the interview answers and generate the Role Access Matrix, database tables, and build checklist. Run after the interview is complete. Re-run anytime to refresh.
                       </div>
                     </div>
+
+                    {/* Analyze Build (only when repo URL is set) */}
+                    {selectedSolution.repository_url && (
+                      <div className="flex items-start gap-3 p-3 rounded-lg border border-teal-100 bg-teal-50/50">
+                        <Button
+                          variant="outline"
+                          onClick={() => handleAnalyzeBuild(selectedSolution)}
+                          disabled={buildAnalysisLoading || synthesizeLoading || repairLoading}
+                          className="text-teal-600 border-teal-200 hover:bg-teal-50 shrink-0"
+                        >
+                          {buildAnalysisLoading ? (
+                            <span className="flex items-center gap-2">
+                              <span className="animate-spin inline-block w-3 h-3 border-2 border-teal-400 border-t-transparent rounded-full" />
+                              Analyzing...
+                            </span>
+                          ) : (
+                            <span className="flex items-center gap-1">
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                              Analyze Build
+                            </span>
+                          )}
+                        </Button>
+                        <div className="text-xs text-teal-700 leading-relaxed">
+                          <span className="font-medium">When to use:</span> After the code is built and pushed to GitHub. Reads the repo and compares against the interview spec to find gaps: features not built, partial implementations, and things built but not specified.
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1952,6 +1992,116 @@ export default function AdminDashboard() {
                     )}
                     {repairResult.details && repairResult.details.length > 10 && (
                       <p className="mt-1 text-xs opacity-80">{repairResult.details.length} changes made. Check console for full details.</p>
+                    )}
+                  </div>
+                )}
+
+                {/* Build Analysis Results */}
+                {buildAnalysisResult && (
+                  <div className="mb-4">
+                    {!buildAnalysisResult.success ? (
+                      <div className="rounded-lg p-3 text-sm bg-red-50 border border-red-200 text-red-700">
+                        <div className="font-medium">{buildAnalysisResult.message}</div>
+                      </div>
+                    ) : buildAnalysisResult.analysis && (
+                      <div className="space-y-3">
+                        {/* Summary */}
+                        <div className="rounded-lg p-3 bg-teal-50 border border-teal-200">
+                          <div className="flex items-center justify-between mb-2">
+                            <h3 className="text-sm font-medium text-teal-800">Build Analysis Report</h3>
+                            <span className="text-xs text-teal-600">
+                              {buildAnalysisResult.analysis.filesRead} files read &middot; ${buildAnalysisResult.analysis.tokensUsed.cost.toFixed(4)}
+                            </span>
+                          </div>
+                          <p className="text-sm text-teal-700">{buildAnalysisResult.analysis.report.summary}</p>
+                        </div>
+
+                        {/* Missing Features (red) */}
+                        {buildAnalysisResult.analysis.report.specifiedNotBuilt.length > 0 && (
+                          <div className="rounded-lg p-3 bg-red-50 border border-red-200">
+                            <h4 className="text-sm font-medium text-red-800 mb-2">Specified but Not Built ({buildAnalysisResult.analysis.report.specifiedNotBuilt.length})</h4>
+                            <div className="space-y-2">
+                              {buildAnalysisResult.analysis.report.specifiedNotBuilt.map((item, i) => (
+                                <div key={i} className="text-sm">
+                                  <div className="flex items-center gap-2">
+                                    <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
+                                      item.severity === 'critical' ? 'bg-red-200 text-red-800' :
+                                      item.severity === 'major' ? 'bg-orange-200 text-orange-800' :
+                                      'bg-yellow-200 text-yellow-800'
+                                    }`}>{item.severity}</span>
+                                    <span className="font-medium text-red-700">{item.featureName}</span>
+                                  </div>
+                                  <p className="text-red-600 text-xs mt-0.5 ml-16">{item.details}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Partial Implementations (orange with % bars) */}
+                        {buildAnalysisResult.analysis.report.partialImplementations.length > 0 && (
+                          <div className="rounded-lg p-3 bg-orange-50 border border-orange-200">
+                            <h4 className="text-sm font-medium text-orange-800 mb-2">Partial Implementations ({buildAnalysisResult.analysis.report.partialImplementations.length})</h4>
+                            <div className="space-y-3">
+                              {buildAnalysisResult.analysis.report.partialImplementations.map((item, i) => (
+                                <div key={i} className="text-sm">
+                                  <div className="flex items-center justify-between">
+                                    <span className="font-medium text-orange-700">{item.featureName}</span>
+                                    <span className="text-xs text-orange-600">{Math.round(item.completionEstimate * 100)}%</span>
+                                  </div>
+                                  <div className="w-full bg-orange-200 rounded-full h-1.5 mt-1">
+                                    <div className="bg-orange-500 h-1.5 rounded-full" style={{ width: `${Math.round(item.completionEstimate * 100)}%` }} />
+                                  </div>
+                                  <p className="text-orange-600 text-xs mt-1">Built: {item.implemented}</p>
+                                  <p className="text-orange-600 text-xs">Missing: {item.missing}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Built but Not Specified (yellow) */}
+                        {buildAnalysisResult.analysis.report.builtNotSpecified.length > 0 && (
+                          <div className="rounded-lg p-3 bg-yellow-50 border border-yellow-200">
+                            <h4 className="text-sm font-medium text-yellow-800 mb-2">Built but Not Specified ({buildAnalysisResult.analysis.report.builtNotSpecified.length})</h4>
+                            <div className="space-y-1">
+                              {buildAnalysisResult.analysis.report.builtNotSpecified.map((item, i) => (
+                                <div key={i} className="text-sm">
+                                  <span className="font-mono text-xs text-yellow-700">{item.filePath}</span>
+                                  <span className="text-yellow-600 text-xs ml-2">{item.description}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Clarifying Questions (blue) */}
+                        {buildAnalysisResult.analysis.report.clarifyingQuestions.length > 0 && (
+                          <div className="rounded-lg p-3 bg-blue-50 border border-blue-200">
+                            <h4 className="text-sm font-medium text-blue-800 mb-2">Clarifying Questions ({buildAnalysisResult.analysis.report.clarifyingQuestions.length})</h4>
+                            <div className="space-y-2">
+                              {buildAnalysisResult.analysis.report.clarifyingQuestions.map((item, i) => (
+                                <div key={i} className="text-sm">
+                                  <p className="text-blue-700 font-medium">{item.question}</p>
+                                  <p className="text-blue-600 text-xs">{item.reason}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Tech Stack Match */}
+                        {buildAnalysisResult.analysis.report.techStackMatch.mismatches.length > 0 && (
+                          <div className="rounded-lg p-3 bg-gray-50 border border-gray-200">
+                            <h4 className="text-sm font-medium text-gray-800 mb-2">Tech Stack Mismatches</h4>
+                            <div className="text-xs text-gray-600 space-y-1">
+                              {buildAnalysisResult.analysis.report.techStackMatch.mismatches.map((m, i) => (
+                                <p key={i}>{m}</p>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -2181,6 +2331,24 @@ export default function AdminDashboard() {
                       )}
                     </div>
 
+                    {/* Score Explanation Card */}
+                    <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 text-xs text-gray-600 leading-relaxed space-y-2">
+                      <div className="flex gap-3">
+                        <div className="shrink-0 w-5 h-5 rounded-full bg-gray-300 text-white flex items-center justify-center text-[10px] font-bold mt-0.5">?</div>
+                        <div className="space-y-2">
+                          <div>
+                            <span className="font-semibold text-gray-700">Intent Score</span> — AI reads every answer and judges: &quot;Could a developer actually build this from what we have?&quot; It considers answer quality, depth, clarity, and whether critical details are missing. A territory with vague answers scores lower than one with specific, actionable answers.
+                          </div>
+                          <div>
+                            <span className="font-semibold text-gray-700">Data Completeness</span> — Simple math: what % of (features x 11 territories) have at least 1 question answered. It only checks &quot;did we ask about it?&quot; — not whether the answer is good enough to build from.
+                          </div>
+                          <div className="text-gray-500 italic">
+                            Why they differ: You can have 100% Data Completeness (asked about everything) but a lower Intent Score (answers were too vague to build from). Or 80% Data Completeness but a high Intent Score (the answers you do have are extremely detailed and clear).
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
                     {/* Territory Coverage */}
                     <div>
                       <h3 className="font-medium mb-3">Territory Coverage <span className="text-xs font-normal text-gray-400">(% of features with data per territory)</span></h3>
@@ -2242,7 +2410,8 @@ export default function AdminDashboard() {
                     {/* Validation Cycle Status Section */}
                     {validationResult.validation && (
                       <div className="mt-4 border-t pt-4">
-                        <h3 className="font-medium mb-3">Iterative Validation</h3>
+                        <h3 className="font-medium mb-1">Iterative Validation</h3>
+                        <p className="text-xs text-gray-400 mb-3">Each cycle generates follow-up questions for gaps. The Intent Score rises as the client answers them, until it reaches 100%.</p>
 
                         {/* Show validation state info after running evaluation */}
                         {validationStateData && (
@@ -2316,13 +2485,16 @@ export default function AdminDashboard() {
                 <div className="flex justify-between mt-6">
                   <div className="flex gap-2">
                     {!validationLoading && validationResult && !validationResult.validation && (
-                      <Button
-                        variant="outline"
-                        onClick={() => handleValidate(selectedSolution, true)}
-                        className="text-purple-600 border-purple-200 hover:bg-purple-50"
-                      >
-                        Run Full AI Analysis
-                      </Button>
+                      <div className="flex items-center gap-3">
+                        <Button
+                          variant="outline"
+                          onClick={() => handleValidate(selectedSolution, true)}
+                          className="text-purple-600 border-purple-200 hover:bg-purple-50"
+                        >
+                          Run Full AI Analysis
+                        </Button>
+                        <span className="text-xs text-gray-400 max-w-xs">AI reads all answers to generate the Intent Score, find gaps, and create follow-up questions for the client.</span>
+                      </div>
                     )}
                   </div>
                   <Button onClick={() => {
@@ -2384,76 +2556,6 @@ export default function AdminDashboard() {
                   <Button variant="outline" onClick={() => setModalMode(null)}>
                     Close
                   </Button>
-                </div>
-              </>
-            )}
-
-            {/* Build Report Modal */}
-            {modalMode === 'build_report' && selectedSolution && (
-              <>
-                <h2 className="text-xl font-bold mb-1">Build Report</h2>
-                <p className="text-sm text-gray-500 mb-4">{selectedSolution.name} — Record what was actually built</p>
-
-                {selectedSolution.build_report && (
-                  <div className="mb-4 text-xs text-green-600 bg-green-50 rounded px-3 py-1.5">
-                    Report saved on {new Date(selectedSolution.build_report.submitted_at).toLocaleDateString()}
-                  </div>
-                )}
-
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Deployment URL (optional)</label>
-                    <input
-                      type="url"
-                      placeholder="https://your-app.vercel.app"
-                      value={buildReportData.deployment_url}
-                      onChange={(e) => setBuildReportData(prev => ({ ...prev, deployment_url: e.target.value }))}
-                      className="w-full border rounded px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Features Built</label>
-                    <textarea
-                      placeholder={'List what was built (one per line)\n1. User registration\n2. Dashboard\n3. Payment flow'}
-                      value={buildReportData.feature_list}
-                      onChange={(e) => setBuildReportData(prev => ({ ...prev, feature_list: e.target.value }))}
-                      className="w-full border rounded px-3 py-2 text-sm min-h-[100px]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Claude Code Output</label>
-                    <textarea
-                      placeholder="Paste the build session output from Claude Code..."
-                      value={buildReportData.claude_code_output}
-                      onChange={(e) => setBuildReportData(prev => ({ ...prev, claude_code_output: e.target.value }))}
-                      className="w-full border rounded px-3 py-2 text-sm font-mono min-h-[200px]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Notes (optional)</label>
-                    <textarea
-                      placeholder="Any additional context about the build..."
-                      value={buildReportData.notes}
-                      onChange={(e) => setBuildReportData(prev => ({ ...prev, notes: e.target.value }))}
-                      className="w-full border rounded px-3 py-2 text-sm min-h-[60px]"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-2 mt-6">
-                  <button
-                    onClick={() => setModalMode(null)}
-                    className="px-4 py-2 text-sm border rounded hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleSaveBuildReport}
-                    disabled={buildReportSaving || (!buildReportData.feature_list.trim() && !buildReportData.claude_code_output.trim())}
-                    className="px-4 py-2 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    {buildReportSaving ? 'Saving...' : selectedSolution.build_report ? 'Update Report' : 'Save Report'}
-                  </button>
                 </div>
               </>
             )}

@@ -291,6 +291,48 @@ export interface DeepDiveData {
   completedAt: string | null;
 }
 
+// GitHub Build Analysis - gap report comparing spec vs actual code
+export interface BuildAnalysis {
+  analyzedAt: string;
+  repositoryUrl: string;
+  repositoryOwner: string;
+  repositoryName: string;
+  defaultBranch: string;
+  filesRead: number;
+  tokensUsed: { input: number; output: number; cost: number };
+  report: {
+    summary: string;
+    specifiedNotBuilt: Array<{
+      featureKey: string;
+      featureName: string;
+      severity: 'critical' | 'major' | 'minor';
+      details: string;
+    }>;
+    builtNotSpecified: Array<{
+      filePath: string;
+      description: string;
+      suggestedFeature: string;
+    }>;
+    partialImplementations: Array<{
+      featureKey: string;
+      featureName: string;
+      implemented: string;
+      missing: string;
+      completionEstimate: number;
+    }>;
+    clarifyingQuestions: Array<{
+      featureKey: string;
+      question: string;
+      reason: string;
+    }>;
+    techStackMatch: {
+      specImplied: string[];
+      actualFound: string[];
+      mismatches: string[];
+    };
+  };
+}
+
 export interface Solution {
   id: string;
   agency_id: string;
@@ -303,6 +345,8 @@ export interface Solution {
   status: 'active' | 'completed' | 'expired' | 'archived';
   build_report: BuildReport | null;
   validation_report: string | null;
+  repository_url: string | null;
+  build_analysis: BuildAnalysis | null;
   validation_cost?: ValidationCost | null; // Cost from FST validation analysis
   spec_amendments: string | null; // Changes/additions after initial interview
   validation_state?: ValidationState | null; // Iterative validation state (score, cycles, questions)

@@ -79,17 +79,17 @@ export async function POST(request: Request) {
 
   // Build validation context if this is a round 2 session
   const isRound2 = (session.interview_round ?? 1) === 2;
-  let validationContext: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null } | undefined;
+  let validationContext: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; specAmendments?: string | null } | undefined;
 
   if (isRound2) {
     // Load round 1 session for original specs
     const round1Session = await getSessionByRound(solution.id, 1);
     if (round1Session) {
       const r1AgentState = round1Session.agent_state as unknown as AgentState | null;
-      if (r1AgentState?.specs && solution.build_report) {
+      if (r1AgentState?.specs) {
         validationContext = {
           originalSpecs: r1AgentState.specs,
-          buildReport: solution.build_report as BuildReport,
+          buildReport: solution.build_report ? (solution.build_report as BuildReport) : undefined,
           specAmendments: solution.spec_amendments,
         };
       }

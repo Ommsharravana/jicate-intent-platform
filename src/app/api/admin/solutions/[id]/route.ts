@@ -57,7 +57,7 @@ export async function PATCH(
 
   try {
     const body = await request.json();
-    const { name, client_name, client_email, status, template, institution_config, force_agentic } = body;
+    const { name, client_name, client_email, status, template, institution_config, force_agentic, repository_url } = body;
 
     // Validate template if provided
     const validTemplates = [
@@ -96,6 +96,16 @@ export async function PATCH(
     }
     if (institution_config !== undefined) updates.institution_config = institution_config;
     if (force_agentic !== undefined) updates.force_agentic = force_agentic;
+    if (repository_url !== undefined) {
+      // Allow null/empty to clear, otherwise validate GitHub URL format
+      if (repository_url && !/^https?:\/\/github\.com\/[\w.-]+\/[\w.-]+(\/.*)?$/.test(repository_url)) {
+        return NextResponse.json(
+          { error: 'Invalid GitHub URL. Must be like https://github.com/owner/repo' },
+          { status: 400 }
+        );
+      }
+      updates.repository_url = repository_url || null;
+    }
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json(

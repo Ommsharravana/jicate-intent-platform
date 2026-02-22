@@ -221,21 +221,43 @@ Return ONLY the JSON object.`;
     }
 
     // Validate required fields
-    if (!synthesized.roles || !synthesized.roleAccessMatrix) {
+    if (
+      !synthesized.roles ||
+      !Array.isArray(synthesized.roles) ||
+      !synthesized.roleAccessMatrix ||
+      typeof synthesized.roleAccessMatrix !== 'object' ||
+      Array.isArray(synthesized.roleAccessMatrix)
+    ) {
       return NextResponse.json({
         error: 'AI response missing required fields (roles, roleAccessMatrix).',
       }, { status: 500 });
     }
+
+    // Validate and sanitize newTablesRequired entries
+    const validatedTables = (synthesized.newTablesRequired || [])
+      .filter((t: Record<string, unknown>) => t && typeof t.tableName === 'string' && typeof t.purpose === 'string')
+      .map((t: Record<string, unknown>) => ({
+        tableName: String(t.tableName),
+        purpose: String(t.purpose),
+        keyColumns: Array.isArray(t.keyColumns) ? t.keyColumns.map(String) : [],
+        relatedFeature: typeof t.relatedFeature === 'string' ? t.relatedFeature : '',
+      }));
 
     // Build the BuildSections object
     const buildSections: BuildSections = {
       synthesizedAt: new Date().toISOString(),
       roles: synthesized.roles,
       roleAccessMatrix: synthesized.roleAccessMatrix,
-      newTablesRequired: synthesized.newTablesRequired || [],
+      newTablesRequired: validatedTables,
     };
 
     // Save to agent_state.specs.buildSections
+    if (!solution.session?.id) {
+      return NextResponse.json({
+        error: 'No interview session found for this solution.',
+      }, { status: 400 });
+    }
+
     const updatedSpecs = {
       ...specs,
       buildSections,
@@ -249,7 +271,7 @@ Return ONLY the JSON object.`;
     const { error: updateError } = await supabase
       .from('intent_sessions')
       .update({ agent_state: updatedAgentState })
-      .eq('id', solution.session!.id);
+      .eq('id', solution.session.id);
 
     if (updateError) {
       console.error('Failed to save synthesized build sections:', updateError);
@@ -260,7 +282,7 @@ Return ONLY the JSON object.`;
     }
 
     const featureCount = Object.keys(synthesized.roleAccessMatrix).length;
-    const tableCount = (synthesized.newTablesRequired || []).length;
+    const tableCount = validatedTables.length;
 
     return NextResponse.json({
       success: true,

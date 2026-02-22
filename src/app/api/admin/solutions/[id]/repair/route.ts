@@ -286,30 +286,29 @@ export async function POST(
     // ======================================================
     // STEP 5: Save to database using service client
     // ======================================================
+    if (!solution.session?.id) {
+      return NextResponse.json({
+        error: 'No interview session found for this solution.',
+      }, { status: 400 });
+    }
+
     const supabase = createServerClient();
 
-    // Update session agent_state
+    // Update session agent_state and answered_questions in a single write
     const { error: sessionError } = await supabase
       .from('intent_sessions')
-      .update({ agent_state: repairedAgentState })
-      .eq('id', solution.session!.id);
+      .update({
+        agent_state: repairedAgentState,
+        answered_questions: answeredCount,
+      })
+      .eq('id', solution.session.id);
 
     if (sessionError) {
-      console.error('Failed to update session agent_state:', sessionError);
+      console.error('Failed to update session:', sessionError);
       return NextResponse.json({
         error: 'Repair analysis completed but failed to save. Please try again.',
         details: sessionError.message,
       }, { status: 500 });
-    }
-
-    // Update answered_questions on the session
-    const { error: countError } = await supabase
-      .from('intent_sessions')
-      .update({ answered_questions: answeredCount })
-      .eq('id', solution.session!.id);
-
-    if (countError) {
-      console.error('Failed to update answered_questions:', countError);
     }
 
     return NextResponse.json({

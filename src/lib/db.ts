@@ -127,6 +127,8 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     builder_user_id: data.builder_user_id || null,
     institution_config: validateInstitutionConfig(data.institution_config),
     force_agentic: data.force_agentic ?? false,
+    repository_url: data.repository_url || null,
+    build_analysis: data.build_analysis || null,
     created_at: data.created_at,
     agency: data.agency,
     // Service-specific fields
@@ -954,7 +956,7 @@ export async function createSolution(data: {
 
 export async function updateSolution(
   solutionId: string,
-  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'status' | 'template' | 'institution_config' | 'force_agentic'>>
+  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'status' | 'template' | 'institution_config' | 'force_agentic' | 'repository_url'>>
 ): Promise<Solution | null> {
   const supabase = getSupabase();
 
@@ -1027,6 +1029,25 @@ export async function saveValidationCost(
 
   if (error) {
     console.error('Failed to save validation cost:', error);
+    return false;
+  }
+
+  return true;
+}
+
+export async function saveBuildAnalysis(
+  solutionId: string,
+  analysis: Record<string, unknown>
+): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('intent_solutions')
+    .update({ build_analysis: analysis })
+    .eq('id', solutionId);
+
+  if (error) {
+    console.error('Failed to save build analysis:', error);
     return false;
   }
 

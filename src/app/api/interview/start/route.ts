@@ -157,7 +157,7 @@ export async function POST(request: Request) {
   }
 
   // Build validation context for round 2
-  let validationContext: { originalSpecs: SolutionSpecs; buildReport: BuildReport; specAmendments?: string | null } | undefined;
+  let validationContext: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; specAmendments?: string | null } | undefined;
   let effectiveBrief = brief ? brief.trim() : '';
 
   if (round === 2) {
@@ -177,17 +177,10 @@ export async function POST(request: Request) {
       );
     }
 
-    // Load build report from solution
-    if (!solution.build_report) {
-      return NextResponse.json(
-        { error: 'Build report is required before starting validation.' },
-        { status: 400 }
-      );
-    }
-
+    // Build report is optional — use it if present for richer context
     validationContext = {
       originalSpecs: r1AgentState.specs,
-      buildReport: solution.build_report as BuildReport,
+      buildReport: (solution.build_report as BuildReport) || undefined,
       specAmendments: solution.spec_amendments,
     };
 
