@@ -884,6 +884,197 @@ export function specsToClientSummary(specs: SolutionSpecs): string {
   return summary;
 }
 
+// Generate a plain-English requirement document for client signoff
+// No technical jargon, no territory names, no build sections — just clear requirements
+export function specsToClientDocument(specs: SolutionSpecs): string {
+  const date = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
+  let doc = `# Requirement Specification\n`;
+  doc += `## ${specs.solutionName}\n\n`;
+  doc += `**Date:** ${date}\n`;
+  doc += `**Status:** ${specs.status === 'complete' ? 'Ready for Review' : 'Draft — Interview In Progress'}\n\n`;
+
+  doc += `---\n\n`;
+
+  doc += `## About This Document\n\n`;
+  doc += `This document captures everything discussed during our requirements interview. `;
+  doc += `Please review each section carefully. If anything is missing, unclear, or incorrect, `;
+  doc += `let us know before we begin building.\n\n`;
+
+  // Include original brief if present
+  if (specs.brief && specs.brief.trim()) {
+    doc += `---\n\n`;
+    doc += `## Your Original Description\n\n`;
+    doc += `${specs.brief.trim()}\n\n`;
+  }
+
+  doc += `---\n\n`;
+
+  // Real features only (exclude follow_up_cycle_* and system_integration which gets its own section)
+  const realFeatures = Object.entries(specs.features)
+    .filter(([key]) => !key.startsWith('follow_up_cycle_') && key !== SYSTEM_INTEGRATION_KEY);
+
+  if (realFeatures.length === 0) {
+    doc += `_No features captured yet._\n`;
+    return doc;
+  }
+
+  doc += `## What We're Building\n\n`;
+  doc += `Based on our conversation, the solution has **${realFeatures.length} main ${realFeatures.length === 1 ? 'area' : 'areas'}**:\n\n`;
+
+  for (let i = 0; i < realFeatures.length; i++) {
+    doc += `${i + 1}. **${realFeatures[i][1].name}**\n`;
+  }
+  doc += `\nBelow is a detailed breakdown of each.\n\n`;
+
+  doc += `---\n\n`;
+
+  // Render each feature in client-friendly language
+  for (let i = 0; i < realFeatures.length; i++) {
+    const [, feature] = realFeatures[i];
+    doc += `## ${i + 1}. ${feature.name}\n\n`;
+
+    // Territory → client-friendly heading and answer rendering
+    const territoryConfig: Array<{ key: string; heading: string; intro: string }> = [
+      { key: 'true_goal', heading: 'Purpose', intro: 'What this part of the system is for:' },
+      { key: 'who_when', heading: 'Who Uses It', intro: 'The people who will use this and when:' },
+      { key: 'current_state', heading: 'Current Situation', intro: 'How things work today (before this is built):' },
+      { key: 'happy_path', heading: 'How It Should Work', intro: 'The main flow — what happens when everything goes right:' },
+      { key: 'what_they_see', heading: 'What Users See', intro: 'What the screens and interface should look like:' },
+      { key: 'who_can_do_what', heading: 'Permissions and Access', intro: 'Who is allowed to do what:' },
+      { key: 'sad_path', heading: 'When Things Go Wrong', intro: 'What should happen when there are errors or problems:' },
+      { key: 'recovery', heading: 'Recovery and Undo', intro: 'How users recover from mistakes:' },
+      { key: 'edge_cases', heading: 'Special Cases', intro: 'Unusual situations that need to be handled:' },
+      { key: 'connections', heading: 'Connections to Other Parts', intro: 'How this connects to other features or systems:' },
+      { key: 'success', heading: 'How We Measure Success', intro: 'How we will know this is working correctly:' },
+    ];
+
+    let hasContent = false;
+    for (const config of territoryConfig) {
+      const territory = feature.territories[config.key];
+      if (!territory?.questions?.length) continue;
+
+      hasContent = true;
+      doc += `### ${config.heading}\n\n`;
+      doc += `${config.intro}\n\n`;
+
+      for (const qa of territory.questions) {
+        // Present answers as requirement statements
+        doc += `- ${qa.a}\n`;
+        if (qa.imageUrl) {
+          doc += `  ![Reference image](${qa.imageUrl})\n`;
+        }
+      }
+      doc += `\n`;
+    }
+
+    if (!hasContent) {
+      doc += `_Details to be gathered._\n\n`;
+    }
+
+    if (i < realFeatures.length - 1) {
+      doc += `---\n\n`;
+    }
+  }
+
+  // System-level sections from system_integration feature
+  const systemIntegration = specs.features[SYSTEM_INTEGRATION_KEY];
+  if (systemIntegration) {
+    const designDnaQAs = systemIntegration.territories?.what_they_see?.questions || [];
+    if (designDnaQAs.length > 0) {
+      doc += `\n---\n\n`;
+      doc += `## Overall Look and Feel\n\n`;
+      doc += `Design preferences that apply across the entire solution:\n\n`;
+      for (const qa of designDnaQAs) {
+        doc += `- ${qa.a}\n`;
+        if (qa.imageUrl) {
+          doc += `  ![Reference image](${qa.imageUrl})\n`;
+        }
+      }
+      doc += `\n`;
+    }
+
+    const connectionQAs = systemIntegration.territories?.connections?.questions || [];
+    const permissionQAs = systemIntegration.territories?.who_can_do_what?.questions || [];
+    const conflictQAs = systemIntegration.territories?.edge_cases?.questions || [];
+    const journeyQAs = ['happy_path', 'sad_path', 'success'].flatMap(
+      t => systemIntegration.territories?.[t]?.questions || []
+    );
+
+    const hasCrossFeature = connectionQAs.length > 0 || permissionQAs.length > 0 || conflictQAs.length > 0;
+    if (hasCrossFeature) {
+      doc += `\n---\n\n`;
+      doc += `## How Everything Works Together\n\n`;
+
+      if (connectionQAs.length > 0) {
+        doc += `### Data Sharing Between Features\n\n`;
+        for (const qa of connectionQAs) {
+          doc += `- ${qa.a}\n`;
+          if (qa.imageUrl) {
+            doc += `  ![Reference image](${qa.imageUrl})\n`;
+          }
+        }
+        doc += `\n`;
+      }
+
+      if (permissionQAs.length > 0) {
+        doc += `### Access Rules Across Features\n\n`;
+        for (const qa of permissionQAs) {
+          doc += `- ${qa.a}\n`;
+          if (qa.imageUrl) {
+            doc += `  ![Reference image](${qa.imageUrl})\n`;
+          }
+        }
+        doc += `\n`;
+      }
+
+      if (conflictQAs.length > 0) {
+        doc += `### Conflict Rules\n\n`;
+        doc += `What happens when features interact in unexpected ways:\n\n`;
+        for (const qa of conflictQAs) {
+          doc += `- ${qa.a}\n`;
+          if (qa.imageUrl) {
+            doc += `  ![Reference image](${qa.imageUrl})\n`;
+          }
+        }
+        doc += `\n`;
+      }
+    }
+
+    if (journeyQAs.length > 0) {
+      doc += `\n---\n\n`;
+      doc += `## The Big Picture\n\n`;
+      doc += `How users interact with the solution as a whole:\n\n`;
+      for (const qa of journeyQAs) {
+        doc += `- ${qa.a}\n`;
+        if (qa.imageUrl) {
+          doc += `  ![Reference image](${qa.imageUrl})\n`;
+        }
+      }
+      doc += `\n`;
+    }
+  }
+
+  // Sign-off section
+  doc += `\n---\n\n`;
+  doc += `## Sign-Off\n\n`;
+  doc += `By signing below, I confirm that this document accurately represents my requirements `;
+  doc += `as discussed during our interview. I understand that any changes after sign-off may `;
+  doc += `affect the project timeline and cost.\n\n`;
+  doc += `| | |\n`;
+  doc += `|---|---|\n`;
+  doc += `| **Client Name** | _________________________ |\n`;
+  doc += `| **Signature** | _________________________ |\n`;
+  doc += `| **Date** | _________________________ |\n`;
+  doc += `| **Organization** | _________________________ |\n\n`;
+
+  doc += `---\n\n`;
+  doc += `_This document was generated from ${specs.totalQuestions} interview questions. `;
+  doc += `It reflects the requirements as understood at the time of the interview._\n`;
+
+  return doc;
+}
+
 const INTERVIEW_SYSTEM_PROMPT = `You are an expert requirements interviewer conducting deep discovery for software solutions. Your goal is to capture 100% of user intent through exhaustive structured questioning across 11 territories.
 
 ## CRITICAL: Deep Interview Protocol

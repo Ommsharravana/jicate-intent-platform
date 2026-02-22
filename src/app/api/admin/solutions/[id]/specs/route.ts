@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 import { getSolutionById } from '@/lib/db';
 import { getServerSession, hasFullAccess } from '@/lib/auth';
-import { specsToMarkdown, specsToStructuredJSON, specsToClientSummary } from '@/lib/interview-agent';
+import { specsToMarkdown, specsToStructuredJSON, specsToClientSummary, specsToClientDocument } from '@/lib/interview-agent';
 import type { SolutionSpecs } from '@/lib/interview-agent';
 import type { ValidationState, SpecVersion } from '@/types/database';
 
@@ -42,6 +42,16 @@ export async function GET(
           'Content-Type': 'text/markdown',
           'Content-Disposition': `attachment; filename="specs-${solution.slug}.md"`,
         },
+      });
+    }
+
+    if (format === 'client') {
+      const document = specsToClientDocument(specs);
+      return NextResponse.json({
+        success: true,
+        document,
+        totalQuestions: specs.totalQuestions,
+        status: specs.status,
       });
     }
 

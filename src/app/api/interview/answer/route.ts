@@ -1,6 +1,6 @@
 // Submit an answer and continue the interview
 import { NextResponse } from 'next/server';
-import { continueInterview, InterviewMessage, AgentState, SolutionSpecs, specsToClientSummary, specsToMarkdown, validationSpecsToReport } from '@/lib/interview-agent';
+import { continueInterview, InterviewMessage, AgentState, SolutionSpecs, specsToClientSummary, specsToClientDocument, specsToMarkdown, validationSpecsToReport } from '@/lib/interview-agent';
 import { getSessionBySolutionIdWithToken, updateSession, getSolutionBySlug, getSessionByRound, saveValidationReport } from '@/lib/db';
 import type { BuildReport, UserContext } from '@/types/database';
 
@@ -126,8 +126,10 @@ export async function POST(request: Request) {
     // Get answer count from updated state (preferred) or from agentState (which was mutated in-place by continueInterview)
     const answeredCount = updatedState?.answeredCount ?? agentState.answeredCount;
 
-    // Generate client summary and full specs markdown
+    // Generate client summary, client document, and full specs markdown
     const clientSummary = updatedState?.specs ? specsToClientSummary(updatedState.specs) : null;
+    // Client document only for round 1 (not validation interviews which have different Q&A)
+    const clientDocument = isComplete && !isRound2 && updatedState?.specs ? specsToClientDocument(updatedState.specs) : null;
     let specsMarkdown = isComplete && updatedState?.specs ? specsToMarkdown(updatedState.specs) : null;
 
     // For round 2 completion: generate and save validation report
@@ -182,7 +184,8 @@ export async function POST(request: Request) {
       answeredCount,
       totalQuestions: updatedState?.specs?.totalQuestions || 0,
       clientSummary,
-      specsMarkdown: isComplete ? specsMarkdown : null, // Only send full specs on completion
+      specsMarkdown: isComplete ? specsMarkdown : null,
+      clientDocument: isComplete ? clientDocument : null,
       specUpdate: specUpdate?.content ? {
         feature: specUpdate.content.feature,
         territory: specUpdate.content.territory,

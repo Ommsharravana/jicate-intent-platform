@@ -236,6 +236,7 @@ export function AgentInterviewFlow({
   const [answeredCount, setAnsweredCount] = useState(initialSession?.answeredQuestions || 0);
   const [thinkingStatus, setThinkingStatus] = useState<string | null>(null);
   const [clientSummary, setClientSummary] = useState<string | null>(null);
+  const [clientDocument, setClientDocument] = useState<string | null>(null);
   const [specsMarkdown, setSpecsMarkdown] = useState<string | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(initialSession?.sessionToken || null);
 
@@ -316,6 +317,9 @@ export function AgentInterviewFlow({
         }
         if (data.clientSummary) {
           setClientSummary(data.clientSummary);
+        }
+        if (data.clientDocument) {
+          setClientDocument(data.clientDocument);
         }
         setStep('complete');
       } else {
@@ -458,6 +462,9 @@ export function AgentInterviewFlow({
         // Interview complete - store specs
         if (data.specsMarkdown) {
           setSpecsMarkdown(data.specsMarkdown);
+        }
+        if (data.clientDocument) {
+          setClientDocument(data.clientDocument);
         }
         setStep('complete');
         onComplete?.({
@@ -1203,8 +1210,8 @@ export function AgentInterviewFlow({
 
   // Render completion step
   if (step === 'complete') {
-    // Admin sees full specs, client sees summary
-    const displayContent = isAdmin ? specsMarkdown : clientSummary;
+    // Admin sees full specs, client sees client document (or falls back to summary)
+    const displayContent = isAdmin ? specsMarkdown : (clientDocument || clientSummary);
 
     return (
       <Card className="w-full max-w-2xl mx-auto">
@@ -1224,7 +1231,7 @@ export function AgentInterviewFlow({
             <div className="text-green-600 text-sm mt-1">
               {round === 2
                 ? 'Validation report generated'
-                : isAdmin ? 'Full specs.md generated' : 'Your requirements have been captured'}
+                : isAdmin ? 'Full specs.md generated' : 'Your requirement document is ready'}
             </div>
           </div>
 
@@ -1248,6 +1255,24 @@ export function AgentInterviewFlow({
               }}
             >
               Download specs.md
+            </Button>
+          )}
+
+          {!isAdmin && clientDocument && (
+            <Button
+              className="w-full"
+              variant="outline"
+              onClick={() => {
+                const blob = new Blob([clientDocument], { type: 'text/markdown' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `requirements-${solutionSlug}.md`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              Download Requirement Document
             </Button>
           )}
 

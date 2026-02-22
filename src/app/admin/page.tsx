@@ -220,65 +220,302 @@ const TERRITORY_NAMES: Record<string, string> = {
   success: 'Success Criteria'
 };
 
-function generateBuildPrompt(specsMarkdown: string, solution: Solution): string {
-  const isMyJKKN = solution.template?.startsWith('myjkkn-');
-  let prompt = `# Build Prompt: ${solution.name}\n\n`;
-  prompt += `Read the following specs.md carefully. It contains complete requirements captured through a deep interview.\n\n`;
-  prompt += `---\n\n`;
-  prompt += specsMarkdown;
-  prompt += `\n---\n\n`;
-  prompt += `## Build Instructions\n\n`;
+// --- Build Prompt Generators (aligned with FST Gap-Closure Playbook) ---
 
-  const isEduErp = solution.template?.startsWith('edu-erp-');
+function generateSingleAppPrompt(specsJson: string, solution: Solution): string {
+  return `# Build Prompt: ${solution.name}
 
-  if (isMyJKKN) {
-    prompt += `### Platform: MyJKKN (Institutional Management System)\n\n`;
-    prompt += `**Architecture:** Follow 5-Layer pattern strictly:\n`;
-    prompt += `1. **Types** — TypeScript interfaces + Zod validation schemas\n`;
-    prompt += `2. **Database** — Supabase migrations + RLS policies per role\n`;
-    prompt += `3. **Services** — Business logic + CRUD operations\n`;
-    prompt += `4. **Hooks** — React Query useQuery/useMutation hooks\n`;
-    prompt += `5. **Pages** — Next.js routes + components\n\n`;
-    prompt += `**Stack:** Next.js 15, TypeScript strict, Supabase, Tailwind CSS\n`;
-    prompt += `**Auth:** Supabase Auth with Row Level Security\n`;
-    prompt += `**Roles:** MD > Principal > HOD > Senior Learner > Staff > Learner\n`;
-    prompt += `**Quality:** Mobile-first, 2G-compatible, Tamil language support\n`;
-    prompt += `**Terminology:** Learner (not student), Senior Learner (not teacher), Learning Studio (not classroom)\n\n`;
-  } else if (isEduErp) {
-    const config = solution.institution_config;
-    prompt += `### Platform: AI Agentic ERP for ${config?.institutionName || 'Educational Institution'}\n\n`;
-    if (config?.roleHierarchy && config.roleHierarchy.length > 0) {
-      prompt += `**Roles:** ${config.roleHierarchy.join(' > ')}\n`;
-    }
-    if (config?.languageRequirements) {
-      prompt += `**Language:** ${config.languageRequirements}\n`;
-    }
-    if (config?.qualityConstraints) {
-      prompt += `**Quality:** ${config.qualityConstraints}\n`;
-    }
-    if (config?.techPreferences) {
-      prompt += `**Tech:** ${config.techPreferences}\n`;
-    }
-    prompt += '\n';
+Read the following specs.json. This is a structured requirements specification
+generated from a deep user intent interview covering 11 territories.
+
+\`\`\`json
+${specsJson}
+\`\`\`
+
+## JSON STRUCTURE
+
+- solution.name — what we're building
+- solution.template — the interview type used
+- solution.brief — the client's original description of what they want
+- solution.status — "complete" or "interviewing"
+- solution.forceAgentic — true if AI/agentic mode was explicitly enabled
+- features.{key}.name — human-readable feature name
+- features.{key}.territories.{territory}.questions[] — array of { question, answer, imageUrl }
+- validation — { currentScore, cyclesCompleted, lastValidated } (if available)
+- versions — spec amendment history (if any)
+- buildSections — AI-synthesized build guidance: role matrix, DB tables (if available)
+
+Build this solution as a SINGLE APPLICATION. Follow these rules:
+
+## RULES
+
+1. specs.json is the source of truth. Every Q&A pair is a requirement.
+2. When the spec says something explicitly, implement it exactly.
+3. When the spec is SILENT, use default stack and log in ASSUMPTIONS.md.
+4. When the spec is AMBIGUOUS, implement simplest version, flag as [AMBIGUOUS] in ASSUMPTIONS.md.
+5. When the spec CONTRADICTS itself, implement the more specific answer, flag as [CONFLICT] in ASSUMPTIONS.md.
+${solution.spec_amendments?.trim() ? `6. SPEC AMENDMENTS were made after the interview. They override older Q&A answers:\n${solution.spec_amendments.trim()}\n` : ''}
+## AI DETECTION
+
+First check solution.forceAgentic — if true, AI mode is confirmed.
+Otherwise check if the solution involves AI/chatbot/automation (look in solution.brief
+and in edge_cases/connections territories for AI-related Q&A). If yes:
+- The interview asked 8 AI questions (MQ1-MQ8). Find them in:
+  who_can_do_what (MQ1 Autonomy, MQ2 Escalation)
+  sad_path (MQ4 Learning, MQ5 Transparency)
+  edge_cases (MQ3 Guardrails)
+  connections (MQ6 Tool Access, MQ7 Cross-Module, MQ8 Override)
+- Implement AI behaviors as first-class features, not afterthoughts.
+
+## DEFAULT STACK
+
+- Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui
+- Supabase (PostgreSQL + Auth + RLS)
+- Vercel deployment
+
+## PRIORITY ORDER
+
+Answers may be prefixed with confidence labels: [MUST HAVE], [NICE TO HAVE], or [NOT SURE].
+1. **MUST HAVE** requirements first (non-negotiable)
+2. **NICE TO HAVE** requirements second
+3. **NOT SURE** items — implement basic version, flag for review
+4. Answers without a prefix — treat as MUST HAVE
+
+## BUILD ORDER
+
+1. Database schema  2. TypeScript types  3. Services  4. API routes
+5. Components  6. Pages  7. Auth/middleware  8. Polish
+
+If buildSections is present in the JSON, use it to inform your database schema (newTablesRequired)
+and role-based access control (roleAccessMatrix). If absent, derive these from the Q&A answers.
+
+## DELIVERABLES (in project root)
+
+- ASSUMPTIONS.md (every decision not in specs — aim for 10+ entries)
+- BUILD_REPORT.md (what was built, feature list, deployment URL)
+- TESTING_CHECKLIST.md (manual test scenarios per feature)
+`;
+}
+
+function generateMyJKKNPrompt(specsJson: string, solution: Solution): string {
+  const isAgentic = solution.template?.includes('-agentic');
+  const isAiAssisted = solution.template?.includes('-ai-assisted');
+  const archType = solution.template?.includes('-standalone') ? 'standalone' :
+                   solution.template?.includes('-child-app') ? 'child-app' : 'module';
+
+  return `# Build Prompt: ${solution.name}
+
+Read the following specs.json. This is a structured requirements specification
+for a MODULE on the MyJKKN platform — an AI agentic institutional ERP for
+JKKN Institutions (9 colleges + 2 schools in Tamil Nadu, India).
+
+\`\`\`json
+${specsJson}
+\`\`\`
+
+## JSON STRUCTURE
+
+- solution.name — the module being built
+- solution.template — "${solution.template}" (${archType}${isAgentic ? ', agentic' : isAiAssisted ? ', AI-assisted' : ''})
+- solution.brief — the client's original description
+- solution.status — "complete" or "interviewing"
+- solution.forceAgentic — true if AI/agentic mode was explicitly enabled
+- features.{key}.name — human-readable feature name
+- features.{key}.territories.{territory}.questions[] — array of { question, answer, imageUrl }
+- validation — { currentScore, cyclesCompleted, lastValidated } (if available)
+- versions — spec amendment history (if any)
+- buildSections — AI-synthesized build guidance: role matrix, DB tables (if available)
+
+THIS IS A MODULE, NOT A STANDALONE APP. It integrates into the existing MyJKKN platform.
+
+## PLATFORM RULES
+
+1. specs.json is the source of truth. Every Q&A pair is a requirement.
+2. Follow MyJKKN's 5-layer architecture: Types → Database → Services → Hooks → Pages
+3. Use JKKN terminology (Director not Principal, Institution not College, Learner not Student, Senior Learner not Teacher, Learning Studio not Classroom)
+4. Role hierarchy: Management → Director → HOD → Faculty → Staff → Student
+5. Integrate with MyJKKN's existing auth, navigation, and shared services.
+6. When the spec is SILENT, use MyJKKN conventions and log in ASSUMPTIONS.md.
+7. When the spec is AMBIGUOUS, implement simplest version, flag as [AMBIGUOUS].
+8. When the spec CONTRADICTS itself, implement the more specific answer, flag as [CONFLICT] in ASSUMPTIONS.md.
+${solution.spec_amendments?.trim() ? `9. SPEC AMENDMENTS were made after the interview. They override older Q&A answers:\n${solution.spec_amendments.trim()}\n` : ''}
+## ARCHITECTURE
+
+Architecture type: **${archType}**
+${archType === 'module' ? '- Embedded module inside MyJKKN (shared layout, DB, auth)' :
+  archType === 'standalone' ? '- Separate app with own deployment but shares MyJKKN auth' :
+  '- Sub-application under MyJKKN umbrella (own routes, shared shell)'}
+
+${isAgentic ? `## AI AGENTIC RULES
+
+The interview asked 8 MyJKKN-specific AI questions (MQ1-MQ8) for this module.
+These define how AI operates WITHIN the institutional role hierarchy:
+- MQ1 (Autonomy): What AI does alone vs. needs Director/HOD approval
+- MQ2 (Escalation): How AI routes decisions UP the JKKN hierarchy
+- MQ3 (Guardrails): Hard limits — what AI CANNOT do (e.g., modify grades, approve fees)
+- MQ4 (Learning): What patterns AI should learn from institutional data
+- MQ5 (Transparency): How Directors/HODs see what AI decided and why
+- MQ6 (Tool Access): Which other MyJKKN modules AI can read/write
+- MQ7 (Cross-Module): How this module's AI coordinates with other modules' AI
+- MQ8 (Override): How faculty/staff override AI with audit trail
+Build these as FIRST-CLASS features with actual middleware and service logic.
+` : isAiAssisted ? `## AI-ASSISTED RULES
+
+Lighter AI: focus on MQ1, MQ4, MQ7, MQ8 only. AI suggests, humans decide.
+` : ''}## STACK
+
+- Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui
+- Supabase (PostgreSQL + Auth + RLS) — shared with MyJKKN
+- Mobile-first, 2G-compatible, Tamil language support
+- Must integrate with MyJKKN navigation sidebar, breadcrumbs, and notification system
+
+## BUILD ORDER
+
+1. Database schema (prefix tables with module name)
+2. TypeScript types  3. Services  4. API routes
+5. Components (use MyJKKN shared components where possible)
+6. Pages (under /app/[module-name]/)
+7. Auth/middleware (extend MyJKKN RLS policies)
+${isAgentic ? '8. AI behaviors (MQ1-MQ8 implementation)\n9. Polish + integration testing with MyJKKN shell' : '8. Polish + integration testing'}
+
+If buildSections is present in the JSON, use it to inform your database schema (newTablesRequired)
+and role-based access control (roleAccessMatrix). If absent, derive these from the Q&A answers.
+
+Answers may be prefixed with confidence labels: [MUST HAVE], [NICE TO HAVE], or [NOT SURE].
+Prioritize MUST HAVE first, NICE TO HAVE second, NOT SURE last. No prefix = MUST HAVE.
+
+## DELIVERABLES (in project root)
+
+- ASSUMPTIONS.md (every decision not in specs)
+- BUILD_REPORT.md (what was built, how it integrates with MyJKKN, deployment URL)
+- TESTING_CHECKLIST.md (manual test scenarios including cross-module tests)
+${isAgentic ? '- AI_BEHAVIORS.md (MQ1-MQ8 implementation map for this module)\n' : ''}`;
+}
+
+function generateEduErpPrompt(specsJson: string, solution: Solution): string {
+  const config = solution.institution_config;
+
+  return `# Build Prompt: ${solution.name}
+
+Read the following specs.json. This is a structured requirements specification
+for a COMPLETE AI AGENTIC ERP PLATFORM — multiple modules, one institution.
+
+\`\`\`json
+${specsJson}
+\`\`\`
+
+## JSON STRUCTURE
+
+- solution.name — the platform being built
+- solution.template — "${solution.template}"
+- solution.brief — the client's description of their institution and needs
+- solution.status — "complete" or "interviewing"
+- solution.forceAgentic — true (always true for edu-erp)
+- features.{key} — EACH KEY IS A SEPARATE MODULE (e.g. "admissions", "billing", "academic_management")
+- features.{key}.name — human-readable module name
+- features.{key}.territories.{territory}.questions[] — array of { question, answer, imageUrl }
+- validation — { currentScore, cyclesCompleted, lastValidated } (if available)
+- versions — spec amendment history (if any)
+- buildSections — AI-synthesized build guidance: role matrix, DB tables (if available)
+
+THIS IS A FULL PLATFORM BUILD. NOT A SINGLE APP.
+Each feature key = a separate module with its own routes, pages, services, and DB tables.
+
+## INSTITUTION CONTEXT
+
+- Institution: ${config?.institutionName || 'Educational Institution'}
+${config?.location ? `- Location: ${config.location}\n` : ''}\
+${config?.institutionType ? `- Type: ${config.institutionType}\n` : ''}\
+${config?.institutionSize ? `- Size: ${config.institutionSize}\n` : ''}\
+${config?.roleHierarchy?.length ? `- Roles: ${config.roleHierarchy.join(' > ')}\n` : ''}\
+${config?.languageRequirements ? `- Language: ${config.languageRequirements}\n` : ''}\
+${config?.qualityConstraints ? `- Quality: ${config.qualityConstraints}\n` : ''}\
+${config?.techPreferences ? `- Tech: ${config.techPreferences}\n` : ''}\
+
+## PLATFORM RULES
+
+1. specs.json is the source of truth. Every Q&A pair is a requirement.
+2. solution.brief contains the institution context. Extract this FIRST.
+3. Each feature key in specs.json is a SEPARATE MODULE. Build them as distinct
+   route groups: /app/(modules)/admissions/, /app/(modules)/billing/, etc.
+4. Shared infrastructure: auth, dashboard, navigation, notification center, AI event bus.
+5. When the spec is SILENT, use default patterns and log in ASSUMPTIONS.md.
+6. When the spec is AMBIGUOUS, implement simplest version, flag as [AMBIGUOUS].
+7. When the spec CONTRADICTS itself, implement the more specific answer, flag as [CONFLICT] in ASSUMPTIONS.md.
+${solution.spec_amendments?.trim() ? `8. SPEC AMENDMENTS were made after the interview. They override older Q&A answers:\n${solution.spec_amendments.trim()}\n` : ''}
+## CROSS-REFERENCE AWARENESS
+
+The interview cross-referenced the client's needs against our module catalog.
+- Features tagged [REF:module_name] in Q&A → follow reference implementation patterns
+- Features tagged [NOVEL] → institution-specific, no reference exists, build from scratch
+- If a Q&A mentions "like [reference module]" → check our catalog patterns
+
+## AI AGENTIC RULES (MANDATORY — edu-erp is always agentic)
+
+The interview asked 8 AI questions (MQ1-MQ8) for EACH MODULE separately.
+Find them in each feature's who_can_do_what, sad_path, edge_cases, connections territories:
+- MQ1 (Autonomy): What AI does alone vs. needs human approval — PER MODULE
+- MQ2 (Escalation): How AI routes decisions up the institution's role hierarchy
+- MQ3 (Guardrails): Hard limits per module (e.g., AI cannot approve admissions, modify grades)
+- MQ4 (Learning): What patterns AI learns from each module's data
+- MQ5 (Transparency): How each role sees AI decisions (dashboards, logs, alerts)
+- MQ6 (Tool Access): Which OTHER modules' AI can read/write this module's data
+- MQ7 (Cross-Module AI): How AI in one module coordinates with AI in others
+- MQ8 (Override): How humans override AI per module with audit trail
+
+## CRITICAL — CROSS-MODULE AI COORDINATION
+
+MQ7 answers define how modules talk to each other. Implement a shared AI event bus:
+- Module A publishes event → Module B subscribes and reacts
+- Example: Attendance AI marks student absent → Billing AI holds fee reminder
+- Example: Academic AI flags at-risk student → Parent Portal AI notifies guardian
+Build this as a real message queue or event system, not hardcoded function calls.
+
+## STACK
+
+- Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui
+- Supabase (PostgreSQL + Auth + RLS)
+- Vercel deployment (or self-hosted for large institutions)
+- AI event bus: Supabase Realtime or a lightweight pub/sub
+
+## BUILD ORDER
+
+1. Shared infrastructure (auth, DB schema, navigation shell, AI event bus)
+2. TypeScript types (shared + per-module)
+3. Module-by-module build (database → services → API → components → pages)
+   Build modules in dependency order — core modules first (users, org), then dependent ones
+4. Cross-module integration (data flows, permission cascades, unified dashboard)
+5. AI behaviors per module (MQ1-MQ8 implementation)
+6. Cross-module AI coordination (event bus wiring)
+7. Role-based dashboards (each role sees different modules and AI insights)
+8. Polish + end-to-end integration testing
+
+If buildSections is present in the JSON, use it to inform your database schema (newTablesRequired)
+and role-based access control (roleAccessMatrix). If absent, derive these from the Q&A answers.
+
+Answers may be prefixed with confidence labels: [MUST HAVE], [NICE TO HAVE], or [NOT SURE].
+Prioritize MUST HAVE first, NICE TO HAVE second, NOT SURE last. No prefix = MUST HAVE.
+
+## DELIVERABLES (in project root)
+
+- ASSUMPTIONS.md (every decision not in specs, organized by module)
+- BUILD_REPORT.md (modules built, integration status, deployment URL)
+- TESTING_CHECKLIST.md (per-module tests + cross-module integration tests)
+- AI_BEHAVIORS.md (MQ1-MQ8 implementation map for EVERY module)
+- ARCHITECTURE.md (module dependency graph, data flow diagram, AI event bus topology)
+`;
+}
+
+function generateBuildPrompt(specsJson: string, solution: Solution): string {
+  const template = solution.template || 'generic';
+
+  if (template.startsWith('myjkkn-')) {
+    return generateMyJKKNPrompt(specsJson, solution);
+  } else if (template.startsWith('edu-erp-')) {
+    return generateEduErpPrompt(specsJson, solution);
   } else {
-    prompt += `Build each feature as described in the specs above.\n`;
-    prompt += `Follow the territory answers for implementation details.\n\n`;
+    return generateSingleAppPrompt(specsJson, solution);
   }
-
-  prompt += `### Priority Order\n\n`;
-  prompt += `1. **MUST HAVE** requirements first (non-negotiable)\n`;
-  prompt += `2. **NICE TO HAVE** requirements second\n`;
-  prompt += `3. **NOT SURE** items — implement basic version, flag for review\n\n`;
-  prompt += `### Quality Checklist\n\n`;
-  prompt += `- [ ] TypeScript strict mode, no \`any\` types\n`;
-  prompt += `- [ ] Error handling for all API calls\n`;
-  prompt += `- [ ] Loading states for async operations\n`;
-  prompt += `- [ ] Mobile-responsive design\n`;
-  prompt += `- [ ] Input validation on all forms\n`;
-  prompt += `- [ ] User-friendly error messages\n`;
-  prompt += `- [ ] Accessibility basics (labels, focus states)\n`;
-
-  return prompt;
 }
 
 export default function AdminDashboard() {
@@ -688,10 +925,12 @@ export default function AdminDashboard() {
     setModalMode('build');
 
     try {
-      const res = await fetch(`/api/admin/solutions/${solution.id}`);
+      const res = await fetch(`/api/admin/solutions/${solution.id}/specs?format=structured`);
       const data = await res.json();
-      if (data.specsMarkdown) {
-        setBuildPrompt(generateBuildPrompt(data.specsMarkdown, solution));
+      if (data.success && data.features) {
+        const { success: _, ...specsData } = data;
+        const specsJson = JSON.stringify(specsData, null, 2);
+        setBuildPrompt(generateBuildPrompt(specsJson, solution));
       } else {
         setBuildPrompt('No specs available. Complete the interview first.');
       }
@@ -1837,6 +2076,28 @@ export default function AdminDashboard() {
                           }}
                         >
                           Markdown
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={async () => {
+                            try {
+                              const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/specs?format=client`);
+                              if (!res.ok) throw new Error('Failed to fetch');
+                              const data = await res.json();
+                              if (!data.document) throw new Error('No document returned');
+                              const blob = new Blob([data.document], { type: 'text/markdown' });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = `requirements-${selectedSolution.slug}.md`;
+                              a.click();
+                              URL.revokeObjectURL(url);
+                            } catch {
+                              alert('Failed to download client document');
+                            }
+                          }}
+                        >
+                          Client Doc
                         </Button>
                         <Button
                           variant="outline"

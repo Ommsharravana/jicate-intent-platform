@@ -1,6 +1,6 @@
 // Start a new AI-powered interview
 import { NextResponse } from 'next/server';
-import { runInterviewAgent, InterviewMessage, AgentState, SolutionSpecs, specsToClientSummary, specsToMarkdown } from '@/lib/interview-agent';
+import { runInterviewAgent, InterviewMessage, AgentState, SolutionSpecs, specsToClientSummary, specsToClientDocument, specsToMarkdown } from '@/lib/interview-agent';
 import { getSolutionBySlug, getSessionBySolutionIdWithToken, updateSession, getSessionByRound } from '@/lib/db';
 import type { BuildReport, UserContext } from '@/types/database';
 
@@ -94,6 +94,8 @@ export async function POST(request: Request) {
     if (existingAgentState.specs?.status === 'complete' && !existingAgentState.pendingToolUseId) {
       const clientSummary = specsToClientSummary(existingAgentState.specs);
       const existingSpecsMarkdown = specsToMarkdown(existingAgentState.specs);
+      // Client document only for round 1 (not validation interviews)
+      const clientDocument = round !== 2 ? specsToClientDocument(existingAgentState.specs) : null;
       return NextResponse.json({
         success: true,
         sessionId: session.id,
@@ -103,6 +105,7 @@ export async function POST(request: Request) {
         capabilities: [],
         clientSummary,
         specsMarkdown: existingSpecsMarkdown,
+        clientDocument,
         totalQuestions: existingAgentState.specs?.totalQuestions || 0,
         messages: [],
       });
