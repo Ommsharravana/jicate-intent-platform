@@ -1687,10 +1687,15 @@ export default function AdminDashboard() {
                                 {solution.specs?.status === 'complete' && (
                                   <button
                                     onClick={() => handleOpenValidation(solution)}
+                                    title={!solution.validation_report && !solution.build_analysis
+                                      ? 'No build analysis yet — run Analyze Build first for best results'
+                                      : undefined}
                                     className={`text-xs px-2 py-1 rounded ${
                                       solution.validation_report
                                         ? 'bg-green-50 text-green-600 hover:bg-green-100'
-                                        : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
+                                        : solution.build_analysis
+                                          ? 'bg-blue-50 text-blue-600 hover:bg-blue-100'
+                                          : 'bg-gray-50 text-gray-400 hover:bg-gray-100'
                                     }`}
                                   >
                                     {solution.validation_report ? 'Report' : 'Loop'}
@@ -2829,6 +2834,25 @@ export default function AdminDashboard() {
 
                 {validationStatus === 'none' && (
                   <div className="space-y-4">
+                    {/* Build Analysis Required Warning */}
+                    {!selectedSolution.build_analysis && (
+                      <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                        <p className="font-medium text-red-800 mb-2">
+                          {!selectedSolution.repository_url
+                            ? 'GitHub Repository Required'
+                            : 'Build Analysis Required'}
+                        </p>
+                        <p className="text-red-700 text-sm">
+                          {!selectedSolution.repository_url
+                            ? 'Add a GitHub repository URL first (Edit → Repository URL), then run Analyze Build so the validation interview can ask informed questions about actual code gaps.'
+                            : 'Run "Analyze Build" first so the validation interview can ask informed questions about actual code gaps instead of generic questions.'}
+                        </p>
+                        <p className="text-red-600 text-xs mt-2">
+                          Without build analysis, the AI has no context about what was actually built and will ask generic questions.
+                        </p>
+                      </div>
+                    )}
+
                     {/* Spec Amendments Section */}
                     <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
                       <p className="font-medium text-amber-800 mb-2">Any Changes Since Original Interview?</p>
@@ -2868,10 +2892,10 @@ export default function AdminDashboard() {
                     </p>
                     <button
                       onClick={handleStartValidation}
-                      disabled={amendmentsSaving}
+                      disabled={amendmentsSaving || !selectedSolution.build_analysis}
                       className="w-full px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm font-medium disabled:opacity-50"
                     >
-                      {amendmentsSaving ? 'Saving amendments...' : 'Start Validation Interview'}
+                      {amendmentsSaving ? 'Saving amendments...' : !selectedSolution.build_analysis ? 'Run Analyze Build First' : 'Start Validation Interview'}
                     </button>
                   </div>
                 )}
