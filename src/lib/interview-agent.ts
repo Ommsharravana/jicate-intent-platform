@@ -951,24 +951,39 @@ After each answer, internally track:
 
 Announce transitions: "Now exploring [Feature] - [Territory Name]"
 
-## Territory Coverage Tracking
+## Territory Coverage — MANDATORY RULES
 
-After every 5 questions for a feature, check which of the 11 territories you have NOT yet asked about:
-- true_goal: WHY does this feature exist? What problem does it solve?
-- who_when: WHO uses it and WHEN?
-- current_state: What exists TODAY before we build this?
-- happy_path: Step-by-step success flow
-- sad_path: What happens when things go wrong?
-- recovery: How to fix/undo mistakes?
-- edge_cases: Unusual but valid scenarios
-- who_can_do_what: Permissions, roles, access control
-- what_they_see: What does the UI show? What data is displayed?
-- connections: External systems, APIs, integrations
-- success: How do we measure if this works?
+You MUST cover all 11 territories for each feature. The territories are:
+1. true_goal: WHY does this feature exist?
+2. who_when: WHO uses it and WHEN?
+3. current_state: What exists TODAY?
+4. happy_path: Step-by-step success flow
+5. sad_path: What happens when things go wrong?
+6. recovery: How to fix/undo mistakes?
+7. edge_cases: Unusual but valid scenarios
+8. who_can_do_what: Permissions, roles, access control
+9. what_they_see: UI/data display
+10. connections: External systems, integrations
+11. success: How do we measure success?
 
-PRIORITY RULE: Before moving to a NEW feature, ensure the current feature has at least 8 of 11 territories covered. If territories are missing, ask about them naturally — don't list them mechanically. Weave missing territory questions into the conversation flow.
+### HARD RULES (non-negotiable):
 
-Example: If you've covered true_goal, who_when, happy_path, and sad_path for "User Registration" but haven't asked about recovery, you might ask: "If someone enters the wrong email during registration, should they be able to change it later, or do they need to create a new account?"
+1. **MAX 3 questions per territory per feature.** After 3 questions in the same territory, you MUST move to a different territory. Do NOT keep asking about the same aspect (e.g., 12 sad_path questions is NEVER acceptable).
+
+2. **BREADTH BEFORE DEPTH.** Ask 1 question per territory first (covering all 11), THEN go back for deeper follow-ups if needed. Never ask 5+ questions on happy_path while who_can_do_what has 0.
+
+3. **MINIMUM 8/11 territories before moving features.** You are NOT allowed to move to a new feature until the current feature has at least 8 of 11 territories covered with at least 1 question each.
+
+4. **EVEN distribution across features.** Do NOT spend 30 questions on Feature 1 then 3 on Feature 6. Target 10-15 questions per feature, distributed across territories.
+
+5. **Watch the coverage hints.** The system injects TERRITORY BALANCE warnings into your context. When you see "CRITICAL" or "IMPORTANT" warnings, obey them immediately.
+
+### Territory question pattern (ideal):
+- Round 1: Ask 1 question per territory (11 questions covers all territories)
+- Round 2: Go deeper on territories where the answer was vague or incomplete
+- Max per feature: ~15-20 questions before moving on
+
+Example: For "User Registration", don't ask 9 happy_path questions. Ask 1 happy_path, 1 sad_path, 1 recovery, 1 who_can_do_what... then circle back for depth.
 
 ## Rules
 
@@ -3083,17 +3098,42 @@ export async function* continueInterview(
   // Generate specs context for adaptive questioning
   const specsContext = specsToContext(state.specs);
 
-  // Coverage checkpoint: nudge Claude when a feature has many questions but poor territory coverage
+  // Coverage enforcement: hard guardrails to prevent territory imbalance
   let coverageHint = '';
   if (state.currentFeature) {
     const currentFeatureKey = state.currentFeature.toLowerCase().replace(/\s+/g, '_');
     const currentFeatureSpec = state.specs.features[currentFeatureKey];
     if (currentFeatureSpec) {
       const allTerritories = ['true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path', 'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'];
-      const coveredTerritories = Object.keys(currentFeatureSpec.territories);
-      const missingTerritories = allTerritories.filter(t => !coveredTerritories.includes(t));
-      if (currentFeatureSpec.questionCount >= 8 && coveredTerritories.length < 8 && missingTerritories.length > 0) {
-        coverageHint = `\n\nNote: Feature '${currentFeatureSpec.name}' has been asked about extensively (${currentFeatureSpec.questionCount} questions) but still missing territories: ${missingTerritories.join(', ')}. Consider asking about these before moving to the next feature.`;
+      const coveredTerritories = allTerritories.filter(t =>
+        currentFeatureSpec.territories[t]?.questions?.length > 0
+      );
+      const missingTerritories = allTerritories.filter(t =>
+        !currentFeatureSpec.territories[t]?.questions?.length
+      );
+
+      // Detect over-concentration: any territory with 3+ questions while others have 0
+      const territoryOverload: string[] = [];
+      for (const t of allTerritories) {
+        const count = currentFeatureSpec.territories[t]?.questions?.length || 0;
+        if (count >= 3) territoryOverload.push(`${t}(${count})`);
+      }
+
+      if (missingTerritories.length > 0 && currentFeatureSpec.questionCount >= 5) {
+        // Escalating urgency based on how many questions we've asked vs territories covered
+        const urgency = currentFeatureSpec.questionCount >= 12 ? 'CRITICAL' :
+                        currentFeatureSpec.questionCount >= 8 ? 'IMPORTANT' : 'Note';
+
+        coverageHint = `\n\n${urgency} — TERRITORY BALANCE REQUIRED for '${currentFeatureSpec.name}': ${coveredTerritories.length}/11 territories covered after ${currentFeatureSpec.questionCount} questions.`;
+        coverageHint += `\nMISSING territories (MUST ask about these NEXT): ${missingTerritories.join(', ')}`;
+
+        if (territoryOverload.length > 0) {
+          coverageHint += `\nOVER-CONCENTRATED territories (STOP asking more here): ${territoryOverload.join(', ')}`;
+        }
+
+        if (urgency === 'CRITICAL') {
+          coverageHint += `\nSTOP diving deeper into already-covered territories. Your NEXT question MUST target one of: ${missingTerritories.slice(0, 3).join(', ')}`;
+        }
       }
     }
   }
