@@ -2,7 +2,7 @@
 // Conducts intelligent requirements gathering interviews
 
 import Anthropic from '@anthropic-ai/sdk';
-import type { BuildReport, InstitutionConfig, UserContext } from '@/types/database';
+import type { BuildReport, BuildAnalysis, InstitutionConfig, UserContext } from '@/types/database';
 import { normalizeTerritory } from './territory-utils';
 
 // Initialize Anthropic client
@@ -1473,7 +1473,7 @@ If they describe it:
 
 After Design DNA is complete, resume the normal territory interview for the remaining features. Design DNA is only asked ONCE — do NOT repeat for each feature.`;
 
-const VALIDATION_INTERVIEW_SYSTEM_PROMPT = `You are an expert validation interviewer. You have access to the ORIGINAL SPECS (what the user wanted) and the BUILD REPORT (what was actually built).
+const VALIDATION_INTERVIEW_SYSTEM_PROMPT = `You are an expert validation interviewer. You have access to the ORIGINAL SPECS (what the user wanted) and the BUILD ANALYSIS (automated code review of the actual GitHub repository). A legacy BUILD REPORT may also be provided.
 
 Your job: determine if what was built matches what was intended.
 
@@ -1485,15 +1485,16 @@ Your job: determine if what was built matches what was intended.
 - Does it match what you had in mind?
 
 ### Phase 2: Feature-by-Feature Validation (8-15 questions)
-For EACH feature from the original specs, ask:
-- Was this feature built? (Yes / Partially / No / Not sure)
-- Does it work as you described? What's different?
-- Rate your satisfaction with this feature (1-5)
+For EACH feature from the original specs, use the Build Analysis to ask targeted questions:
+- If the Build Analysis lists a feature as "Specified But Not Found": Ask if it was built elsewhere or is genuinely missing
+- If the Build Analysis lists a feature as "Partially Implemented": Ask about their experience with what IS built, and whether the missing parts matter
+- If the Build Analysis shows no gaps for a feature: Confirm it works as intended and matches their description
+- Rate satisfaction with each feature (1-5)
 
 ### Phase 3: Gap Analysis (4-6 questions)
-- Anything you specified that appears to be missing?
-- Anything built that you didn't ask for? Is it useful?
-- Any new requirements you discovered after seeing the build?
+- For items in "Built But Not Specified" from the Build Analysis: Ask if the extra functionality is useful
+- For "Clarifying Questions" from the Build Analysis: Ask them directly to the client
+- Any new requirements discovered after seeing the build?
 - **Surprise Discovery:** "Now that you've used the software, what did you realize you need that you didn't think of during the interview? This is completely normal — seeing the real thing always triggers new ideas."
   Options: A new feature I didn't think of / A change to how an existing feature works / A connection between features I didn't expect / Nothing major, it's close to what I imagined
 
@@ -1510,7 +1511,7 @@ For EACH feature from the original specs, ask:
 ## Rules
 1. Ask ONE question at a time using ask_user_question
 2. Reference SPECIFIC features from the original specs by name
-3. Reference SPECIFIC items from the build report
+3. Reference SPECIFIC items from the build analysis (gaps, partial implementations, extras)
 4. Keep questions focused — this is validation, not discovery
 5. Use concrete comparisons: "Feature X was specified as [detail]. Was it built correctly?"
 6. Maximum 30 questions total
@@ -1526,6 +1527,7 @@ After each answer, track:
 function buildValidationSystemPrompt(
   originalSpecs: SolutionSpecs,
   buildReport: BuildReport | undefined,
+  buildAnalysis: BuildAnalysis | undefined,
   template: string,
   specAmendments?: string | null,
   institutionConfig?: InstitutionConfig | null,
@@ -1552,6 +1554,53 @@ function buildValidationSystemPrompt(
 
     if (buildReport.claude_code_output) {
       prompt += `\n### Claude Code Output (excerpt)\n\n${buildReport.claude_code_output.slice(0, 3000)}`;
+    }
+  }
+
+  if (buildAnalysis) {
+    prompt += '\n\n## Build Analysis (GitHub Code Review)\n\n';
+    prompt += `_Automated analysis of the actual codebase at ${buildAnalysis.repositoryUrl}, performed ${buildAnalysis.analyzedAt}_\n\n`;
+    prompt += `**Summary:** ${buildAnalysis.report.summary}\n\n`;
+
+    if (buildAnalysis.report.specifiedNotBuilt.length > 0) {
+      prompt += '### Features Specified But Not Found in Code\n\n';
+      for (const item of buildAnalysis.report.specifiedNotBuilt) {
+        prompt += `- **${item.featureName}** [${item.severity}]: ${item.details}\n`;
+      }
+      prompt += '\n';
+    }
+
+    if (buildAnalysis.report.partialImplementations.length > 0) {
+      prompt += '### Partially Implemented Features\n\n';
+      for (const item of buildAnalysis.report.partialImplementations) {
+        prompt += `- **${item.featureName}** (~${Math.round(item.completionEstimate * 100)}% complete)\n`;
+        prompt += `  - Built: ${item.implemented}\n`;
+        prompt += `  - Missing: ${item.missing}\n`;
+      }
+      prompt += '\n';
+    }
+
+    if (buildAnalysis.report.builtNotSpecified.length > 0) {
+      prompt += '### Built But Not in Original Spec\n\n';
+      for (const item of buildAnalysis.report.builtNotSpecified) {
+        prompt += `- ${item.description} (at \`${item.filePath}\`)\n`;
+      }
+      prompt += '\n';
+    }
+
+    if (buildAnalysis.report.clarifyingQuestions.length > 0) {
+      prompt += '### Open Questions from Code Analysis\n\n';
+      for (const item of buildAnalysis.report.clarifyingQuestions) {
+        prompt += `- ${item.question} (${item.reason})\n`;
+      }
+      prompt += '\n';
+    }
+
+    if (buildAnalysis.report.techStackMatch.mismatches.length > 0) {
+      prompt += '### Tech Stack Mismatches\n\n';
+      prompt += `- Spec implied: ${buildAnalysis.report.techStackMatch.specImplied.join(', ')}\n`;
+      prompt += `- Actually found: ${buildAnalysis.report.techStackMatch.actualFound.join(', ')}\n`;
+      prompt += `- Mismatches: ${buildAnalysis.report.techStackMatch.mismatches.join(', ')}\n\n`;
     }
   }
 
@@ -1603,7 +1652,8 @@ function buildValidationSystemPrompt(
 export function validationSpecsToReport(
   originalSpecs: SolutionSpecs,
   validationSpecs: SolutionSpecs,
-  buildReport?: BuildReport
+  buildReport?: BuildReport,
+  buildAnalysis?: BuildAnalysis
 ): string {
   const date = new Date().toISOString().split('T')[0];
 
@@ -1657,6 +1707,38 @@ export function validationSpecsToReport(
       md += `- **Notes:** ${buildReport.notes}\n`;
     }
     md += `\n`;
+  }
+
+  // Build Analysis (GitHub Code Review)
+  if (buildAnalysis) {
+    md += `## Build Analysis (Code Review)\n\n`;
+    md += `- **Repository:** ${buildAnalysis.repositoryUrl}\n`;
+    md += `- **Analyzed:** ${buildAnalysis.analyzedAt}\n`;
+    md += `- **Summary:** ${buildAnalysis.report.summary}\n\n`;
+
+    if (buildAnalysis.report.specifiedNotBuilt.length > 0) {
+      md += `### Not Built\n\n`;
+      for (const item of buildAnalysis.report.specifiedNotBuilt) {
+        md += `- **${item.featureName}** [${item.severity}]: ${item.details}\n`;
+      }
+      md += `\n`;
+    }
+
+    if (buildAnalysis.report.partialImplementations.length > 0) {
+      md += `### Partially Built\n\n`;
+      for (const item of buildAnalysis.report.partialImplementations) {
+        md += `- **${item.featureName}** (~${Math.round(item.completionEstimate * 100)}%): Built: ${item.implemented}. Missing: ${item.missing}\n`;
+      }
+      md += `\n`;
+    }
+
+    if (buildAnalysis.report.builtNotSpecified.length > 0) {
+      md += `### Built But Not Specified\n\n`;
+      for (const item of buildAnalysis.report.builtNotSpecified) {
+        md += `- ${item.description} (\`${item.filePath}\`)\n`;
+      }
+      md += `\n`;
+    }
   }
 
   // Validation Findings
@@ -2960,7 +3042,7 @@ export async function* runInterviewAgent(
   solutionName: string = 'Untitled Solution',
   existingState?: AgentState,
   template: string = 'generic',
-  validationContext?: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; specAmendments?: string | null },
+  validationContext?: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; buildAnalysis?: BuildAnalysis; specAmendments?: string | null },
   userContext?: UserContext | null,
   institutionConfig?: InstitutionConfig | null,
   forceAgentic?: boolean
@@ -3007,7 +3089,7 @@ export async function* runInterviewAgent(
     // Build system prompt — base + template-specific additions, or validation prompt
     // Pass brief for agentic solution detection
     const systemPrompt = validationContext
-      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments, institutionConfig, forceAgentic)
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, validationContext.buildAnalysis, template, validationContext.specAmendments, institutionConfig, forceAgentic)
       : buildSystemPrompt(template, userContext, brief, institutionConfig, forceAgentic);
 
     // Call Claude with the conversation
@@ -3231,7 +3313,7 @@ export async function* continueInterview(
   answer: string,
   questionId: string,
   template: string = 'generic',
-  validationContext?: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; specAmendments?: string | null },
+  validationContext?: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; buildAnalysis?: BuildAnalysis; specAmendments?: string | null },
   userContext?: UserContext | null,
   imageUrl?: string,
   institutionConfig?: InstitutionConfig | null
@@ -3355,7 +3437,7 @@ export async function* continueInterview(
     // Build system prompt — base + template-specific additions, or validation prompt
     // Use state.forceAgentic (snapshotted at interview start) to prevent mid-interview toggle race
     const systemPrompt = validationContext
-      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, template, validationContext.specAmendments, institutionConfig, state.forceAgentic)
+      ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, validationContext.buildAnalysis, template, validationContext.specAmendments, institutionConfig, state.forceAgentic)
       : buildSystemPrompt(template, userContext, state.specs.brief, institutionConfig, state.forceAgentic);
 
     // Continue the conversation

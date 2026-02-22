@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
-import { getSolutionBySlug, getOrCreateSession, isUserAssignedToSolution } from '@/lib/db';
+import { getSolutionBySlug, getOrCreateSession, getSessionByRound, isUserAssignedToSolution } from '@/lib/db';
 import { AgentInterviewFlow } from '@/components/interview/AgentInterviewFlow';
 import { FollowUpFlow } from '@/components/interview/FollowUpFlow';
 import { LogoutButton } from '@/components/interview/LogoutButton';
@@ -221,6 +221,15 @@ export default async function InterviewPage({
   const validationState = solution.validation_state as ValidationState | null;
   const interviewComplete = session.status === 'completed' || session.status === 'prd_generated';
 
+  // Check if round 2 validation is available for completed round 1 interviews
+  let round2Available = false;
+  if (round === 1 && interviewComplete) {
+    const round2Session = await getSessionByRound(solution.id, 2);
+    if (round2Session && round2Session.status !== 'completed' && round2Session.status !== 'prd_generated') {
+      round2Available = true;
+    }
+  }
+
   // Check if there are pending follow-up questions
   // Extract cycles first to avoid null reference error with optional chaining
   const cycles = validationState?.cycles;
@@ -271,6 +280,24 @@ export default async function InterviewPage({
             sessionToken: session.session_token,
           }}
         />
+
+        {/* Round 2 validation available banner */}
+        {round2Available && (
+          <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-6 text-center">
+            <h3 className="text-lg font-semibold text-blue-900 mb-2">
+              Validation Interview Ready
+            </h3>
+            <p className="text-blue-700 text-sm mb-4">
+              Your software has been built. Please verify it matches what you described. (~10-15 minutes)
+            </p>
+            <Link
+              href={`/s/${slug}?round=2`}
+              className="inline-flex items-center px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Start Validation Interview
+            </Link>
+          </div>
+        )}
 
         {/* Follow-up Questions - shown inline when interview is complete and follow-up questions exist */}
         {interviewComplete && hasPendingFollowUp && (

@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { runInterviewAgent, InterviewMessage, AgentState, SolutionSpecs, specsToClientSummary, specsToClientDocument, specsToMarkdown } from '@/lib/interview-agent';
 import { getSolutionBySlug, getSessionBySolutionIdWithToken, updateSession, getSessionByRound } from '@/lib/db';
-import type { BuildReport, UserContext } from '@/types/database';
+import type { BuildReport, BuildAnalysis, UserContext } from '@/types/database';
 
 // Extract Bearer token from Authorization header
 function extractBearerToken(request: Request): string | null {
@@ -160,7 +160,7 @@ export async function POST(request: Request) {
   }
 
   // Build validation context for round 2
-  let validationContext: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; specAmendments?: string | null } | undefined;
+  let validationContext: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; buildAnalysis?: BuildAnalysis; specAmendments?: string | null } | undefined;
   let effectiveBrief = brief ? brief.trim() : '';
 
   if (round === 2) {
@@ -184,6 +184,7 @@ export async function POST(request: Request) {
     validationContext = {
       originalSpecs: r1AgentState.specs,
       buildReport: (solution.build_report as BuildReport) || undefined,
+      buildAnalysis: (solution.build_analysis as BuildAnalysis) || undefined,
       specAmendments: solution.spec_amendments,
     };
 

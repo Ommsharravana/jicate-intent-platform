@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { continueInterview, InterviewMessage, AgentState, SolutionSpecs, specsToClientSummary, specsToClientDocument, specsToMarkdown, validationSpecsToReport } from '@/lib/interview-agent';
 import { getSessionBySolutionIdWithToken, updateSession, getSolutionBySlug, getSessionByRound, saveValidationReport } from '@/lib/db';
-import type { BuildReport, UserContext } from '@/types/database';
+import type { BuildReport, BuildAnalysis, UserContext } from '@/types/database';
 
 // Extract Bearer token from Authorization header
 function extractBearerToken(request: Request): string | null {
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
 
   // Build validation context if this is a round 2 session
   const isRound2 = (session.interview_round ?? 1) === 2;
-  let validationContext: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; specAmendments?: string | null } | undefined;
+  let validationContext: { originalSpecs: SolutionSpecs; buildReport?: BuildReport; buildAnalysis?: BuildAnalysis; specAmendments?: string | null } | undefined;
 
   if (isRound2) {
     // Load round 1 session for original specs
@@ -90,6 +90,7 @@ export async function POST(request: Request) {
         validationContext = {
           originalSpecs: r1AgentState.specs,
           buildReport: solution.build_report ? (solution.build_report as BuildReport) : undefined,
+          buildAnalysis: solution.build_analysis ? (solution.build_analysis as BuildAnalysis) : undefined,
           specAmendments: solution.spec_amendments,
         };
       }
@@ -138,7 +139,8 @@ export async function POST(request: Request) {
       validationReportMarkdown = validationSpecsToReport(
         validationContext.originalSpecs,
         updatedState.specs,
-        validationContext.buildReport
+        validationContext.buildReport,
+        validationContext.buildAnalysis
       );
       // Save validation report to solution
       await saveValidationReport(solution.id, validationReportMarkdown);
