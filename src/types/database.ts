@@ -342,6 +342,22 @@ export interface BuildAnalysis {
   };
 }
 
+// Customer pricing estimate calculated from AI dev cost + multipliers
+export interface PricingEstimate {
+  aiDevCost: number;
+  aiDevCostSource: 'build_analysis' | 'specs_estimate';
+  categoryMultiplier: number;
+  categoryName: string;
+  complexityMultiplier: number;
+  complexityFactors: string[];
+  subtotal: number;
+  partnerStatus: string;
+  partnerDiscount: number;
+  discountAmount: number;
+  finalPrice: number;
+  calculatedAt: string;
+}
+
 export interface Solution {
   id: string;
   agency_id: string;
@@ -366,6 +382,7 @@ export interface Solution {
   builder_emails?: string[]; // Builder emails for display
   institution_config?: InstitutionConfig | null; // For edu-erp-* templates
   force_agentic?: boolean; // Force agentic interview questions for generic/service templates
+  pricing_estimate?: PricingEstimate | null; // Customer pricing calculated from AI dev cost
   created_at: string;
   agency?: Agency;
   // Service type fields

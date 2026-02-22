@@ -129,6 +129,7 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     force_agentic: data.force_agentic ?? false,
     repository_url: data.repository_url || null,
     build_analysis: data.build_analysis || null,
+    pricing_estimate: data.pricing_estimate || null,
     created_at: data.created_at,
     agency: data.agency,
     // Service-specific fields

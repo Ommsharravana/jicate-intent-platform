@@ -73,7 +73,7 @@ interface Builder {
 // - admin: Full Access - can edit/manage assigned solutions
 // - builder: Assigned Only - can only view assigned solutions
 type UserRole = 'superadmin' | 'admin' | 'builder';
-type AdminTab = 'solutions' | 'builders';
+type AdminTab = 'solutions' | 'builders' | 'pricing';
 
 // Helper to check if user is Super Admin
 const isSuperAdmin = (role: UserRole) => role === 'superadmin';
@@ -154,6 +154,20 @@ interface Solution {
   } | null;
   force_agentic?: boolean;
   repository_url?: string | null;
+  pricing_estimate?: {
+    aiDevCost: number;
+    aiDevCostSource: 'build_analysis' | 'specs_estimate';
+    categoryMultiplier: number;
+    categoryName: string;
+    complexityMultiplier: number;
+    complexityFactors: string[];
+    subtotal: number;
+    partnerStatus: string;
+    partnerDiscount: number;
+    discountAmount: number;
+    finalPrice: number;
+    calculatedAt: string;
+  } | null;
   build_analysis?: {
     analyzedAt: string;
     repositoryUrl: string;
@@ -613,6 +627,23 @@ export default function AdminDashboard() {
         techStackMatch: { specImplied: string[]; actualFound: string[]; mismatches: string[] };
       };
     };
+  } | null>(null);
+
+  // Pricing estimate state
+  const [pricingLoading, setPricingLoading] = useState(false);
+  const [pricingEstimate, setPricingEstimate] = useState<{
+    aiDevCost: number;
+    aiDevCostSource: 'build_analysis' | 'specs_estimate';
+    categoryMultiplier: number;
+    categoryName: string;
+    complexityMultiplier: number;
+    complexityFactors: string[];
+    subtotal: number;
+    partnerStatus: string;
+    partnerDiscount: number;
+    discountAmount: number;
+    finalPrice: number;
+    calculatedAt: string;
   } | null>(null);
 
   // Data health state (territory grid for view modal)
@@ -1077,6 +1108,27 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleCalculatePricing = async (solution: Solution) => {
+    setPricingLoading(true);
+    try {
+      const res = await fetch(`/api/admin/solutions/${solution.id}/pricing`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPricingEstimate(data.estimate);
+        fetchSolutions();
+      } else {
+        alert(data.error || 'Pricing calculation failed');
+      }
+    } catch (err) {
+      console.error('Pricing calculation error:', err);
+      alert('Failed to connect to server');
+    } finally {
+      setPricingLoading(false);
+    }
+  };
+
   const loadDataHealth = async (solutionId: string) => {
     setDataHealthLoading(true);
     try {
@@ -1347,6 +1399,13 @@ export default function AdminDashboard() {
               >
                 Builders
               </button>
+              <span className="text-gray-300">|</span>
+              <button
+                onClick={() => setActiveTab('pricing')}
+                className={`text-2xl font-bold ${activeTab === 'pricing' ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
+              >
+                Pricing
+              </button>
             </div>
           ) : (
             <h1 className="text-2xl font-bold text-gray-900">Solutions</h1>
@@ -1361,8 +1420,10 @@ export default function AdminDashboard() {
                   </span>
                 )}
               </>
-            ) : (
+            ) : activeTab === 'builders' ? (
               <>{builders.length} builder{builders.length !== 1 ? 's' : ''}</>
+            ) : (
+              <>Estimate customer pricing from AI development costs</>
             )}
           </p>
         </div>
@@ -1877,6 +1938,205 @@ export default function AdminDashboard() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {/* Pricing Tab Content */}
+      {activeTab === 'pricing' && isSuperAdmin(userRole) && (
+        <>
+          {/* Pricing Summary Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <Card>
+              <CardContent className="pt-4">
+                <p className="text-xs text-gray-500">Total Estimated Revenue</p>
+                <p className="text-2xl font-bold text-emerald-700">
+                  ${solutions.reduce((sum, s) => sum + (s.pricing_estimate?.finalPrice || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <p className="text-xs text-gray-500">Total AI Dev Cost</p>
+                <p className="text-2xl font-bold text-indigo-700">
+                  ${solutions.reduce((sum, s) => sum + (s.pricing_estimate?.aiDevCost || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <p className="text-xs text-gray-500">Priced / Total</p>
+                <p className="text-2xl font-bold text-gray-700">
+                  {solutions.filter(s => s.pricing_estimate).length} / {solutions.length}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Pricing Table */}
+          <Card>
+            <CardContent className="p-0">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b bg-gray-50 text-xs text-gray-500">
+                    <th className="text-left py-3 px-4 font-medium">Client</th>
+                    <th className="text-left py-3 px-2 font-medium">Template</th>
+                    <th className="text-right py-3 px-2 font-medium">AI Dev Cost</th>
+                    <th className="text-center py-3 px-2 font-medium">Category</th>
+                    <th className="text-center py-3 px-2 font-medium">Complexity</th>
+                    <th className="text-right py-3 px-2 font-medium">Subtotal</th>
+                    <th className="text-center py-3 px-2 font-medium">Discount</th>
+                    <th className="text-right py-3 px-2 font-medium">Final Price</th>
+                    <th className="text-center py-3 px-4 font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {solutions.map(solution => {
+                    const pe = solution.pricing_estimate;
+                    return (
+                      <tr key={solution.id} className="border-b last:border-0 hover:bg-gray-50">
+                        <td className="py-3 px-4">
+                          <div className="font-medium text-sm text-gray-900">{solution.name}</div>
+                          {solution.client_name && (
+                            <div className="text-xs text-gray-500">{solution.client_name}</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-2">
+                          <span className="inline-block px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs rounded">
+                            {pe?.categoryName || solution.template || 'generic'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-2 text-right text-sm">
+                          {pe ? (
+                            <div>
+                              <span className="font-medium">${pe.aiDevCost.toFixed(2)}</span>
+                              <div className="text-xs text-gray-400">
+                                {pe.aiDevCostSource === 'build_analysis' ? 'from build' : 'from specs'}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-gray-300">-</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-center text-sm">
+                          {pe ? (
+                            <span className="font-medium text-gray-700">&times;{pe.categoryMultiplier}</span>
+                          ) : (
+                            <span className="text-gray-300">-</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-center text-sm">
+                          {pe ? (
+                            <span className="font-medium text-gray-700" title={pe.complexityFactors.join(', ')}>
+                              &times;{pe.complexityMultiplier}
+                            </span>
+                          ) : (
+                            <span className="text-gray-300">-</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-right text-sm font-medium text-gray-700">
+                          {pe ? `$${pe.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-'}
+                        </td>
+                        <td className="py-3 px-2 text-center text-sm">
+                          {pe && pe.partnerDiscount > 0 ? (
+                            <span className="text-red-600 font-medium">
+                              -{pe.partnerDiscount}%
+                              <div className="text-xs text-red-400">{pe.partnerStatus.toUpperCase()}</div>
+                            </span>
+                          ) : pe ? (
+                            <span className="text-gray-300">0%</span>
+                          ) : (
+                            <span className="text-gray-300">-</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-right">
+                          {pe ? (
+                            <span className="text-lg font-bold text-emerald-700">
+                              ${pe.finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          ) : (
+                            <span className="text-gray-300 text-sm">Not calculated</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <button
+                            onClick={() => handleCalculatePricing(solution)}
+                            disabled={pricingLoading}
+                            className="text-xs px-3 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded-md disabled:opacity-50 transition-colors"
+                          >
+                            {pricingLoading ? '...' : pe ? 'Recalculate' : 'Calculate'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+
+          {/* Expanded pricing detail for selected solution */}
+          {pricingEstimate && (
+            <Card className="mt-4">
+              <CardContent className="pt-4">
+                <h3 className="text-sm font-medium text-gray-700 mb-3">Last Calculated Breakdown</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="rounded-lg p-4 bg-emerald-50 border border-emerald-200">
+                    <div className="flex items-center justify-between mb-3">
+                      <h4 className="text-sm font-medium text-emerald-800">Price Breakdown</h4>
+                      <span className="text-xl font-bold text-emerald-900">
+                        ${pricingEstimate.finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-emerald-700">
+                          AI Dev Cost {pricingEstimate.aiDevCostSource === 'specs_estimate' ? '(estimated from specs)' : '(from build analysis)'}
+                        </span>
+                        <span className="font-medium text-emerald-800">${pricingEstimate.aiDevCost.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-emerald-700">&times; Category: {pricingEstimate.categoryName}</span>
+                        <span className="font-medium text-emerald-800">&times;{pricingEstimate.categoryMultiplier}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-emerald-700">&times; Complexity</span>
+                        <span className="font-medium text-emerald-800">&times;{pricingEstimate.complexityMultiplier}</span>
+                      </div>
+                      <div className="border-t border-emerald-200 my-1" />
+                      <div className="flex justify-between">
+                        <span className="text-emerald-700">Subtotal</span>
+                        <span className="font-medium text-emerald-800">
+                          ${pricingEstimate.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      {pricingEstimate.partnerDiscount > 0 && (
+                        <div className="flex justify-between text-red-600">
+                          <span>Partner Discount ({pricingEstimate.partnerStatus.toUpperCase()}: {pricingEstimate.partnerDiscount}%)</span>
+                          <span className="font-medium">
+                            -${pricingEstimate.discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="rounded-lg p-4 bg-gray-50 border border-gray-200">
+                    <h4 className="text-sm font-medium text-gray-700 mb-2">Complexity Factors</h4>
+                    <div className="space-y-1">
+                      {pricingEstimate.complexityFactors.map((factor, i) => (
+                        <div key={i} className="text-xs text-gray-600 flex items-center gap-2">
+                          <span className="w-1.5 h-1.5 bg-gray-400 rounded-full" />
+                          {factor}
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-gray-400 mt-3 italic">
+                      Calculated {new Date(pricingEstimate.calculatedAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </>
       )}
 
       {/* Modal */}
