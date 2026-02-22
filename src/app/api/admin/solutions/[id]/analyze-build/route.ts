@@ -227,22 +227,22 @@ Important:
     // - Output tokens = code generated (estimated from file content)
     // - Input tokens = context loading + planning + debugging (3-5x output for code files)
     // - Iteration multiplier = 2.5x (initial write + revisions + debugging)
-    // - Model: Sonnet ($3/M input, $15/M output)
+    // - Model: Opus 4.6 ($15/M input, $75/M output)
     const CONTEXT_MULTIPLIER = 4;    // Input tokens relative to output
     const ITERATION_MULTIPLIER = 2.5; // Rewrites, debugging, testing
-    const SONNET_INPUT_PRICE = 3;     // $ per million input tokens
-    const SONNET_OUTPUT_PRICE = 15;   // $ per million output tokens
+    const OPUS_INPUT_PRICE = 15;     // $ per million input tokens (Opus 4.6)
+    const OPUS_OUTPUT_PRICE = 75;    // $ per million output tokens (Opus 4.6)
 
     const breakdown = Object.entries(fileCategories).map(([category, data]) => {
       const estOutput = Math.round(data.tokens * ITERATION_MULTIPLIER);
       const estInput = Math.round(estOutput * CONTEXT_MULTIPLIER);
-      const categoryCost = (estInput * SONNET_INPUT_PRICE / 1_000_000) + (estOutput * SONNET_OUTPUT_PRICE / 1_000_000);
+      const categoryCost = (estInput * OPUS_INPUT_PRICE / 1_000_000) + (estOutput * OPUS_OUTPUT_PRICE / 1_000_000);
       return { category, files: data.files, lines: data.lines, cost: Math.round(categoryCost * 100) / 100 };
     }).sort((a, b) => b.cost - a.cost);
 
     const totalEstOutput = Object.values(fileCategories).reduce((sum, d) => sum + Math.round(d.tokens * ITERATION_MULTIPLIER), 0);
     const totalEstInput = Math.round(totalEstOutput * CONTEXT_MULTIPLIER);
-    const totalEstCost = (totalEstInput * SONNET_INPUT_PRICE / 1_000_000) + (totalEstOutput * SONNET_OUTPUT_PRICE / 1_000_000);
+    const totalEstCost = (totalEstInput * OPUS_INPUT_PRICE / 1_000_000) + (totalEstOutput * OPUS_OUTPUT_PRICE / 1_000_000);
 
     const devCostEstimate = {
       totalFiles: repoContents.files.length,
@@ -251,7 +251,7 @@ Important:
       estimatedInputTokens: totalEstInput,
       estimatedCost: Math.round(totalEstCost * 100) / 100,
       breakdown,
-      assumptions: `Based on ${repoContents.files.length} files (${totalCodeLines.toLocaleString()} lines). Assumes Sonnet model ($3/$15 per M tokens), ~2.5x iterations per file (write + debug + test), and 4x context loading ratio. Actual cost varies with complexity and developer workflow.`,
+      assumptions: `Based on ${repoContents.files.length} files (${totalCodeLines.toLocaleString()} lines). Assumes Opus 4.6 model ($15/$75 per M tokens), ~2.5x iterations per file (write + debug + test), and 4x context loading ratio. Actual cost varies with complexity and developer workflow.`,
     };
 
     // Build the full analysis object

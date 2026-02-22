@@ -75,10 +75,11 @@ export function calculatePricing(
     aiDevCostSource = 'build_analysis';
   } else {
     // Estimate from specs: totalQuestions * 500 tokens output estimate
+    // Uses Opus 4.6 pricing: $15/M input, $75/M output
     const totalQ = specs?.totalQuestions || 50;
     const estOutputTokens = totalQ * 500 * 2.5; // questions * tokens * iterations
     const estInputTokens = estOutputTokens * 4;
-    aiDevCost = (estInputTokens * 3 / 1_000_000) + (estOutputTokens * 15 / 1_000_000);
+    aiDevCost = (estInputTokens * 15 / 1_000_000) + (estOutputTokens * 75 / 1_000_000);
     aiDevCostSource = 'specs_estimate';
   }
 
