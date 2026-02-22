@@ -1307,8 +1307,8 @@ export default function AdminDashboard() {
                               solution.specs.coveragePercent >= 75 ? 'bg-yellow-100 text-yellow-700' :
                               solution.specs.coveragePercent > 0 ? 'bg-red-100 text-red-700' :
                               'bg-gray-100 text-gray-500'
-                            }`}>
-                              {solution.specs.coveragePercent}%
+                            }`} title="Data Completeness: % of feature×territory slots with at least 1 question">
+                              {solution.specs.coveragePercent}% data
                             </span>
                             {solution.specs.hasFakeFeatures && (
                               <span className="text-xs px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 font-medium" title="Misrouted follow-up data detected — use Repair Specs to fix">
@@ -1341,7 +1341,7 @@ export default function AdminDashboard() {
                                 </div>
                               );
                             })()}
-                            <span className="text-xs text-gray-400">score</span>
+                            <span className="text-xs text-gray-400" title="Intent Score: AI-judged build readiness from FST validation">intent</span>
                           </div>
                           {/* Cycle Progress */}
                           <div className="flex gap-1">
@@ -1943,12 +1943,12 @@ export default function AdminDashboard() {
                 {dataHealth && (
                   <div className="mb-4">
                     <div className="flex items-center gap-3 mb-2">
-                      <h3 className="text-sm font-medium text-gray-700">Territory Coverage</h3>
+                      <h3 className="text-sm font-medium text-gray-700">Data Completeness</h3>
                       <span className={`text-sm font-bold px-2 py-0.5 rounded ${
                         dataHealth.coveragePercent >= 90 ? 'bg-green-100 text-green-700' :
                         dataHealth.coveragePercent >= 75 ? 'bg-yellow-100 text-yellow-700' :
                         'bg-red-100 text-red-700'
-                      }`}>
+                      }`} title="% of feature×territory grid with at least 1 question">
                         {dataHealth.coveragePercent}%
                       </span>
                     </div>
@@ -2133,11 +2133,21 @@ export default function AdminDashboard() {
                       'bg-red-50 border-red-200'
                     }`}>
                       <div className="flex items-center justify-between">
-                        <div>
-                          <div className="text-3xl font-bold">
-                            {validationResult.validation?.intentCaptureScore ?? validationResult.coverage.overall}%
+                        <div className="flex items-end gap-6">
+                          {/* Primary: Intent Score (AI-judged) */}
+                          <div>
+                            <div className="text-3xl font-bold">
+                              {validationResult.validation?.intentCaptureScore ?? validationResult.coverage.overall}%
+                            </div>
+                            <div className="text-sm text-gray-600">Intent Score <span className="text-xs text-gray-400">(AI-judged build readiness)</span></div>
                           </div>
-                          <div className="text-sm text-gray-600">Intent Capture Score</div>
+                          {/* Secondary: Data Completeness (math) */}
+                          <div className="text-right">
+                            <div className="text-lg font-semibold text-gray-500">
+                              {validationResult.coverage.overall}%
+                            </div>
+                            <div className="text-xs text-gray-400">Data Completeness</div>
+                          </div>
                         </div>
                         {validationResult.validation?.verdict && (
                           <div className={`px-3 py-1 rounded-full text-sm font-medium ${
@@ -2156,7 +2166,7 @@ export default function AdminDashboard() {
 
                     {/* Territory Coverage */}
                     <div>
-                      <h3 className="font-medium mb-3">Territory Coverage</h3>
+                      <h3 className="font-medium mb-3">Territory Coverage <span className="text-xs font-normal text-gray-400">(% of features with data per territory)</span></h3>
                       <div className="grid grid-cols-2 gap-2">
                         {Object.entries(TERRITORY_NAMES).map(([key, name]) => {
                           const coverage = validationResult.coverage.byTerritory[key];
