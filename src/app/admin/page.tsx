@@ -1848,32 +1848,46 @@ export default function AdminDashboard() {
                         </Button>
                       </>
                     )}
-                    {hasFullAccess(userRole) && selectedSolution.specs && !(selectedSolution.specs.coveragePercent >= 100 && !selectedSolution.specs.hasFakeFeatures) && (
-                      <Button
-                        variant="outline"
-                        onClick={() => handleRepairSpecs(selectedSolution)}
-                        disabled={repairLoading}
-                        className="text-orange-600 border-orange-200 hover:bg-orange-50"
-                      >
-                        {repairLoading ? (
-                          <span className="flex items-center gap-2">
-                            <span className="animate-spin inline-block w-3 h-3 border-2 border-orange-400 border-t-transparent rounded-full" />
-                            Repairing...
-                          </span>
-                        ) : (
-                          <span className="flex items-center gap-1">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                            Repair Specs
-                          </span>
-                        )}
-                      </Button>
+                  </div>
+                </div>
+
+                {/* Admin Tools with helper descriptions */}
+                {hasFullAccess(userRole) && selectedSolution.specs && (
+                  <div className="mb-4 space-y-3">
+                    {/* Repair Specs */}
+                    {!(selectedSolution.specs.coveragePercent >= 100 && !selectedSolution.specs.hasFakeFeatures) && (
+                      <div className="flex items-start gap-3 p-3 rounded-lg border border-orange-100 bg-orange-50/50">
+                        <Button
+                          variant="outline"
+                          onClick={() => handleRepairSpecs(selectedSolution)}
+                          disabled={repairLoading}
+                          className="text-orange-600 border-orange-200 hover:bg-orange-50 shrink-0"
+                        >
+                          {repairLoading ? (
+                            <span className="flex items-center gap-2">
+                              <span className="animate-spin inline-block w-3 h-3 border-2 border-orange-400 border-t-transparent rounded-full" />
+                              Repairing...
+                            </span>
+                          ) : (
+                            <span className="flex items-center gap-1">
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                              Repair Specs
+                            </span>
+                          )}
+                        </Button>
+                        <div className="text-xs text-orange-700 leading-relaxed">
+                          <span className="font-medium">When to use:</span> Data completeness is below 100%, or the heatmap shows red dots. Fixes misrouted follow-up answers and normalizes territory names. Safe to run multiple times — skips if data is already clean.
+                        </div>
+                      </div>
                     )}
-                    {hasFullAccess(userRole) && selectedSolution.specs && (
+
+                    {/* Synthesize Build Sections */}
+                    <div className="flex items-start gap-3 p-3 rounded-lg border border-purple-100 bg-purple-50/50">
                       <Button
                         variant="outline"
                         onClick={() => handleSynthesizeBuildSections(selectedSolution)}
                         disabled={synthesizeLoading}
-                        className="text-purple-600 border-purple-200 hover:bg-purple-50"
+                        className="text-purple-600 border-purple-200 hover:bg-purple-50 shrink-0"
                       >
                         {synthesizeLoading ? (
                           <span className="flex items-center gap-2">
@@ -1887,9 +1901,12 @@ export default function AdminDashboard() {
                           </span>
                         )}
                       </Button>
-                    )}
+                      <div className="text-xs text-purple-700 leading-relaxed">
+                        <span className="font-medium">When to use:</span> The downloaded spec shows &quot;TBD&quot; in the Role Access Matrix or &quot;To be determined&quot; in New Tables. Uses AI to read the interview answers and generate the Role Access Matrix, database tables, and build checklist. Run after the interview is complete. Re-run anytime to refresh.
+                      </div>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Synthesize Result Banner */}
                 {synthesizeResult && (
