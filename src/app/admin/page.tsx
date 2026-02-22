@@ -162,6 +162,15 @@ interface Solution {
     defaultBranch: string;
     filesRead: number;
     tokensUsed: { input: number; output: number; cost: number };
+    devCostEstimate?: {
+      totalFiles: number;
+      totalLines: number;
+      estimatedOutputTokens: number;
+      estimatedInputTokens: number;
+      estimatedCost: number;
+      breakdown: Array<{ category: string; files: number; lines: number; cost: number }>;
+      assumptions: string;
+    };
     report: {
       summary: string;
       specifiedNotBuilt: Array<{ featureKey: string; featureName: string; severity: string; details: string }>;
@@ -586,6 +595,15 @@ export default function AdminDashboard() {
       defaultBranch: string;
       filesRead: number;
       tokensUsed: { input: number; output: number; cost: number };
+      devCostEstimate?: {
+        totalFiles: number;
+        totalLines: number;
+        estimatedOutputTokens: number;
+        estimatedInputTokens: number;
+        estimatedCost: number;
+        breakdown: Array<{ category: string; files: number; lines: number; cost: number }>;
+        assumptions: string;
+      };
       report: {
         summary: string;
         specifiedNotBuilt: Array<{ featureKey: string; featureName: string; severity: string; details: string }>;
@@ -2365,6 +2383,32 @@ export default function AdminDashboard() {
                                 <p key={i}>{m}</p>
                               ))}
                             </div>
+                          </div>
+                        )}
+
+                        {/* Dev Cost Estimate */}
+                        {buildAnalysisResult.analysis.devCostEstimate && (
+                          <div className="rounded-lg p-3 bg-indigo-50 border border-indigo-200">
+                            <div className="flex items-center justify-between mb-2">
+                              <h4 className="text-sm font-medium text-indigo-800">Estimated Claude Code Dev Cost</h4>
+                              <span className="text-lg font-bold text-indigo-900">
+                                ${buildAnalysisResult.analysis.devCostEstimate.estimatedCost.toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="text-xs text-indigo-700 mb-2">
+                              {buildAnalysisResult.analysis.devCostEstimate.totalFiles} files &middot; {buildAnalysisResult.analysis.devCostEstimate.totalLines.toLocaleString()} lines of code
+                            </div>
+                            <div className="space-y-1 mb-2">
+                              {buildAnalysisResult.analysis.devCostEstimate.breakdown.map((item, i) => (
+                                <div key={i} className="flex justify-between text-xs">
+                                  <span className="text-indigo-600">{item.category} ({item.files} files, {item.lines.toLocaleString()} lines)</span>
+                                  <span className="font-medium text-indigo-800">${item.cost.toFixed(2)}</span>
+                                </div>
+                              ))}
+                            </div>
+                            <p className="text-xs text-indigo-500 italic">
+                              {buildAnalysisResult.analysis.devCostEstimate.assumptions}
+                            </p>
                           </div>
                         )}
                       </div>

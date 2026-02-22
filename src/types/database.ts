@@ -300,6 +300,15 @@ export interface BuildAnalysis {
   defaultBranch: string;
   filesRead: number;
   tokensUsed: { input: number; output: number; cost: number };
+  devCostEstimate?: {
+    totalFiles: number;
+    totalLines: number;
+    estimatedOutputTokens: number;
+    estimatedInputTokens: number;
+    estimatedCost: number;
+    breakdown: Array<{ category: string; files: number; lines: number; cost: number }>;
+    assumptions: string;
+  };
   report: {
     summary: string;
     specifiedNotBuilt: Array<{

@@ -196,6 +196,64 @@ Important:
 
     const parsed = parseGitHubUrl(solution.repository_url);
 
+    // Estimate Claude Code development cost based on actual file contents
+    // Categorize files and estimate tokens needed to generate each
+    const fileCategories: Record<string, { files: number; lines: number; tokens: number }> = {};
+    let totalCodeLines = 0;
+
+    for (const file of repoContents.files) {
+      const lines = file.content.split('\n').length;
+      totalCodeLines += lines;
+      // Rough token estimate: ~0.75 tokens per character for code
+      const outputTokens = Math.ceil(file.content.length * 0.75);
+
+      // Categorize by file extension
+      const ext = file.path.split('.').pop()?.toLowerCase() || 'other';
+      let category = 'Other';
+      if (['ts', 'tsx', 'js', 'jsx'].includes(ext)) category = 'TypeScript/JavaScript';
+      else if (['css', 'scss', 'less'].includes(ext)) category = 'Styles';
+      else if (['json', 'yaml', 'yml', 'toml'].includes(ext)) category = 'Config';
+      else if (['md', 'mdx', 'txt'].includes(ext)) category = 'Documentation';
+      else if (['sql'].includes(ext)) category = 'Database';
+      else if (['py'].includes(ext)) category = 'Python';
+
+      if (!fileCategories[category]) fileCategories[category] = { files: 0, lines: 0, tokens: 0 };
+      fileCategories[category].files++;
+      fileCategories[category].lines += lines;
+      fileCategories[category].tokens += outputTokens;
+    }
+
+    // Claude Code development model:
+    // - Output tokens = code generated (estimated from file content)
+    // - Input tokens = context loading + planning + debugging (3-5x output for code files)
+    // - Iteration multiplier = 2.5x (initial write + revisions + debugging)
+    // - Model: Sonnet ($3/M input, $15/M output)
+    const CONTEXT_MULTIPLIER = 4;    // Input tokens relative to output
+    const ITERATION_MULTIPLIER = 2.5; // Rewrites, debugging, testing
+    const SONNET_INPUT_PRICE = 3;     // $ per million input tokens
+    const SONNET_OUTPUT_PRICE = 15;   // $ per million output tokens
+
+    const breakdown = Object.entries(fileCategories).map(([category, data]) => {
+      const estOutput = Math.round(data.tokens * ITERATION_MULTIPLIER);
+      const estInput = Math.round(estOutput * CONTEXT_MULTIPLIER);
+      const categoryCost = (estInput * SONNET_INPUT_PRICE / 1_000_000) + (estOutput * SONNET_OUTPUT_PRICE / 1_000_000);
+      return { category, files: data.files, lines: data.lines, cost: Math.round(categoryCost * 100) / 100 };
+    }).sort((a, b) => b.cost - a.cost);
+
+    const totalEstOutput = Object.values(fileCategories).reduce((sum, d) => sum + Math.round(d.tokens * ITERATION_MULTIPLIER), 0);
+    const totalEstInput = Math.round(totalEstOutput * CONTEXT_MULTIPLIER);
+    const totalEstCost = (totalEstInput * SONNET_INPUT_PRICE / 1_000_000) + (totalEstOutput * SONNET_OUTPUT_PRICE / 1_000_000);
+
+    const devCostEstimate = {
+      totalFiles: repoContents.files.length,
+      totalLines: totalCodeLines,
+      estimatedOutputTokens: totalEstOutput,
+      estimatedInputTokens: totalEstInput,
+      estimatedCost: Math.round(totalEstCost * 100) / 100,
+      breakdown,
+      assumptions: `Based on ${repoContents.files.length} files (${totalCodeLines.toLocaleString()} lines). Assumes Sonnet model ($3/$15 per M tokens), ~2.5x iterations per file (write + debug + test), and 4x context loading ratio. Actual cost varies with complexity and developer workflow.`,
+    };
+
     // Build the full analysis object
     const analysis = {
       analyzedAt: new Date().toISOString(),
@@ -205,6 +263,7 @@ Important:
       defaultBranch: repoContents.defaultBranch,
       filesRead: repoContents.files.length,
       tokensUsed: { input: inputTokens, output: outputTokens, cost },
+      devCostEstimate,
       report: {
         summary: report.summary,
         specifiedNotBuilt: Array.isArray(report.specifiedNotBuilt) ? report.specifiedNotBuilt : [],
