@@ -966,24 +966,22 @@ You MUST cover all 11 territories for each feature. The territories are:
 10. connections: External systems, integrations
 11. success: How do we measure success?
 
-### HARD RULES (non-negotiable):
+### RULES:
 
-1. **MAX 3 questions per territory per feature.** After 3 questions in the same territory, you MUST move to a different territory. Do NOT keep asking about the same aspect (e.g., 12 sad_path questions is NEVER acceptable).
+1. **BREADTH FIRST, THEN DEPTH.** For each feature, ask at least 1 question per territory BEFORE going deeper into any territory. Cover all 11 territories with a first-pass question, then circle back for follow-ups where the answer was vague or the feature is complex enough to warrant deeper exploration.
 
-2. **BREADTH BEFORE DEPTH.** Ask 1 question per territory first (covering all 11), THEN go back for deeper follow-ups if needed. Never ask 5+ questions on happy_path while who_can_do_what has 0.
+2. **MINIMUM 8/11 territories before moving features.** Do NOT move to a new feature until the current feature has at least 8 of 11 territories covered with at least 1 question each.
 
-3. **MINIMUM 8/11 territories before moving features.** You are NOT allowed to move to a new feature until the current feature has at least 8 of 11 territories covered with at least 1 question each.
+3. **No territory at zero while another has many.** If any territory has 0 questions while another territory in the same feature has 3+, your NEXT question MUST target a zero-coverage territory. The system injects TERRITORY BALANCE warnings — obey them immediately.
 
-4. **EVEN distribution across features.** Do NOT spend 30 questions on Feature 1 then 3 on Feature 6. Target 10-15 questions per feature, distributed across territories.
+4. **Depth is driven by complexity, not habit.** A complex multi-step workflow may need 8+ happy_path questions. A simple utility may need just 1. Ask as many as needed to fully capture intent — but ONLY after ensuring breadth first. Never deep-dive one territory while others sit at zero.
 
-5. **Watch the coverage hints.** The system injects TERRITORY BALANCE warnings into your context. When you see "CRITICAL" or "IMPORTANT" warnings, obey them immediately.
+5. **Balance across features.** Ensure ALL features get adequate coverage. Do not exhaust the question budget on early features while starving later ones.
 
-### Territory question pattern (ideal):
-- Round 1: Ask 1 question per territory (11 questions covers all territories)
-- Round 2: Go deeper on territories where the answer was vague or incomplete
-- Max per feature: ~15-20 questions before moving on
-
-Example: For "User Registration", don't ask 9 happy_path questions. Ask 1 happy_path, 1 sad_path, 1 recovery, 1 who_can_do_what... then circle back for depth.
+### Pattern:
+- Pass 1: 1 question per territory (covers all 11)
+- Pass 2: Follow-up on vague answers and complex areas (depth driven by project needs)
+- Watch for system-injected coverage warnings and act on them immediately
 
 ## Rules
 
@@ -3098,7 +3096,7 @@ export async function* continueInterview(
   // Generate specs context for adaptive questioning
   const specsContext = specsToContext(state.specs);
 
-  // Coverage enforcement: hard guardrails to prevent territory imbalance
+  // Coverage enforcement: ensure breadth-first territory coverage
   let coverageHint = '';
   if (state.currentFeature) {
     const currentFeatureKey = state.currentFeature.toLowerCase().replace(/\s+/g, '_');
@@ -3112,27 +3110,25 @@ export async function* continueInterview(
         !currentFeatureSpec.territories[t]?.questions?.length
       );
 
-      // Detect over-concentration: any territory with 3+ questions while others have 0
-      const territoryOverload: string[] = [];
-      for (const t of allTerritories) {
-        const count = currentFeatureSpec.territories[t]?.questions?.length || 0;
-        if (count >= 3) territoryOverload.push(`${t}(${count})`);
-      }
+      // Detect imbalance: territories with many questions while others have zero
+      const hasImbalance = missingTerritories.length > 0 && coveredTerritories.some(t =>
+        (currentFeatureSpec.territories[t]?.questions?.length || 0) >= 3
+      );
 
       if (missingTerritories.length > 0 && currentFeatureSpec.questionCount >= 5) {
-        // Escalating urgency based on how many questions we've asked vs territories covered
+        // Escalating urgency
         const urgency = currentFeatureSpec.questionCount >= 12 ? 'CRITICAL' :
                         currentFeatureSpec.questionCount >= 8 ? 'IMPORTANT' : 'Note';
 
-        coverageHint = `\n\n${urgency} — TERRITORY BALANCE REQUIRED for '${currentFeatureSpec.name}': ${coveredTerritories.length}/11 territories covered after ${currentFeatureSpec.questionCount} questions.`;
-        coverageHint += `\nMISSING territories (MUST ask about these NEXT): ${missingTerritories.join(', ')}`;
+        coverageHint = `\n\n${urgency} — TERRITORY COVERAGE for '${currentFeatureSpec.name}': ${coveredTerritories.length}/11 territories covered after ${currentFeatureSpec.questionCount} questions.`;
+        coverageHint += `\nMISSING territories: ${missingTerritories.join(', ')}`;
 
-        if (territoryOverload.length > 0) {
-          coverageHint += `\nOVER-CONCENTRATED territories (STOP asking more here): ${territoryOverload.join(', ')}`;
+        if (hasImbalance) {
+          coverageHint += `\nIMBALANCE DETECTED: Some territories have multiple questions while others have zero. Your NEXT question MUST target one of the missing territories.`;
         }
 
         if (urgency === 'CRITICAL') {
-          coverageHint += `\nSTOP diving deeper into already-covered territories. Your NEXT question MUST target one of: ${missingTerritories.slice(0, 3).join(', ')}`;
+          coverageHint += `\nYou have asked ${currentFeatureSpec.questionCount} questions but ${missingTerritories.length} territories are still at ZERO. Switch to a missing territory NOW: ${missingTerritories.slice(0, 3).join(', ')}`;
         }
       }
     }
