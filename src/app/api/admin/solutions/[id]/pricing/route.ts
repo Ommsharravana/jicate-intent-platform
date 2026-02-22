@@ -1,4 +1,4 @@
-// Pricing Calculator API — Calculate customer price from AI dev cost + multipliers
+// Pricing Calculator API — Calculate customer price from total AI costs
 import { NextResponse } from 'next/server';
 import { getSolutionById, updateSolutionField } from '@/lib/db';
 import { getServerSession, hasFullAccess } from '@/lib/auth';
@@ -18,6 +18,8 @@ interface AgentState {
       newTablesRequired?: string[];
     };
   };
+  totalInputTokens?: number;
+  totalOutputTokens?: number;
   [key: string]: unknown;
 }
 
@@ -52,8 +54,25 @@ export async function POST(
     // Get dev cost estimate from build analysis (if available)
     const devCostEstimate = solution.build_analysis?.devCostEstimate || null;
 
-    // Calculate pricing
-    const estimate = calculatePricing(template, specs, partnerStatus, devCostEstimate);
+    // Gather all actual API costs
+    // Interview cost: from agent_state token tracking (Opus 4.6 pricing: $15/$75)
+    const interviewInputTokens = agentState?.totalInputTokens || 0;
+    const interviewOutputTokens = agentState?.totalOutputTokens || 0;
+    const interviewCost = (interviewInputTokens * 15 / 1_000_000) + (interviewOutputTokens * 75 / 1_000_000);
+
+    // Validation cost: from solution.validation_cost (already accumulated)
+    const validationCostData = solution.validation_cost as { totalCost: number } | null;
+    const validationCost = validationCostData?.totalCost || 0;
+
+    // Build analysis cost: from build_analysis.tokensUsed
+    const buildAnalysisCost = solution.build_analysis?.tokensUsed?.cost || 0;
+
+    // Calculate pricing with all costs
+    const estimate = calculatePricing(template, specs, partnerStatus, devCostEstimate, {
+      interviewCost,
+      validationCost,
+      buildAnalysisCost,
+    });
 
     // Save to database
     await updateSolutionField(id, 'pricing_estimate', estimate);

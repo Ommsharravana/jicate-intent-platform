@@ -346,6 +346,12 @@ export interface BuildAnalysis {
 export interface PricingEstimate {
   aiDevCost: number;
   aiDevCostSource: 'build_analysis' | 'specs_estimate';
+  costBreakdown: {
+    interviewCost: number;       // API cost of running the interview
+    validationCost: number;      // API cost of FST validation cycles
+    buildAnalysisCost: number;   // API cost of analyzing the GitHub repo
+    devEstimateCost: number;     // Estimated cost to develop (from code/specs)
+  };
   categoryMultiplier: number;
   categoryName: string;
   complexityMultiplier: number;

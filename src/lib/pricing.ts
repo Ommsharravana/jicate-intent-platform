@@ -1,4 +1,4 @@
-// Customer pricing calculator — estimates what to charge based on AI dev cost
+// Customer pricing calculator — estimates what to charge based on total AI costs
 import type { PricingEstimate, SolutionTemplate, PartnerStatus } from '@/types/database';
 
 // Category multipliers based on template type
@@ -60,18 +60,26 @@ interface DevCostEstimate {
   totalLines: number;
 }
 
+// All known API costs for this solution
+interface ApiCosts {
+  interviewCost: number;       // Cost of running the interview (from agent_state tokens)
+  validationCost: number;      // Cost of FST validation cycles
+  buildAnalysisCost: number;   // Cost of analyzing GitHub repo
+}
+
 export function calculatePricing(
   template: SolutionTemplate,
   specs: SpecsData | null,
   partnerStatus: PartnerStatus,
   devCostEstimate: DevCostEstimate | null,
+  apiCosts: ApiCosts,
 ): PricingEstimate {
-  // 1. Determine AI dev cost
-  let aiDevCost: number;
+  // 1. Determine development cost estimate
+  let devEstimateCost: number;
   let aiDevCostSource: 'build_analysis' | 'specs_estimate';
 
   if (devCostEstimate) {
-    aiDevCost = devCostEstimate.estimatedCost;
+    devEstimateCost = devCostEstimate.estimatedCost;
     aiDevCostSource = 'build_analysis';
   } else {
     // Estimate from specs: totalQuestions * 500 tokens output estimate
@@ -79,19 +87,30 @@ export function calculatePricing(
     const totalQ = specs?.totalQuestions || 50;
     const estOutputTokens = totalQ * 500 * 2.5; // questions * tokens * iterations
     const estInputTokens = estOutputTokens * 4;
-    aiDevCost = (estInputTokens * 15 / 1_000_000) + (estOutputTokens * 75 / 1_000_000);
+    devEstimateCost = (estInputTokens * 15 / 1_000_000) + (estOutputTokens * 75 / 1_000_000);
     aiDevCostSource = 'specs_estimate';
   }
 
-  // Floor at $1 to avoid nonsensical pricing
-  aiDevCost = Math.max(aiDevCost, 1);
+  // 2. Total AI Dev Cost = all actual costs + development estimate
+  const costBreakdown = {
+    interviewCost: Math.round(apiCosts.interviewCost * 100) / 100,
+    validationCost: Math.round(apiCosts.validationCost * 100) / 100,
+    buildAnalysisCost: Math.round(apiCosts.buildAnalysisCost * 100) / 100,
+    devEstimateCost: Math.round(devEstimateCost * 100) / 100,
+  };
 
-  // 2. Category multiplier
+  const aiDevCost = Math.max(
+    costBreakdown.interviewCost + costBreakdown.validationCost +
+    costBreakdown.buildAnalysisCost + costBreakdown.devEstimateCost,
+    1, // Floor at $1
+  );
+
+  // 3. Category multiplier
   const categoryConfig = CATEGORY_CONFIG[template] || CATEGORY_CONFIG['generic'];
   const categoryMultiplier = categoryConfig.multiplier;
   const categoryName = categoryConfig.name;
 
-  // 3. Complexity multiplier
+  // 4. Complexity multiplier
   let complexityMultiplier = 1.0;
   const complexityFactors: string[] = [];
 
@@ -140,10 +159,10 @@ export function calculatePricing(
     complexityFactors.push('Base complexity (1.0)');
   }
 
-  // 4. Calculate subtotal
+  // 5. Calculate subtotal
   const subtotal = Math.round(aiDevCost * categoryMultiplier * complexityMultiplier * 100) / 100;
 
-  // 5. Partner discount
+  // 6. Partner discount
   const partnerDiscount = PARTNER_DISCOUNTS[partnerStatus] || 0;
   const discountAmount = Math.round(subtotal * partnerDiscount / 100 * 100) / 100;
   const finalPrice = Math.round((subtotal - discountAmount) * 100) / 100;
@@ -151,6 +170,7 @@ export function calculatePricing(
   return {
     aiDevCost: Math.round(aiDevCost * 100) / 100,
     aiDevCostSource,
+    costBreakdown,
     categoryMultiplier,
     categoryName,
     complexityMultiplier,

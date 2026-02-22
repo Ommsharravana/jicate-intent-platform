@@ -157,6 +157,12 @@ interface Solution {
   pricing_estimate?: {
     aiDevCost: number;
     aiDevCostSource: 'build_analysis' | 'specs_estimate';
+    costBreakdown?: {
+      interviewCost: number;
+      validationCost: number;
+      buildAnalysisCost: number;
+      devEstimateCost: number;
+    };
     categoryMultiplier: number;
     categoryName: string;
     complexityMultiplier: number;
@@ -634,6 +640,12 @@ export default function AdminDashboard() {
   const [pricingEstimate, setPricingEstimate] = useState<{
     aiDevCost: number;
     aiDevCostSource: 'build_analysis' | 'specs_estimate';
+    costBreakdown?: {
+      interviewCost: number;
+      validationCost: number;
+      buildAnalysisCost: number;
+      devEstimateCost: number;
+    };
     categoryMultiplier: number;
     categoryName: string;
     complexityMultiplier: number;
@@ -2078,19 +2090,48 @@ export default function AdminDashboard() {
             <Card className="mt-4">
               <CardContent className="pt-4">
                 <h3 className="text-sm font-medium text-gray-700 mb-3">Last Calculated Breakdown</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Cost Breakdown */}
+                  <div className="rounded-lg p-4 bg-indigo-50 border border-indigo-200">
+                    <h4 className="text-sm font-medium text-indigo-800 mb-2">Total AI Dev Cost: ${pricingEstimate.aiDevCost.toFixed(2)}</h4>
+                    <div className="space-y-1.5 text-xs">
+                      {pricingEstimate.costBreakdown && (
+                        <>
+                          <div className="flex justify-between">
+                            <span className="text-indigo-600">Interview API</span>
+                            <span className="font-medium text-indigo-800">${pricingEstimate.costBreakdown.interviewCost.toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-indigo-600">Validation API</span>
+                            <span className="font-medium text-indigo-800">${pricingEstimate.costBreakdown.validationCost.toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-indigo-600">Build Analysis API</span>
+                            <span className="font-medium text-indigo-800">${pricingEstimate.costBreakdown.buildAnalysisCost.toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-indigo-600">
+                              Development {pricingEstimate.aiDevCostSource === 'specs_estimate' ? '(estimated)' : '(from code)'}
+                            </span>
+                            <span className="font-medium text-indigo-800">${pricingEstimate.costBreakdown.devEstimateCost.toFixed(2)}</span>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    <p className="text-xs text-indigo-400 mt-2 italic">Opus 4.6 pricing ($15/$75 per M tokens)</p>
+                  </div>
+
+                  {/* Price Calculation */}
                   <div className="rounded-lg p-4 bg-emerald-50 border border-emerald-200">
-                    <div className="flex items-center justify-between mb-3">
-                      <h4 className="text-sm font-medium text-emerald-800">Price Breakdown</h4>
+                    <div className="flex items-center justify-between mb-2">
+                      <h4 className="text-sm font-medium text-emerald-800">Customer Price</h4>
                       <span className="text-xl font-bold text-emerald-900">
                         ${pricingEstimate.finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
                     <div className="space-y-1.5 text-xs">
                       <div className="flex justify-between">
-                        <span className="text-emerald-700">
-                          AI Dev Cost {pricingEstimate.aiDevCostSource === 'specs_estimate' ? '(estimated from specs)' : '(from build analysis)'}
-                        </span>
+                        <span className="text-emerald-700">AI Dev Cost</span>
                         <span className="font-medium text-emerald-800">${pricingEstimate.aiDevCost.toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between">
@@ -2110,7 +2151,7 @@ export default function AdminDashboard() {
                       </div>
                       {pricingEstimate.partnerDiscount > 0 && (
                         <div className="flex justify-between text-red-600">
-                          <span>Partner Discount ({pricingEstimate.partnerStatus.toUpperCase()}: {pricingEstimate.partnerDiscount}%)</span>
+                          <span>Discount ({pricingEstimate.partnerStatus.toUpperCase()}: {pricingEstimate.partnerDiscount}%)</span>
                           <span className="font-medium">
                             -${pricingEstimate.discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
@@ -2118,6 +2159,8 @@ export default function AdminDashboard() {
                       )}
                     </div>
                   </div>
+
+                  {/* Complexity Factors */}
                   <div className="rounded-lg p-4 bg-gray-50 border border-gray-200">
                     <h4 className="text-sm font-medium text-gray-700 mb-2">Complexity Factors</h4>
                     <div className="space-y-1">
