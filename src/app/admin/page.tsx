@@ -837,7 +837,7 @@ export default function AdminDashboard() {
       } else if (data.specsMarkdown) {
         setSpecsContent(data.specsMarkdown);
       } else {
-        setSpecsError('No specs available for this solution.');
+        setSpecsError('No specs available — the client interview needs to be completed first.');
       }
     } catch (err) {
       console.error('Failed to fetch specs:', err);
