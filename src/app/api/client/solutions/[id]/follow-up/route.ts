@@ -59,7 +59,7 @@ export async function GET(
     const userRole = user.user_metadata?.role;
 
     // Allow admins or users with matching solution slug
-    if (userRole !== 'admin' && userSolutionSlug !== solution.slug) {
+    if (!['superadmin', 'jicate_admin', 'admin'].includes(userRole) && userSolutionSlug !== solution.slug) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
@@ -158,7 +158,7 @@ export async function POST(
     const userSolutionSlug = user.user_metadata?.solution_slug;
     const userRole = user.user_metadata?.role;
 
-    if (userRole !== 'admin' && userSolutionSlug !== solution.slug) {
+    if (!['superadmin', 'jicate_admin', 'admin'].includes(userRole) && userSolutionSlug !== solution.slug) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
