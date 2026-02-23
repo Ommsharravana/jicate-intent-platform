@@ -1,17 +1,17 @@
 /**
- * Test: Super Admin Role Access
+ * Test: Role System
  *
- * BUG: director@jkkn.ac.in (Super Admin) sees "Admin access required" error
- * when accessing admin panel features.
- *
- * Expected: Super Admin should have access to all admin features.
+ * Tests all 4 platform roles:
+ * - superadmin: Full access (director@jkkn.ac.in)
+ * - jicate_admin: JICATE Admin - like superadmin but no Dashboard
+ * - admin: Admin - edit assigned solutions only
+ * - builder: Assigned Only - view assigned solutions only
  */
 
 import { describe, it, expect } from 'vitest';
 import {
   getEffectiveRole,
   isSuperAdminEmail,
-  SUPER_ADMIN_EMAIL,
   ROLE_DISPLAY_NAMES
 } from '@/types/database';
 
@@ -34,7 +34,6 @@ describe('Role System', () => {
 
   describe('Effective Role Resolution', () => {
     it('should return superadmin for director@jkkn.ac.in regardless of stored role', () => {
-      // This is the BUG: director@jkkn.ac.in should always be superadmin
       expect(getEffectiveRole('director@jkkn.ac.in', undefined)).toBe('superadmin');
       expect(getEffectiveRole('director@jkkn.ac.in', 'admin')).toBe('superadmin');
       expect(getEffectiveRole('director@jkkn.ac.in', 'builder')).toBe('superadmin');
@@ -43,6 +42,7 @@ describe('Role System', () => {
     it('should return stored role for non-Super Admin users', () => {
       expect(getEffectiveRole('hodtfd@jkkn.ac.in', 'admin')).toBe('admin');
       expect(getEffectiveRole('builder@test.com', 'builder')).toBe('builder');
+      expect(getEffectiveRole('jicate@jkkn.ac.in', 'jicate_admin')).toBe('jicate_admin');
     });
 
     it('should default to builder if no role is stored', () => {
@@ -53,83 +53,76 @@ describe('Role System', () => {
   describe('Role Display Names', () => {
     it('should have correct display names for all roles', () => {
       expect(ROLE_DISPLAY_NAMES.superadmin).toBe('Super Admin');
+      expect(ROLE_DISPLAY_NAMES.jicate_admin).toBe('JICATE Admin');
       expect(ROLE_DISPLAY_NAMES.admin).toBe('Admin');
       expect(ROLE_DISPLAY_NAMES.builder).toBe('Assigned Only');
     });
   });
 
-  describe('Admin Access Check - FIXED', () => {
+  describe('Admin Access Check', () => {
     /**
-     * FIXED: API routes now use hasFullAccess() which checks for both
-     * 'admin' and 'superadmin' roles.
+     * hasFullAccess() checks for superadmin, jicate_admin, or admin roles.
      */
     it('Super Admin should have admin-level access (hasFullAccess pattern)', () => {
       const role = getEffectiveRole('director@jkkn.ac.in', 'admin');
+      const hasFullAccess = role === 'admin' || role === 'superadmin' || role === 'jicate_admin';
+      expect(hasFullAccess).toBe(true);
+    });
 
-      // Correct check: superadmin should also have admin access
-      // This is what hasFullAccess() does in lib/auth.ts
-      const hasFullAccess = role === 'admin' || role === 'superadmin';
-
+    it('JICATE Admin should have admin-level access', () => {
+      const role = getEffectiveRole('jicate@jkkn.ac.in', 'jicate_admin');
+      const hasFullAccess = role === 'admin' || role === 'superadmin' || role === 'jicate_admin';
       expect(hasFullAccess).toBe(true);
     });
 
     it('Admin should have admin-level access', () => {
       const role = getEffectiveRole('hodtfd@jkkn.ac.in', 'admin');
-
-      const hasFullAccess = role === 'admin' || role === 'superadmin';
-
+      const hasFullAccess = role === 'admin' || role === 'superadmin' || role === 'jicate_admin';
       expect(hasFullAccess).toBe(true);
     });
 
     it('Assigned Only (builder) should NOT have admin-level access', () => {
       const role = getEffectiveRole('builder@test.com', 'builder');
-
-      const hasFullAccess = role === 'admin' || role === 'superadmin';
-
+      const hasFullAccess = role === 'admin' || role === 'superadmin' || role === 'jicate_admin';
       expect(hasFullAccess).toBe(false);
     });
   });
 
-  describe('Interview Page Access - BUG TO FIX', () => {
+  describe('Interview Page Access', () => {
     /**
-     * BUG: Staff see "role access message" instead of actual interview content.
-     *
-     * Current behavior: ALL staff blocked from viewing interviews (see RoleAccessMessage)
-     * Expected behavior:
-     * - Super Admin: Can view ANY interview
+     * Interview viewing rules:
+     * - Super Admin / JICATE Admin: Can view ANY interview
      * - Admin/Assigned Only: Can view interviews for ASSIGNED solutions only
      */
 
-    // Helper to simulate canViewInterview logic
     function canViewInterview(
-      userRole: 'superadmin' | 'admin' | 'builder',
+      userRole: 'superadmin' | 'jicate_admin' | 'admin' | 'builder',
       isAssignedToSolution: boolean
     ): boolean {
-      // Super Admin can view ANY interview
-      if (userRole === 'superadmin') return true;
+      // Super Admin and JICATE Admin can view ANY interview
+      if (userRole === 'superadmin' || userRole === 'jicate_admin') return true;
 
       // Admin/Builder can view ASSIGNED interviews only
       return isAssignedToSolution;
     }
 
     it('Super Admin should be able to view ANY interview', () => {
-      // Super Admin viewing unassigned solution - should be allowed
       expect(canViewInterview('superadmin', false)).toBe(true);
-      // Super Admin viewing assigned solution - should be allowed
       expect(canViewInterview('superadmin', true)).toBe(true);
     });
 
+    it('JICATE Admin should be able to view ANY interview', () => {
+      expect(canViewInterview('jicate_admin', false)).toBe(true);
+      expect(canViewInterview('jicate_admin', true)).toBe(true);
+    });
+
     it('Admin should view interviews for ASSIGNED solutions only', () => {
-      // Admin viewing assigned solution - should be allowed
       expect(canViewInterview('admin', true)).toBe(true);
-      // Admin viewing unassigned solution - should be blocked
       expect(canViewInterview('admin', false)).toBe(false);
     });
 
     it('Assigned Only (builder) should view interviews for ASSIGNED solutions only', () => {
-      // Builder viewing assigned solution - should be allowed
       expect(canViewInterview('builder', true)).toBe(true);
-      // Builder viewing unassigned solution - should be blocked
       expect(canViewInterview('builder', false)).toBe(false);
     });
   });

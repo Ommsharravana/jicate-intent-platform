@@ -4,12 +4,12 @@ import { getServerSession } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import type { PlatformRole } from '@/types/database';
 
-// GET /api/admin/builders - List all platform users (Super Admin only)
+// GET /api/admin/builders - List all platform users (Super Admin / JICATE Admin)
 export async function GET() {
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'superadmin') {
-      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
+    if (!session || (session.role !== 'superadmin' && session.role !== 'jicate_admin')) {
+      return NextResponse.json({ error: 'Super Admin or JICATE Admin access required' }, { status: 403 });
     }
 
     const supabase = createServerClient();
@@ -69,12 +69,12 @@ export async function GET() {
   }
 }
 
-// POST /api/admin/builders - Create new builder (Super Admin only)
+// POST /api/admin/builders - Create new builder (Super Admin / JICATE Admin)
 export async function POST(request: Request) {
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'superadmin') {
-      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
+    if (!session || (session.role !== 'superadmin' && session.role !== 'jicate_admin')) {
+      return NextResponse.json({ error: 'Super Admin or JICATE Admin access required' }, { status: 403 });
     }
 
     const body = await request.json();

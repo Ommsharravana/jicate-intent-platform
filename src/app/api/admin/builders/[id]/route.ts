@@ -11,15 +11,15 @@ function isValidUUID(id: string): boolean {
   return UUID_REGEX.test(id);
 }
 
-// GET /api/admin/builders/[id] - Get single builder with assigned solutions (Super Admin only)
+// GET /api/admin/builders/[id] - Get single builder with assigned solutions (Super Admin / JICATE Admin)
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'superadmin') {
-      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
+    if (!session || (session.role !== 'superadmin' && session.role !== 'jicate_admin')) {
+      return NextResponse.json({ error: 'Super Admin or JICATE Admin access required' }, { status: 403 });
     }
 
     const { id } = await params;
@@ -59,15 +59,15 @@ export async function GET(
   }
 }
 
-// PATCH /api/admin/builders/[id] - Update builder role (Super Admin only)
+// PATCH /api/admin/builders/[id] - Update builder role (Super Admin / JICATE Admin)
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'superadmin') {
-      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
+    if (!session || (session.role !== 'superadmin' && session.role !== 'jicate_admin')) {
+      return NextResponse.json({ error: 'Super Admin or JICATE Admin access required' }, { status: 403 });
     }
 
     const { id } = await params;
@@ -79,9 +79,9 @@ export async function PATCH(
     const body = await request.json();
     const { role } = body as { role: PlatformRole };
 
-    // Only allow changing to admin or builder (not superadmin - that's email-based)
-    if (!role || !['admin', 'builder'].includes(role)) {
-      return NextResponse.json({ error: 'Invalid role. Must be "admin" (Admin) or "builder" (Assigned Only)' }, { status: 400 });
+    // Only allow changing to jicate_admin, admin, or builder (not superadmin - that's email-based)
+    if (!role || !['jicate_admin', 'admin', 'builder'].includes(role)) {
+      return NextResponse.json({ error: 'Invalid role. Must be "jicate_admin" (JICATE Admin), "admin" (Admin), or "builder" (Assigned Only)' }, { status: 400 });
     }
 
     // Prevent self-demotion
@@ -114,15 +114,15 @@ export async function PATCH(
   }
 }
 
-// DELETE /api/admin/builders/[id] - Delete builder (Super Admin only)
+// DELETE /api/admin/builders/[id] - Delete builder (Super Admin / JICATE Admin)
 export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await getServerSession();
-    if (!session || session.role !== 'superadmin') {
-      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
+    if (!session || (session.role !== 'superadmin' && session.role !== 'jicate_admin')) {
+      return NextResponse.json({ error: 'Super Admin or JICATE Admin access required' }, { status: 403 });
     }
 
     const { id } = await params;

@@ -15,17 +15,17 @@ export async function GET() {
     const { user, role } = session;
 
     // Get solutions based on role:
-    // - superadmin: See all solutions
+    // - superadmin/jicate_admin: See all solutions
     // - admin (Admin): See only assigned solutions
     // - builder (Assigned Only): See only assigned solutions
-    const solutions = role === 'superadmin'
+    const solutions = (role === 'superadmin' || role === 'jicate_admin')
       ? await getAllSolutions()
       : await getSolutionsForUser(user.id, role);
 
     const agencies = await getAllAgencies();
 
-    // Only Super Admin can see platform users (for builder assignment)
-    const platformUsers = role === 'superadmin' ? await getAllPlatformUsers() : [];
+    // Super Admin and JICATE Admin can see platform users (for builder assignment)
+    const platformUsers = (role === 'superadmin' || role === 'jicate_admin') ? await getAllPlatformUsers() : [];
 
     return NextResponse.json({
       success: true,
@@ -44,16 +44,15 @@ export async function GET() {
   }
 }
 
-// POST /api/admin/solutions - Create new solution (Super Admin only)
+// POST /api/admin/solutions - Create new solution (Super Admin / JICATE Admin)
 export async function POST(request: Request) {
   try {
-    // Only Super Admin can create solutions
     const session = await getServerSession();
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (session.role !== 'superadmin') {
-      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
+    if (session.role !== 'superadmin' && session.role !== 'jicate_admin') {
+      return NextResponse.json({ error: 'Super Admin or JICATE Admin access required' }, { status: 403 });
     }
 
     const body = await request.json();

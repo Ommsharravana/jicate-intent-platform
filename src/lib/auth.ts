@@ -165,10 +165,10 @@ export function isSuperAdmin(session: ServerSession): boolean {
 }
 
 /**
- * Check if user has Admin access or higher (admin or superadmin)
+ * Check if user has Admin access or higher (admin, jicate_admin, or superadmin)
  */
 export function hasFullAccess(session: ServerSession): boolean {
-  return session.role === 'superadmin' || session.role === 'admin';
+  return session.role === 'superadmin' || session.role === 'jicate_admin' || session.role === 'admin';
 }
 
 /**
@@ -176,7 +176,7 @@ export function hasFullAccess(session: ServerSession): boolean {
  * @deprecated Use isSuperAdmin() or hasFullAccess() instead
  */
 export function isAdmin(session: ServerSession): boolean {
-  return session.role === 'superadmin' || session.role === 'admin';
+  return session.role === 'superadmin' || session.role === 'jicate_admin' || session.role === 'admin';
 }
 
 /**

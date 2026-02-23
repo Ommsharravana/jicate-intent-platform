@@ -56,29 +56,34 @@ interface Agency {
 interface PlatformUser {
   id: string;
   email: string;
-  role: 'superadmin' | 'admin' | 'builder';
+  role: 'superadmin' | 'jicate_admin' | 'admin' | 'builder';
 }
 
 interface Builder {
   id: string;
   email: string;
-  role: 'superadmin' | 'admin' | 'builder';
+  role: 'superadmin' | 'jicate_admin' | 'admin' | 'builder';
   created_at: string;
   last_sign_in_at: string | null;
   assigned_solutions: number;
 }
 
-// Role hierarchy: superadmin > admin > builder
+// Role hierarchy: superadmin > jicate_admin > admin > builder
 // - superadmin: Full platform access (only director@jkkn.ac.in)
+// - jicate_admin: JICATE Admin - like superadmin but no Dashboard tab
 // - admin: Admin - can edit/manage assigned solutions
 // - builder: Assigned Only - can only view assigned solutions
-type UserRole = 'superadmin' | 'admin' | 'builder';
+type UserRole = 'superadmin' | 'jicate_admin' | 'admin' | 'builder';
 type AdminTab = 'solutions' | 'builders' | 'dashboard';
 
 // Helper to check if user is Super Admin
 const isSuperAdmin = (role: UserRole) => role === 'superadmin';
-// Helper to check if user has Admin access (admin or superadmin)
-const hasFullAccess = (role: UserRole) => role === 'superadmin' || role === 'admin';
+// Helper to check if user is JICATE Admin or Super Admin (can manage builders, create clients)
+const isJicateAdminOrAbove = (role: UserRole) => role === 'superadmin' || role === 'jicate_admin';
+// Helper to check if user sees all solutions (not just assigned)
+const seesAllSolutions = (role: UserRole) => role === 'superadmin' || role === 'jicate_admin';
+// Helper to check if user has Admin access (admin, jicate_admin, or superadmin)
+const hasFullAccess = (role: UserRole) => role === 'superadmin' || role === 'jicate_admin' || role === 'admin';
 
 interface SolutionSpecs {
   totalQuestions: number;
@@ -726,7 +731,7 @@ export default function AdminDashboard() {
   }, []);
 
   const fetchBuilders = useCallback(async () => {
-    if (!isSuperAdmin(userRole)) return;
+    if (!isJicateAdminOrAbove(userRole)) return;
     try {
       setBuildersLoading(true);
       const res = await fetch('/api/admin/builders');
@@ -747,7 +752,7 @@ export default function AdminDashboard() {
   }, [fetchSolutions]);
 
   useEffect(() => {
-    if ((activeTab === 'builders' || activeTab === 'dashboard') && isSuperAdmin(userRole)) {
+    if ((activeTab === 'builders' || activeTab === 'dashboard') && isJicateAdminOrAbove(userRole)) {
       fetchBuilders();
     }
   }, [activeTab, userRole, fetchBuilders]);
@@ -1398,7 +1403,7 @@ export default function AdminDashboard() {
       {/* Header with Tabs */}
       <div className="flex justify-between items-center">
         <div>
-          {isSuperAdmin(userRole) ? (
+          {isJicateAdminOrAbove(userRole) ? (
             <div className="flex items-center gap-4">
               <button
                 onClick={() => setActiveTab('solutions')}
@@ -1413,13 +1418,17 @@ export default function AdminDashboard() {
               >
                 Builders
               </button>
-              <span className="text-gray-300">|</span>
-              <button
-                onClick={() => setActiveTab('dashboard')}
-                className={`text-2xl font-bold ${activeTab === 'dashboard' ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
-              >
-                Dashboard
-              </button>
+              {isSuperAdmin(userRole) && (
+                <>
+                  <span className="text-gray-300">|</span>
+                  <button
+                    onClick={() => setActiveTab('dashboard')}
+                    className={`text-2xl font-bold ${activeTab === 'dashboard' ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
+                  >
+                    Dashboard
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             <h1 className="text-2xl font-bold text-gray-900">Solutions</h1>
@@ -1427,9 +1436,12 @@ export default function AdminDashboard() {
           <p className="text-sm text-gray-500">
             {activeTab === 'solutions' ? (
               <>
-                {solutions.length} {!isSuperAdmin(userRole) ? 'assigned ' : ''}client{solutions.length !== 1 ? 's' : ''}
+                {solutions.length} {!seesAllSolutions(userRole) ? 'assigned ' : ''}client{solutions.length !== 1 ? 's' : ''}
                 {!isSuperAdmin(userRole) && (
-                  <span className={`ml-2 text-xs px-2 py-0.5 rounded ${hasFullAccess(userRole) ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
+                  <span className={`ml-2 text-xs px-2 py-0.5 rounded ${
+                    userRole === 'jicate_admin' ? 'bg-teal-100 text-teal-700' :
+                    hasFullAccess(userRole) ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
+                  }`}>
                     {ROLE_DISPLAY_NAMES[userRole]}
                   </span>
                 )}
@@ -1441,10 +1453,10 @@ export default function AdminDashboard() {
             )}
           </p>
         </div>
-        {isSuperAdmin(userRole) && activeTab === 'solutions' && (
+        {isJicateAdminOrAbove(userRole) && activeTab === 'solutions' && (
           <Button onClick={openCreateModal}>+ New Client</Button>
         )}
-        {isSuperAdmin(userRole) && activeTab === 'builders' && (
+        {isJicateAdminOrAbove(userRole) && activeTab === 'builders' && (
           <Button onClick={() => {
             setNewBuilderData({ email: '', role: 'builder' });
             setModalMode('create_builder');
@@ -1501,7 +1513,7 @@ export default function AdminDashboard() {
                 <tr className="border-b">
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Client</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Contact</th>
-                  {isSuperAdmin(userRole) && (
+                  {seesAllSolutions(userRole) && (
                     <th className="text-left py-3 px-4 font-medium text-gray-600">Builder</th>
                   )}
                   <th className="text-left py-3 px-4 font-medium text-gray-600">Status</th>
@@ -1514,8 +1526,8 @@ export default function AdminDashboard() {
               <tbody>
                 {solutions.length === 0 && (
                   <tr>
-                    <td colSpan={isSuperAdmin(userRole) ? 8 : 7} className="py-8 text-center text-gray-500">
-                      {isSuperAdmin(userRole)
+                    <td colSpan={seesAllSolutions(userRole) ? 8 : 7} className="py-8 text-center text-gray-500">
+                      {isJicateAdminOrAbove(userRole)
                         ? 'No clients yet. Click "+ New Client" to add your first client.'
                         : 'No clients assigned to you yet.'}
                     </td>
@@ -1553,7 +1565,7 @@ export default function AdminDashboard() {
                       <div>{solution.client_name || '-'}</div>
                       <div className="text-sm text-gray-500">{solution.client_email || ''}</div>
                     </td>
-                    {isSuperAdmin(userRole) && (
+                    {seesAllSolutions(userRole) && (
                       <td className="py-3 px-4">
                         {(solution.builder_user_ids?.length || 0) > 0 ? (
                           <div className="text-sm">
@@ -1833,22 +1845,26 @@ export default function AdminDashboard() {
         </>
       )}
 
-      {/* Builders Tab Content - Super Admin only */}
-      {activeTab === 'builders' && isSuperAdmin(userRole) && (
+      {/* Builders Tab Content - Super Admin / JICATE Admin */}
+      {activeTab === 'builders' && isJicateAdminOrAbove(userRole) && (
         <Card>
           <CardHeader>
             <CardTitle>Builders</CardTitle>
           </CardHeader>
           <CardContent>
             {/* Role guide */}
-            <div className="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="mb-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
                 <div className="font-semibold text-amber-800 mb-1">Super Admin</div>
-                <p className="text-amber-700">Full platform control. Create &amp; delete clients, manage builders, run validation, export specs.</p>
+                <p className="text-amber-700">Full platform control. Dashboard, create &amp; delete clients, manage builders, run validation.</p>
+              </div>
+              <div className="rounded-lg border border-teal-200 bg-teal-50 p-3">
+                <div className="font-semibold text-teal-800 mb-1">JICATE Admin</div>
+                <p className="text-teal-700">All clients visible. Create clients, manage builders, run validation, export specs.</p>
               </div>
               <div className="rounded-lg border border-purple-200 bg-purple-50 p-3">
                 <div className="font-semibold text-purple-800 mb-1">Admin</div>
-                <p className="text-purple-700">Edit any client, run validation, export specs, manage assignments. Cannot create or delete clients.</p>
+                <p className="text-purple-700">Edit assigned clients, run validation, export specs. Cannot create or delete clients.</p>
               </div>
               <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
                 <div className="font-semibold text-blue-800 mb-1">Assigned Only</div>
@@ -1897,11 +1913,14 @@ export default function AdminDashboard() {
                               className={`text-xs px-2 py-1 rounded border ${
                                 roleUpdatingId === builder.id
                                   ? 'opacity-50 cursor-wait'
+                                  : builder.role === 'jicate_admin'
+                                  ? 'bg-teal-50 text-teal-700 border-teal-200'
                                   : builder.role === 'admin'
                                   ? 'bg-purple-50 text-purple-700 border-purple-200'
                                   : 'bg-blue-50 text-blue-700 border-blue-200'
                               }`}
                             >
+                              <option value="jicate_admin">JICATE Admin</option>
                               <option value="admin">Admin</option>
                               <option value="builder">Assigned Only</option>
                             </select>
@@ -3554,6 +3573,7 @@ export default function AdminDashboard() {
                     >
                       <option value="builder">Assigned Only (view only)</option>
                       <option value="admin">Admin (can edit assigned)</option>
+                      <option value="jicate_admin">JICATE Admin (all solutions)</option>
                     </select>
                   </div>
                   <div className="bg-gray-50 border rounded p-3 text-sm text-gray-600">

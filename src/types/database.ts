@@ -163,9 +163,10 @@ export type AnswerType = 'selected' | 'custom' | 'multi_select';
 
 // Platform user roles (stored in Supabase user_metadata.role)
 // - superadmin: Full access (auto-detected for director@jkkn.ac.in)
+// - jicate_admin: JICATE Admin - same as superadmin but no Dashboard tab
 // - admin: Admin - can edit/manage assigned solutions
 // - builder: Assigned Only - can only view assigned solutions
-export type PlatformRole = 'superadmin' | 'admin' | 'builder';
+export type PlatformRole = 'superadmin' | 'jicate_admin' | 'admin' | 'builder';
 
 // Super Admin email - auto-promoted regardless of stored role
 export const SUPER_ADMIN_EMAIL = 'director@jkkn.ac.in';
@@ -173,6 +174,7 @@ export const SUPER_ADMIN_EMAIL = 'director@jkkn.ac.in';
 // Display names for roles
 export const ROLE_DISPLAY_NAMES: Record<PlatformRole, string> = {
   superadmin: 'Super Admin',
+  jicate_admin: 'JICATE Admin',
   admin: 'Admin',
   builder: 'Assigned Only',
 };
