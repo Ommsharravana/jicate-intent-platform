@@ -52,7 +52,7 @@ export async function GET() {
     const builders = platformUsers.map(user => ({
       id: user.id,
       email: user.email || 'No email',
-      role: (user.user_metadata?.role as PlatformRole) || 'admin',
+      role: (user.user_metadata?.role as PlatformRole) || 'builder',
       created_at: user.created_at,
       last_sign_in_at: user.last_sign_in_at,
       assigned_solutions: assignmentCounts[user.id] || 0,

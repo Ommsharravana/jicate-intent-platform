@@ -47,7 +47,7 @@ export async function GET(
       builder: {
         id: userData.user.id,
         email: userData.user.email,
-        role: (userData.user.user_metadata?.role as PlatformRole) || 'admin',
+        role: (userData.user.user_metadata?.role as PlatformRole) || 'builder',
         created_at: userData.user.created_at,
         last_sign_in_at: userData.user.last_sign_in_at,
       },

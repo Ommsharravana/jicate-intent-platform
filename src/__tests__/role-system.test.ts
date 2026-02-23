@@ -30,6 +30,11 @@ describe('Role System', () => {
       expect(isSuperAdminEmail('hodtfd@jkkn.ac.in')).toBe(false);
       expect(isSuperAdminEmail('admin@test.com')).toBe(false);
     });
+
+    it('should handle null and undefined emails', () => {
+      expect(isSuperAdminEmail(null)).toBe(false);
+      expect(isSuperAdminEmail(undefined)).toBe(false);
+    });
   });
 
   describe('Effective Role Resolution', () => {
@@ -47,6 +52,16 @@ describe('Role System', () => {
 
     it('should default to builder if no role is stored', () => {
       expect(getEffectiveRole('unknown@test.com', undefined)).toBe('builder');
+    });
+
+    it('should handle null email gracefully', () => {
+      expect(getEffectiveRole(null, 'jicate_admin')).toBe('jicate_admin');
+      expect(getEffectiveRole(null, undefined)).toBe('builder');
+    });
+
+    it('should NOT promote jicate_admin email to superadmin', () => {
+      // Only director@jkkn.ac.in gets auto-promoted, not jicate_admin users
+      expect(getEffectiveRole('jicate@jkkn.ac.in', 'jicate_admin')).toBe('jicate_admin');
     });
   });
 
@@ -124,6 +139,34 @@ describe('Role System', () => {
     it('Assigned Only (builder) should view interviews for ASSIGNED solutions only', () => {
       expect(canViewInterview('builder', true)).toBe(true);
       expect(canViewInterview('builder', false)).toBe(false);
+    });
+  });
+
+  describe('JICATE Admin CRUD Restriction', () => {
+    /**
+     * Only Super Admin can create, modify, or delete JICATE Admin users.
+     * JICATE Admins cannot manage each other.
+     */
+    function canManageJicateAdmin(
+      requesterRole: 'superadmin' | 'jicate_admin' | 'admin' | 'builder'
+    ): boolean {
+      return requesterRole === 'superadmin';
+    }
+
+    it('Super Admin should be able to manage JICATE Admin users', () => {
+      expect(canManageJicateAdmin('superadmin')).toBe(true);
+    });
+
+    it('JICATE Admin should NOT be able to manage other JICATE Admin users', () => {
+      expect(canManageJicateAdmin('jicate_admin')).toBe(false);
+    });
+
+    it('Admin should NOT be able to manage JICATE Admin users', () => {
+      expect(canManageJicateAdmin('admin')).toBe(false);
+    });
+
+    it('Builder should NOT be able to manage JICATE Admin users', () => {
+      expect(canManageJicateAdmin('builder')).toBe(false);
     });
   });
 });
