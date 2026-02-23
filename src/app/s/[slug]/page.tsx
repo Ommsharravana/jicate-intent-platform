@@ -20,6 +20,7 @@ function RoleAccessMessage({
   slug: string;
 }) {
   const isSuperAdmin = role === 'superadmin';
+  const isJicateAdmin = role === 'jicate_admin';
   const isFullAccess = role === 'admin';
   const isAssignedOnly = role === 'builder';
   const displayName = ROLE_DISPLAY_NAMES[role] || role;
@@ -30,10 +31,10 @@ function RoleAccessMessage({
         <div className="bg-white rounded-lg shadow-md p-8">
           <div className="text-center mb-6">
             <div className={`inline-flex items-center justify-center w-16 h-16 rounded-full mb-4 ${
-              isSuperAdmin ? 'bg-purple-100' : isFullAccess ? 'bg-blue-100' : 'bg-gray-100'
+              isSuperAdmin ? 'bg-purple-100' : isJicateAdmin ? 'bg-teal-100' : isFullAccess ? 'bg-blue-100' : 'bg-gray-100'
             }`}>
               <svg className={`w-8 h-8 ${
-                isSuperAdmin ? 'text-purple-600' : isFullAccess ? 'text-blue-600' : 'text-gray-600'
+                isSuperAdmin ? 'text-purple-600' : isJicateAdmin ? 'text-teal-600' : isFullAccess ? 'text-blue-600' : 'text-gray-600'
               }`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
@@ -47,15 +48,15 @@ function RoleAccessMessage({
           </div>
 
           <div className={`border rounded-lg p-4 mb-6 ${
-            isSuperAdmin ? 'bg-purple-50 border-purple-200' : isFullAccess ? 'bg-blue-50 border-blue-200' : 'bg-gray-50 border-gray-200'
+            isSuperAdmin ? 'bg-purple-50 border-purple-200' : isJicateAdmin ? 'bg-teal-50 border-teal-200' : isFullAccess ? 'bg-blue-50 border-blue-200' : 'bg-gray-50 border-gray-200'
           }`}>
             <h2 className={`font-semibold mb-2 ${
-              isSuperAdmin ? 'text-purple-900' : isFullAccess ? 'text-blue-900' : 'text-gray-900'
+              isSuperAdmin ? 'text-purple-900' : isJicateAdmin ? 'text-teal-900' : isFullAccess ? 'text-blue-900' : 'text-gray-900'
             }`}>
               Your {displayName} Rights:
             </h2>
             <ul className={`text-sm space-y-1 ${
-              isSuperAdmin ? 'text-purple-800' : isFullAccess ? 'text-blue-800' : 'text-gray-800'
+              isSuperAdmin ? 'text-purple-800' : isJicateAdmin ? 'text-teal-800' : isFullAccess ? 'text-blue-800' : 'text-gray-800'
             }`}>
               {isSuperAdmin ? (
                 <>
@@ -64,6 +65,13 @@ function RoleAccessMessage({
                   <li>• Assign staff to clients</li>
                   <li>• Run FST validation on any solution</li>
                   <li>• Full platform administration</li>
+                </>
+              ) : isJicateAdmin ? (
+                <>
+                  <li>• View and manage ALL client solutions</li>
+                  <li>• Create new clients and manage staff</li>
+                  <li>• Assign staff to clients</li>
+                  <li>• Run FST validation on any solution</li>
                 </>
               ) : isFullAccess ? (
                 <>
@@ -90,7 +98,7 @@ function RoleAccessMessage({
             <h2 className="font-semibold text-amber-900 mb-2">This Interview Page</h2>
             <p className="text-amber-800 text-sm">
               This page is for <strong>clients</strong> to complete their requirements interview.
-              As {displayName}, you can view {isAssignedOnly ? 'progress' : 'and manage responses'} from the admin panel instead.
+              As {displayName}, you can view {isAssignedOnly ? 'progress' : 'and manage responses'} from the admin panel.
             </p>
           </div>
 
@@ -98,7 +106,7 @@ function RoleAccessMessage({
             <Link
               href="/admin"
               className={`flex-1 inline-flex justify-center items-center px-4 py-2 text-white rounded-md transition-colors ${
-                isSuperAdmin ? 'bg-purple-600 hover:bg-purple-700' : 'bg-blue-600 hover:bg-blue-700'
+                isSuperAdmin ? 'bg-purple-600 hover:bg-purple-700' : isJicateAdmin ? 'bg-teal-600 hover:bg-teal-700' : 'bg-blue-600 hover:bg-blue-700'
               }`}
             >
               Go to Admin Panel
@@ -170,18 +178,18 @@ export default async function InterviewPage({
   const userSolutionSlug = user.user_metadata?.solution_slug;
   const storedRole = user.user_metadata?.role as PlatformRole | undefined;
   const effectiveRole = getEffectiveRole(user.email, storedRole);
-  const isStaff = effectiveRole === 'superadmin' || effectiveRole === 'admin' || effectiveRole === 'builder';
+  const isStaff = effectiveRole === 'superadmin' || effectiveRole === 'jicate_admin' || effectiveRole === 'admin' || effectiveRole === 'builder';
   const isClientForThisSolution = userSolutionSlug === slug;
 
   // ACCESS CONTROL:
-  // 1. Super Admin can view ANY interview
+  // 1. Super Admin / JICATE Admin can view ANY interview
   // 2. Admin/Builder can view interviews for ASSIGNED solutions only
   // 3. Client can view their own interview
   // 4. Others redirect to login
 
   if (isStaff && !isClientForThisSolution) {
-    // Super Admin can view ANY interview - proceed to show interview
-    if (effectiveRole === 'superadmin') {
+    // Super Admin / JICATE Admin can view ANY interview - proceed to show interview
+    if (effectiveRole === 'superadmin' || effectiveRole === 'jicate_admin') {
       // Continue to show interview below
     } else {
       // Admin/Builder - check if assigned to this solution
