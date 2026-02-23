@@ -1905,6 +1905,10 @@ export default function AdminDashboard() {
                             <span className="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 border border-amber-200 font-medium">
                               Super Admin
                             </span>
+                          ) : builder.role === 'jicate_admin' && !isSuperAdmin(userRole) ? (
+                            <span className="text-xs px-2 py-1 rounded bg-teal-50 text-teal-700 border border-teal-200 font-medium">
+                              JICATE Admin
+                            </span>
                           ) : (
                             <select
                               value={builder.role}
@@ -1920,7 +1924,9 @@ export default function AdminDashboard() {
                                   : 'bg-blue-50 text-blue-700 border-blue-200'
                               }`}
                             >
-                              <option value="jicate_admin">JICATE Admin</option>
+                              {isSuperAdmin(userRole) && (
+                                <option value="jicate_admin">JICATE Admin</option>
+                              )}
                               <option value="admin">Admin</option>
                               <option value="builder">Assigned Only</option>
                             </select>
@@ -1950,7 +1956,7 @@ export default function AdminDashboard() {
                             : 'Never'}
                         </td>
                         <td className="py-3 px-4">
-                          {!isSelf && (
+                          {!isSelf && !(builder.role === 'jicate_admin' && !isSuperAdmin(userRole)) && (
                             <button
                               onClick={() => {
                                 setSelectedBuilder(builder);
@@ -3573,7 +3579,9 @@ export default function AdminDashboard() {
                     >
                       <option value="builder">Assigned Only (view only)</option>
                       <option value="admin">Admin (can edit assigned)</option>
-                      <option value="jicate_admin">JICATE Admin (all solutions)</option>
+                      {isSuperAdmin(userRole) && (
+                        <option value="jicate_admin">JICATE Admin (all solutions)</option>
+                      )}
                     </select>
                   </div>
                   <div className="bg-gray-50 border rounded p-3 text-sm text-gray-600">

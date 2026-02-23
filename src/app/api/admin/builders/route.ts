@@ -94,6 +94,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid role. Must be "jicate_admin", "admin", or "builder"' }, { status: 400 });
     }
 
+    // Only Super Admin can create JICATE Admin users
+    if (role === 'jicate_admin' && session.role !== 'superadmin') {
+      return NextResponse.json({ error: 'Only Super Admin can create JICATE Admin users' }, { status: 403 });
+    }
+
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {

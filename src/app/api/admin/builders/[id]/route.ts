@@ -100,6 +100,17 @@ export async function PATCH(
       return NextResponse.json({ error: 'Cannot modify Super Admin role' }, { status: 403 });
     }
 
+    // Only Super Admin can modify JICATE Admin users
+    const targetRole = targetUser.user.user_metadata?.role as string | undefined;
+    if (targetRole === 'jicate_admin' && session.role !== 'superadmin') {
+      return NextResponse.json({ error: 'Only Super Admin can modify JICATE Admin users' }, { status: 403 });
+    }
+
+    // Only Super Admin can promote to JICATE Admin
+    if (role === 'jicate_admin' && session.role !== 'superadmin') {
+      return NextResponse.json({ error: 'Only Super Admin can assign the JICATE Admin role' }, { status: 403 });
+    }
+
     const { data, error } = await supabase.auth.admin.updateUserById(id, {
       user_metadata: { role },
     });
@@ -154,6 +165,12 @@ export async function DELETE(
     }
     if (targetUser.user.email?.toLowerCase() === SUPER_ADMIN_EMAIL) {
       return NextResponse.json({ error: 'Cannot delete Super Admin' }, { status: 403 });
+    }
+
+    // Only Super Admin can delete JICATE Admin users
+    const targetRole = targetUser.user.user_metadata?.role as string | undefined;
+    if (targetRole === 'jicate_admin' && session.role !== 'superadmin') {
+      return NextResponse.json({ error: 'Only Super Admin can delete JICATE Admin users' }, { status: 403 });
     }
 
     // First, remove from junction table (many-to-many assignments)
