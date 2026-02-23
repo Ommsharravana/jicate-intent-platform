@@ -16,7 +16,7 @@ export async function GET() {
 
     // Get solutions based on role:
     // - superadmin: See all solutions
-    // - admin (Full Access): See only assigned solutions
+    // - admin (Admin): See only assigned solutions
     // - builder (Assigned Only): See only assigned solutions
     const solutions = role === 'superadmin'
       ? await getAllSolutions()

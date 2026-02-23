@@ -1311,7 +1311,7 @@ export async function getUserRole(userId: string): Promise<PlatformRole> {
 
 // Get solutions filtered by user role
 // - superadmin: called via getAllSolutions() instead, not this function
-// - admin (Full Access): only assigned solutions
+// - admin (Admin): only assigned solutions
 // - builder (Assigned Only): only assigned solutions
 export async function getSolutionsForUser(userId: string, role: PlatformRole): Promise<SolutionWithSession[]> {
   const supabase = getSupabase();

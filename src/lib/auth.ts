@@ -135,7 +135,7 @@ export async function requireSuperAdmin(): Promise<ServerSession> {
 }
 
 /**
- * Requires at least Full Access role (admin or superadmin).
+ * Requires at least Admin role (admin or superadmin).
  * Redirects to /admin if user is only builder (Assigned Only).
  *
  * Use this for operations that require edit access.
@@ -165,7 +165,7 @@ export function isSuperAdmin(session: ServerSession): boolean {
 }
 
 /**
- * Check if user has Full Access or higher (admin or superadmin)
+ * Check if user has Admin access or higher (admin or superadmin)
  */
 export function hasFullAccess(session: ServerSession): boolean {
   return session.role === 'superadmin' || session.role === 'admin';

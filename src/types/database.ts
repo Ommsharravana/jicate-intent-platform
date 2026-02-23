@@ -163,7 +163,7 @@ export type AnswerType = 'selected' | 'custom' | 'multi_select';
 
 // Platform user roles (stored in Supabase user_metadata.role)
 // - superadmin: Full access (auto-detected for director@jkkn.ac.in)
-// - admin: Full Access - can edit/manage assigned solutions
+// - admin: Admin - can edit/manage assigned solutions
 // - builder: Assigned Only - can only view assigned solutions
 export type PlatformRole = 'superadmin' | 'admin' | 'builder';
 
@@ -173,7 +173,7 @@ export const SUPER_ADMIN_EMAIL = 'director@jkkn.ac.in';
 // Display names for roles
 export const ROLE_DISPLAY_NAMES: Record<PlatformRole, string> = {
   superadmin: 'Super Admin',
-  admin: 'Full Access',
+  admin: 'Admin',
   builder: 'Assigned Only',
 };
 

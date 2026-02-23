@@ -70,14 +70,14 @@ interface Builder {
 
 // Role hierarchy: superadmin > admin > builder
 // - superadmin: Full platform access (only director@jkkn.ac.in)
-// - admin: Full Access - can edit/manage assigned solutions
+// - admin: Admin - can edit/manage assigned solutions
 // - builder: Assigned Only - can only view assigned solutions
 type UserRole = 'superadmin' | 'admin' | 'builder';
 type AdminTab = 'solutions' | 'builders' | 'dashboard';
 
 // Helper to check if user is Super Admin
 const isSuperAdmin = (role: UserRole) => role === 'superadmin';
-// Helper to check if user has Full Access (admin or superadmin)
+// Helper to check if user has Admin access (admin or superadmin)
 const hasFullAccess = (role: UserRole) => role === 'superadmin' || role === 'admin';
 
 interface SolutionSpecs {
@@ -1752,7 +1752,7 @@ export default function AdminDashboard() {
                           <span className="text-xs text-gray-400">View only</span>
                         ) : (
                           <>
-                            {/* Full Access and Super Admin can see action buttons */}
+                            {/* Admin and Super Admin can see action buttons */}
                             {solution.specs && solution.specs.totalQuestions > 0 && (
                               <>
                                 <button
@@ -1845,7 +1845,7 @@ export default function AdminDashboard() {
                 <p className="text-amber-700">Full platform control. Create &amp; delete clients, manage builders, run validation, export specs.</p>
               </div>
               <div className="rounded-lg border border-purple-200 bg-purple-50 p-3">
-                <div className="font-semibold text-purple-800 mb-1">Full Access</div>
+                <div className="font-semibold text-purple-800 mb-1">Admin</div>
                 <p className="text-purple-700">Edit any client, run validation, export specs, manage assignments. Cannot create or delete clients.</p>
               </div>
               <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
@@ -1900,7 +1900,7 @@ export default function AdminDashboard() {
                                   : 'bg-blue-50 text-blue-700 border-blue-200'
                               }`}
                             >
-                              <option value="admin">Full Access</option>
+                              <option value="admin">Admin</option>
                               <option value="builder">Assigned Only</option>
                             </select>
                           )}
@@ -3552,7 +3552,7 @@ export default function AdminDashboard() {
                       className="w-full border rounded-md px-3 py-2"
                     >
                       <option value="builder">Assigned Only (view only)</option>
-                      <option value="admin">Full Access (can edit assigned)</option>
+                      <option value="admin">Admin (can edit assigned)</option>
                     </select>
                   </div>
                   <div className="bg-gray-50 border rounded p-3 text-sm text-gray-600">

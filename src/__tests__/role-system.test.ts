@@ -53,7 +53,7 @@ describe('Role System', () => {
   describe('Role Display Names', () => {
     it('should have correct display names for all roles', () => {
       expect(ROLE_DISPLAY_NAMES.superadmin).toBe('Super Admin');
-      expect(ROLE_DISPLAY_NAMES.admin).toBe('Full Access');
+      expect(ROLE_DISPLAY_NAMES.admin).toBe('Admin');
       expect(ROLE_DISPLAY_NAMES.builder).toBe('Assigned Only');
     });
   });
@@ -73,7 +73,7 @@ describe('Role System', () => {
       expect(hasFullAccess).toBe(true);
     });
 
-    it('Full Access (admin) should have admin-level access', () => {
+    it('Admin should have admin-level access', () => {
       const role = getEffectiveRole('hodtfd@jkkn.ac.in', 'admin');
 
       const hasFullAccess = role === 'admin' || role === 'superadmin';
@@ -97,7 +97,7 @@ describe('Role System', () => {
      * Current behavior: ALL staff blocked from viewing interviews (see RoleAccessMessage)
      * Expected behavior:
      * - Super Admin: Can view ANY interview
-     * - Full Access/Assigned Only: Can view interviews for ASSIGNED solutions only
+     * - Admin/Assigned Only: Can view interviews for ASSIGNED solutions only
      */
 
     // Helper to simulate canViewInterview logic
@@ -119,7 +119,7 @@ describe('Role System', () => {
       expect(canViewInterview('superadmin', true)).toBe(true);
     });
 
-    it('Full Access (admin) should view interviews for ASSIGNED solutions only', () => {
+    it('Admin should view interviews for ASSIGNED solutions only', () => {
       // Admin viewing assigned solution - should be allowed
       expect(canViewInterview('admin', true)).toBe(true);
       // Admin viewing unassigned solution - should be blocked

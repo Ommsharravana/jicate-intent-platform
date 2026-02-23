@@ -81,7 +81,7 @@ export async function PATCH(
 
     // Only allow changing to admin or builder (not superadmin - that's email-based)
     if (!role || !['admin', 'builder'].includes(role)) {
-      return NextResponse.json({ error: 'Invalid role. Must be "admin" (Full Access) or "builder" (Assigned Only)' }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid role. Must be "admin" (Admin) or "builder" (Assigned Only)' }, { status: 400 });
     }
 
     // Prevent self-demotion
