@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { createServerClient as createSupabaseServerClient } from '@supabase/ssr';
 import { createServerClient } from '@/lib/supabase';
 import { cookies } from 'next/headers';
-import type { ValidationState, ValidationCycle, FollowUpQuestion } from '@/types/database';
+import { type ValidationState, type ValidationCycle, type FollowUpQuestion, getEffectiveRole } from '@/types/database';
 import { normalizeTerritory } from '@/lib/territory-utils';
 
 // GET /api/client/solutions/[id]/follow-up - Get pending follow-up questions
@@ -56,7 +56,7 @@ export async function GET(
     }
 
     const userSolutionSlug = user.user_metadata?.solution_slug;
-    const userRole = user.user_metadata?.role;
+    const userRole = getEffectiveRole(user.email, user.user_metadata?.role);
 
     // Allow admins or users with matching solution slug
     if (!['superadmin', 'jicate_admin', 'admin'].includes(userRole) && userSolutionSlug !== solution.slug) {
@@ -156,7 +156,7 @@ export async function POST(
 
     // Verify user has access to this solution
     const userSolutionSlug = user.user_metadata?.solution_slug;
-    const userRole = user.user_metadata?.role;
+    const userRole = getEffectiveRole(user.email, user.user_metadata?.role);
 
     if (!['superadmin', 'jicate_admin', 'admin'].includes(userRole) && userSolutionSlug !== solution.slug) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
