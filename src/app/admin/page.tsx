@@ -561,6 +561,7 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<AdminTab>('solutions');
   const [builders, setBuilders] = useState<Builder[]>([]);
   const [buildersLoading, setBuildersLoading] = useState(false);
+  const [buildersFetched, setBuildersFetched] = useState(false);
   const [selectedBuilder, setSelectedBuilder] = useState<Builder | null>(null);
   const [newBuilderData, setNewBuilderData] = useState({ email: '', role: 'builder' as UserRole });
   const [newBuilderCredentials, setNewBuilderCredentials] = useState<{ email: string; password: string } | null>(null);
@@ -737,6 +738,7 @@ export default function AdminDashboard() {
       console.error('Failed to fetch builders:', err);
     } finally {
       setBuildersLoading(false);
+      setBuildersFetched(true);
     }
   }, [userRole]);
 
@@ -1853,7 +1855,7 @@ export default function AdminDashboard() {
                 <p className="text-blue-700">View-only access to assigned clients. Can see interview progress and specs but cannot edit.</p>
               </div>
             </div>
-            {buildersLoading ? (
+            {buildersLoading || !buildersFetched ? (
               <div className="py-8 text-center text-gray-500">Loading...</div>
             ) : (
               <div className="overflow-x-auto">
@@ -2084,7 +2086,7 @@ export default function AdminDashboard() {
             <Card>
               <CardContent className="pt-4 pb-4">
                 <h3 className="text-sm font-medium text-gray-700 mb-3">Builder Workload</h3>
-                {buildersLoading ? (
+                {buildersLoading || !buildersFetched ? (
                   <p className="text-xs text-gray-400 italic">Loading builders...</p>
                 ) : builders.length === 0 ? (
                   <p className="text-xs text-gray-400 italic">No builders registered</p>
