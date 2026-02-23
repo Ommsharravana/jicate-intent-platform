@@ -1978,14 +1978,13 @@ export default function AdminDashboard() {
         const pricedCount = solutions.filter(s => s.pricing_estimate).length;
 
         // Pipeline funnel counts — each solution goes into exactly one stage
-        // Priority: built > validated > interviewDone > interviewing > notStarted
-        const pipeline = {
-          built: solutions.filter(s => s.build_analysis).length,
-          validated: solutions.filter(s => !s.build_analysis && s.validation_report).length,
-          interviewDone: solutions.filter(s => !s.build_analysis && !s.validation_report && (s.session?.status === 'completed' || s.session?.status === 'prd_generated' || s.session?.status === 'submitted')).length,
-          interviewing: solutions.filter(s => !s.build_analysis && !s.validation_report && (s.session?.status === 'interviewing' || s.session?.status === 'brief_submitted' || s.session?.status === 'capabilities_confirmed')).length,
-          notStarted: solutions.filter(s => !s.build_analysis && !s.validation_report && (!s.session || s.session.status === 'not_started' || s.session.status === 'expired')).length,
-        };
+        // Priority: built > validated > interviewDone > interviewing > notStarted (catch-all)
+        const built = solutions.filter(s => s.build_analysis).length;
+        const validated = solutions.filter(s => !s.build_analysis && s.validation_report).length;
+        const interviewDone = solutions.filter(s => !s.build_analysis && !s.validation_report && (s.session?.status === 'completed' || s.session?.status === 'prd_generated' || s.session?.status === 'submitted')).length;
+        const interviewing = solutions.filter(s => !s.build_analysis && !s.validation_report && (s.session?.status === 'interviewing' || s.session?.status === 'brief_submitted' || s.session?.status === 'capabilities_confirmed')).length;
+        const notStarted = solutions.length - built - validated - interviewDone - interviewing;
+        const pipeline = { built, validated, interviewDone, interviewing, notStarted };
         const pipelineTotal = Math.max(solutions.length, 1);
 
         // Activity feed
