@@ -90,7 +90,7 @@ export async function POST(request: Request) {
 
     // Validate role - cannot create superadmin users (that's email-based)
     const allowedRoles: PlatformRole[] = ['jicate_admin', 'admin', 'builder'];
-    if (role && !allowedRoles.includes(role)) {
+    if (!allowedRoles.includes(role)) {
       return NextResponse.json({ error: 'Invalid role. Must be "jicate_admin", "admin", or "builder"' }, { status: 400 });
     }
 
