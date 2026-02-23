@@ -3006,68 +3006,47 @@ export default function AdminDashboard() {
             )}
 
             {/* Client Credentials Modal */}
-            {modalMode === 'credentials' && clientCredentials && (
+            {modalMode === 'credentials' && clientCredentials && (() => {
+              const loginUrl = (typeof window !== 'undefined' ? window.location.origin : '') + clientCredentials.loginUrl;
+              const allCredentials = `Login URL: ${loginUrl}\nEmail: ${clientCredentials.email}\nPassword: ${clientCredentials.password}`;
+              return (
               <>
                 <h2 className="text-xl font-bold text-green-600 mb-4">Client Created Successfully!</h2>
                 <p className="text-gray-600 mb-4">
                   Share these credentials with your client so they can complete the interview at their convenience.
                 </p>
-                <div className="bg-gray-50 rounded-lg p-4 space-y-3 mb-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-500">Email</label>
-                    <div className="flex items-center gap-2">
-                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm">
-                        {clientCredentials.email}
-                      </code>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigator.clipboard.writeText(clientCredentials.email)}
-                      >
-                        Copy
-                      </Button>
-                    </div>
+                <div className="bg-gray-50 rounded-lg p-4 space-y-2 mb-4">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-500 w-20 shrink-0">Email</span>
+                    <code className="flex-1 bg-white px-3 py-1.5 rounded border text-sm truncate">{clientCredentials.email}</code>
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-500">Password</label>
-                    <div className="flex items-center gap-2">
-                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm font-mono">
-                        {clientCredentials.password}
-                      </code>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigator.clipboard.writeText(clientCredentials.password)}
-                      >
-                        Copy
-                      </Button>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-500 w-20 shrink-0">Password</span>
+                    <code className="flex-1 bg-white px-3 py-1.5 rounded border text-sm font-mono truncate">{clientCredentials.password}</code>
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-500">Login URL</label>
-                    <div className="flex items-center gap-2">
-                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm break-all">
-                        {typeof window !== 'undefined' ? window.location.origin : ''}{clientCredentials.loginUrl}
-                      </code>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigator.clipboard.writeText(
-                          (typeof window !== 'undefined' ? window.location.origin : '') + clientCredentials.loginUrl
-                        )}
-                      >
-                        Copy
-                      </Button>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-500 w-20 shrink-0">Login URL</span>
+                    <code className="flex-1 bg-white px-3 py-1.5 rounded border text-sm break-all">{loginUrl}</code>
                   </div>
                 </div>
+                <Button
+                  className="w-full mb-4"
+                  onClick={(e) => {
+                    navigator.clipboard.writeText(allCredentials);
+                    const btn = e.currentTarget;
+                    btn.textContent = 'Copied!';
+                    setTimeout(() => { btn.textContent = 'Copy All Credentials'; }, 2000);
+                  }}
+                >
+                  Copy All Credentials
+                </Button>
                 <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
                   <p className="text-sm text-yellow-800">
                     <strong>Important:</strong> Save these credentials now. The password will not be shown again.
                   </p>
                 </div>
                 <div className="flex justify-end">
-                  <Button onClick={() => {
+                  <Button variant="outline" onClick={() => {
                     setModalMode(null);
                     setClientCredentials(null);
                   }}>
@@ -3075,7 +3054,8 @@ export default function AdminDashboard() {
                   </Button>
                 </div>
               </>
-            )}
+              );
+            })()}
 
             {/* Validation Modal */}
             {modalMode === 'validate' && selectedSolution && (
@@ -3600,68 +3580,47 @@ export default function AdminDashboard() {
             )}
 
             {/* Builder Credentials Modal */}
-            {modalMode === 'builder_credentials' && newBuilderCredentials && (
+            {modalMode === 'builder_credentials' && newBuilderCredentials && (() => {
+              const builderLoginUrl = (typeof window !== 'undefined' ? window.location.origin : '') + '/admin/login';
+              const allBuilderCredentials = `Login URL: ${builderLoginUrl}\nEmail: ${newBuilderCredentials.email}\nPassword: ${newBuilderCredentials.password}`;
+              return (
               <>
                 <h2 className="text-xl font-bold text-green-600 mb-4">User Created Successfully!</h2>
                 <p className="text-gray-600 mb-4">
                   Share these credentials with the new user. The password will not be shown again.
                 </p>
-                <div className="bg-gray-50 rounded-lg p-4 space-y-3 mb-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-500">Email</label>
-                    <div className="flex items-center gap-2">
-                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm">
-                        {newBuilderCredentials.email}
-                      </code>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigator.clipboard.writeText(newBuilderCredentials.email)}
-                      >
-                        Copy
-                      </Button>
-                    </div>
+                <div className="bg-gray-50 rounded-lg p-4 space-y-2 mb-4">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-500 w-20 shrink-0">Email</span>
+                    <code className="flex-1 bg-white px-3 py-1.5 rounded border text-sm truncate">{newBuilderCredentials.email}</code>
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-500">Password</label>
-                    <div className="flex items-center gap-2">
-                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm font-mono">
-                        {newBuilderCredentials.password}
-                      </code>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigator.clipboard.writeText(newBuilderCredentials.password)}
-                      >
-                        Copy
-                      </Button>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-500 w-20 shrink-0">Password</span>
+                    <code className="flex-1 bg-white px-3 py-1.5 rounded border text-sm font-mono truncate">{newBuilderCredentials.password}</code>
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-500">Login URL</label>
-                    <div className="flex items-center gap-2">
-                      <code className="flex-1 bg-white px-3 py-2 rounded border text-sm break-all">
-                        {typeof window !== 'undefined' ? window.location.origin : ''}/admin/login
-                      </code>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigator.clipboard.writeText(
-                          (typeof window !== 'undefined' ? window.location.origin : '') + '/admin/login'
-                        )}
-                      >
-                        Copy
-                      </Button>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-500 w-20 shrink-0">Login URL</span>
+                    <code className="flex-1 bg-white px-3 py-1.5 rounded border text-sm break-all">{builderLoginUrl}</code>
                   </div>
                 </div>
+                <Button
+                  className="w-full mb-4"
+                  onClick={(e) => {
+                    navigator.clipboard.writeText(allBuilderCredentials);
+                    const btn = e.currentTarget;
+                    btn.textContent = 'Copied!';
+                    setTimeout(() => { btn.textContent = 'Copy All Credentials'; }, 2000);
+                  }}
+                >
+                  Copy All Credentials
+                </Button>
                 <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
                   <p className="text-sm text-yellow-800">
                     <strong>Important:</strong> Save these credentials now. The password will not be shown again.
                   </p>
                 </div>
                 <div className="flex justify-end">
-                  <Button onClick={() => {
+                  <Button variant="outline" onClick={() => {
                     setModalMode(null);
                     setNewBuilderCredentials(null);
                   }}>
@@ -3669,7 +3628,8 @@ export default function AdminDashboard() {
                   </Button>
                 </div>
               </>
-            )}
+              );
+            })()}
 
             {/* Delete Builder Modal */}
             {modalMode === 'delete_builder' && selectedBuilder && (
