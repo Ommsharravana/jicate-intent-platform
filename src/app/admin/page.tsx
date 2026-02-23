@@ -73,7 +73,7 @@ interface Builder {
 // - admin: Full Access - can edit/manage assigned solutions
 // - builder: Assigned Only - can only view assigned solutions
 type UserRole = 'superadmin' | 'admin' | 'builder';
-type AdminTab = 'solutions' | 'builders' | 'pricing';
+type AdminTab = 'solutions' | 'builders' | 'dashboard';
 
 // Helper to check if user is Super Admin
 const isSuperAdmin = (role: UserRole) => role === 'superadmin';
@@ -745,7 +745,7 @@ export default function AdminDashboard() {
   }, [fetchSolutions]);
 
   useEffect(() => {
-    if (activeTab === 'builders' && isSuperAdmin(userRole)) {
+    if ((activeTab === 'builders' || activeTab === 'dashboard') && isSuperAdmin(userRole)) {
       fetchBuilders();
     }
   }, [activeTab, userRole, fetchBuilders]);
@@ -1413,10 +1413,10 @@ export default function AdminDashboard() {
               </button>
               <span className="text-gray-300">|</span>
               <button
-                onClick={() => setActiveTab('pricing')}
-                className={`text-2xl font-bold ${activeTab === 'pricing' ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
+                onClick={() => setActiveTab('dashboard')}
+                className={`text-2xl font-bold ${activeTab === 'dashboard' ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
               >
-                Pricing
+                Dashboard
               </button>
             </div>
           ) : (
@@ -1435,7 +1435,7 @@ export default function AdminDashboard() {
             ) : activeTab === 'builders' ? (
               <>{builders.length} builder{builders.length !== 1 ? 's' : ''}</>
             ) : (
-              <>Estimate customer pricing from AI development costs</>
+              <>Platform overview and pricing</>
             )}
           </p>
         </div>
@@ -1952,38 +1952,201 @@ export default function AdminDashboard() {
         </Card>
       )}
 
-      {/* Pricing Tab Content */}
-      {activeTab === 'pricing' && isSuperAdmin(userRole) && (
+      {/* Dashboard Tab Content */}
+      {activeTab === 'dashboard' && isSuperAdmin(userRole) && (() => {
+        // Helper: relative time
+        const timeAgo = (date: string) => {
+          const diff = Date.now() - new Date(date).getTime();
+          if (diff < 0) return 'just now';
+          const mins = Math.floor(diff / 60000);
+          if (mins < 1) return 'just now';
+          if (mins < 60) return `${mins}m ago`;
+          const hours = Math.floor(mins / 60);
+          if (hours < 24) return `${hours}h ago`;
+          const days = Math.floor(hours / 24);
+          if (days === 1) return 'yesterday';
+          if (days < 30) return `${days}d ago`;
+          return `${Math.floor(days / 30)}mo ago`;
+        };
+
+        // Business overview calculations
+        const totalRevenue = solutions.reduce((sum, s) => sum + (s.pricing_estimate?.finalPrice || 0), 0);
+        const totalAiCost = solutions.reduce((sum, s) => sum + (s.pricing_estimate?.aiDevCost || 0), 0);
+        const margin = totalRevenue > 0 ? ((totalRevenue - totalAiCost) / totalRevenue * 100) : 0;
+        const pricedCount = solutions.filter(s => s.pricing_estimate).length;
+
+        // Pipeline funnel counts — each solution goes into exactly one stage
+        // Priority: built > validated > interviewDone > interviewing > notStarted
+        const pipeline = {
+          built: solutions.filter(s => s.build_analysis).length,
+          validated: solutions.filter(s => !s.build_analysis && s.validation_report).length,
+          interviewDone: solutions.filter(s => !s.build_analysis && !s.validation_report && (s.session?.status === 'completed' || s.session?.status === 'prd_generated' || s.session?.status === 'submitted')).length,
+          interviewing: solutions.filter(s => !s.build_analysis && !s.validation_report && (s.session?.status === 'interviewing' || s.session?.status === 'brief_submitted' || s.session?.status === 'capabilities_confirmed')).length,
+          notStarted: solutions.filter(s => !s.build_analysis && !s.validation_report && (!s.session || s.session.status === 'not_started' || s.session.status === 'expired')).length,
+        };
+        const pipelineTotal = Math.max(solutions.length, 1);
+
+        // Activity feed
+        const activityFeed = solutions.flatMap(s => {
+          const events: { date: string; text: string; color: string }[] = [];
+          if (s.created_at) events.push({ date: s.created_at, text: `New client: ${s.name}`, color: 'text-blue-600' });
+          if (s.session?.started_at) events.push({ date: s.session.started_at, text: `${s.name} started interview`, color: 'text-indigo-600' });
+          if (s.session?.completed_at) events.push({ date: s.session.completed_at, text: `${s.name} completed interview (${s.session.total_questions} questions)`, color: 'text-green-600' });
+          if (s.validation_state?.cycles) {
+            s.validation_state.cycles.forEach(c => {
+              events.push({ date: c.createdAt, text: `${s.name} validation cycle ${c.cycleNumber} (score: ${c.score}%)`, color: 'text-amber-600' });
+            });
+          }
+          if (s.build_analysis?.analyzedAt) events.push({ date: s.build_analysis.analyzedAt, text: `${s.name} build analyzed`, color: 'text-purple-600' });
+          if (s.pricing_estimate?.calculatedAt) events.push({ date: s.pricing_estimate.calculatedAt, text: `${s.name} priced at $${s.pricing_estimate.finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, color: 'text-emerald-600' });
+          return events;
+        }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 10);
+
+        return (
         <>
-          {/* Pricing Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          {/* Section 1: Business Overview */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             <Card>
-              <CardContent className="pt-4">
-                <p className="text-xs text-gray-500">Total Estimated Revenue</p>
+              <CardContent className="pt-4 pb-3">
+                <p className="text-xs text-gray-500 mb-1">Total Revenue</p>
                 <p className="text-2xl font-bold text-emerald-700">
-                  ${solutions.reduce((sum, s) => sum + (s.pricing_estimate?.finalPrice || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  ${totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="pt-4">
-                <p className="text-xs text-gray-500">Total AI Dev Cost</p>
+              <CardContent className="pt-4 pb-3">
+                <p className="text-xs text-gray-500 mb-1">Total AI Costs</p>
                 <p className="text-2xl font-bold text-indigo-700">
-                  ${solutions.reduce((sum, s) => sum + (s.pricing_estimate?.aiDevCost || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  ${totalAiCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="pt-4">
-                <p className="text-xs text-gray-500">Priced / Total</p>
+              <CardContent className="pt-4 pb-3">
+                <p className="text-xs text-gray-500 mb-1">Profit Margin</p>
+                <p className={`text-2xl font-bold ${pricedCount === 0 ? 'text-gray-400' : margin > 80 ? 'text-green-700' : margin > 50 ? 'text-yellow-600' : 'text-red-600'}`}>
+                  {pricedCount === 0 ? '-' : `${margin.toFixed(1)}%`}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4 pb-3">
+                <p className="text-xs text-gray-500 mb-1">Clients Priced</p>
                 <p className="text-2xl font-bold text-gray-700">
-                  {solutions.filter(s => s.pricing_estimate).length} / {solutions.length}
+                  {pricedCount} / {solutions.length}
                 </p>
               </CardContent>
             </Card>
           </div>
 
-          {/* Pricing Table */}
+          {/* Section 2: Pipeline Funnel */}
+          <Card className="mb-6">
+            <CardContent className="pt-4 pb-4">
+              <h3 className="text-sm font-medium text-gray-700 mb-3">Pipeline Funnel</h3>
+              <div className="flex items-center gap-1 text-xs mb-2">
+                {[
+                  { label: 'Not Started', count: pipeline.notStarted, color: 'bg-gray-400' },
+                  { label: 'Interviewing', count: pipeline.interviewing, color: 'bg-blue-500' },
+                  { label: 'Interview Done', count: pipeline.interviewDone, color: 'bg-indigo-500' },
+                  { label: 'Validated', count: pipeline.validated, color: 'bg-amber-500' },
+                  { label: 'Built', count: pipeline.built, color: 'bg-emerald-500' },
+                ].map((stage, i) => (
+                  <div key={i} className="flex-1 text-center">
+                    <div className="font-medium text-gray-700">{stage.count}</div>
+                    <div className="text-gray-500">{stage.label}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex h-3 rounded-full overflow-hidden bg-gray-100">
+                {[
+                  { count: pipeline.notStarted, color: 'bg-gray-300' },
+                  { count: pipeline.interviewing, color: 'bg-blue-400' },
+                  { count: pipeline.interviewDone, color: 'bg-indigo-400' },
+                  { count: pipeline.validated, color: 'bg-amber-400' },
+                  { count: pipeline.built, color: 'bg-emerald-400' },
+                ].map((stage, i) => (
+                  stage.count > 0 ? (
+                    <div
+                      key={i}
+                      className={`${stage.color} transition-all`}
+                      style={{ width: `${(stage.count / pipelineTotal) * 100}%` }}
+                    />
+                  ) : null
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Section 3: Builder Workload + Recent Activity side by side */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            {/* Builder Workload */}
+            <Card>
+              <CardContent className="pt-4 pb-4">
+                <h3 className="text-sm font-medium text-gray-700 mb-3">Builder Workload</h3>
+                {buildersLoading ? (
+                  <p className="text-xs text-gray-400 italic">Loading builders...</p>
+                ) : builders.length === 0 ? (
+                  <p className="text-xs text-gray-400 italic">No builders registered</p>
+                ) : (() => {
+                  const maxAssigned = Math.max(...builders.map(b => b.assigned_solutions), 1);
+                  return (
+                  <div className="space-y-2">
+                    {builders.map(builder => {
+                      const barWidth = (builder.assigned_solutions / maxAssigned) * 100;
+                      return (
+                        <div key={builder.id} className="flex items-center gap-3 text-xs">
+                          <div className="w-32 truncate text-gray-700 font-medium" title={builder.email}>
+                            {builder.email.split('@')[0]}
+                          </div>
+                          <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
+                            <div
+                              className="h-full bg-blue-400 rounded-full transition-all"
+                              style={{ width: `${barWidth}%` }}
+                            />
+                          </div>
+                          <div className="w-6 text-center text-gray-600 font-medium">
+                            {builder.assigned_solutions}
+                          </div>
+                          <div className="w-16 text-right text-gray-400">
+                            {builder.last_sign_in_at ? timeAgo(builder.last_sign_in_at) : 'never'}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  );
+                })()}
+              </CardContent>
+            </Card>
+
+            {/* Recent Activity */}
+            <Card>
+              <CardContent className="pt-4 pb-4">
+                <h3 className="text-sm font-medium text-gray-700 mb-3">Recent Activity</h3>
+                {activityFeed.length === 0 ? (
+                  <p className="text-xs text-gray-400 italic">No activity yet</p>
+                ) : (
+                  <div className="space-y-2">
+                    {activityFeed.map((event, i) => (
+                      <div key={i} className="flex items-start gap-2 text-xs">
+                        <div className="w-1.5 h-1.5 mt-1.5 rounded-full bg-gray-300 flex-shrink-0" />
+                        <div className="flex-1">
+                          <span className={event.color}>{event.text}</span>
+                        </div>
+                        <div className="text-gray-400 flex-shrink-0 w-16 text-right">
+                          {timeAgo(event.date)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Section 4: Pricing Table */}
+          <h3 className="text-sm font-medium text-gray-700 mb-3">Pricing</h3>
           <Card>
             <CardContent className="p-0">
               <table className="w-full">
@@ -2051,7 +2214,7 @@ export default function AdminDashboard() {
                           {pe && pe.partnerDiscount > 0 ? (
                             <span className="text-red-600 font-medium">
                               -{pe.partnerDiscount}%
-                              <div className="text-xs text-red-400">{pe.partnerStatus.toUpperCase()}</div>
+                              <span className="block text-xs text-red-400">{pe.partnerStatus.toUpperCase()}</span>
                             </span>
                           ) : pe ? (
                             <span className="text-gray-300">0%</span>
@@ -2180,7 +2343,8 @@ export default function AdminDashboard() {
             </Card>
           )}
         </>
-      )}
+        );
+      })()}
 
       {/* Modal */}
       {modalMode && (
