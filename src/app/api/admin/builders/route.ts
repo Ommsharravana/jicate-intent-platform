@@ -88,6 +88,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Email is required' }, { status: 400 });
     }
 
+    // Validate role - cannot create superadmin users (that's email-based)
+    const allowedRoles: PlatformRole[] = ['jicate_admin', 'admin', 'builder'];
+    if (role && !allowedRoles.includes(role)) {
+      return NextResponse.json({ error: 'Invalid role. Must be "jicate_admin", "admin", or "builder"' }, { status: 400 });
+    }
+
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {

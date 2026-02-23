@@ -135,7 +135,7 @@ export async function requireSuperAdmin(): Promise<ServerSession> {
 }
 
 /**
- * Requires at least Admin role (admin or superadmin).
+ * Requires at least Admin role (admin, jicate_admin, or superadmin).
  * Redirects to /admin if user is only builder (Assigned Only).
  *
  * Use this for operations that require edit access.

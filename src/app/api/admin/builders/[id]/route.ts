@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
-import type { PlatformRole } from '@/types/database';
+import { type PlatformRole, SUPER_ADMIN_EMAIL } from '@/types/database';
 
 // UUID validation regex
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -91,6 +91,15 @@ export async function PATCH(
 
     const supabase = createServerClient();
 
+    // Prevent modifying a superadmin (only superadmin email-based promotion controls this)
+    const { data: targetUser, error: targetError } = await supabase.auth.admin.getUserById(id);
+    if (targetError || !targetUser.user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+    if (targetUser.user.email?.toLowerCase() === SUPER_ADMIN_EMAIL) {
+      return NextResponse.json({ error: 'Cannot modify Super Admin role' }, { status: 403 });
+    }
+
     const { data, error } = await supabase.auth.admin.updateUserById(id, {
       user_metadata: { role },
     });
@@ -137,6 +146,15 @@ export async function DELETE(
     }
 
     const supabase = createServerClient();
+
+    // Prevent deleting the superadmin
+    const { data: targetUser, error: targetError } = await supabase.auth.admin.getUserById(id);
+    if (targetError || !targetUser.user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+    if (targetUser.user.email?.toLowerCase() === SUPER_ADMIN_EMAIL) {
+      return NextResponse.json({ error: 'Cannot delete Super Admin' }, { status: 403 });
+    }
 
     // First, remove from junction table (many-to-many assignments)
     const { error: junctionError } = await supabase
