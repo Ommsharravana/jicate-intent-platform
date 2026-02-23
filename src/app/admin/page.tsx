@@ -1998,7 +1998,7 @@ export default function AdminDashboard() {
             });
           }
           if (s.build_analysis?.analyzedAt) events.push({ date: s.build_analysis.analyzedAt, text: `${s.name} build analyzed`, color: 'text-purple-600' });
-          if (s.pricing_estimate?.calculatedAt) events.push({ date: s.pricing_estimate.calculatedAt, text: `${s.name} priced at $${s.pricing_estimate.finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, color: 'text-emerald-600' });
+          if (s.pricing_estimate?.calculatedAt) events.push({ date: s.pricing_estimate.calculatedAt, text: `${s.name} priced at $${s.pricing_estimate.finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, color: 'text-emerald-600' });
           return events;
         }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 10);
 
