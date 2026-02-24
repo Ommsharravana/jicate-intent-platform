@@ -340,10 +340,13 @@ Format your response as JSON:
 
     // If score < 100%, generate follow-up questions for gaps
     let followUpQuestions: FollowUpQuestion[] = [];
-    const gaps = validation.criticalGaps || coverage.gaps;
+    // Merge gaps from both AI analysis and coverage calculation
+    // Note: [] is truthy in JS, so `criticalGaps || coverage.gaps` fails when AI returns []
+    const aiGaps = validation.criticalGaps?.length > 0 ? validation.criticalGaps : [];
+    const gaps = [...new Set([...aiGaps, ...coverage.gaps])];
     const recommendations = validation.recommendations || [];
 
-    if (intentScore < 100 && gaps.length > 0) {
+    if (intentScore < 100 && (gaps.length > 0 || recommendations.length > 0)) {
       // Build feature key → name mapping for gap routing
       const featureKeyMap: Record<string, string> = {};
       for (const [key, feature] of realFeatures) {
