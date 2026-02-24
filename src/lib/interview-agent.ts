@@ -32,6 +32,27 @@ const AGENTIC_PHRASE_KEYWORDS = [
   'ai powered', 'ai-powered'
 ] as const;
 
+// B2A (Business-to-Agent) detection keywords
+// Solutions that should expose programmatic access for external AI agents
+const B2A_SINGLE_WORD_KEYWORDS = [
+  'api', 'webhook', 'headless', 'integration', 'saas',
+  'platform', 'marketplace', 'sdk', 'embed', 'plugin',
+  'microservice', 'backend', 'gateway', 'middleware'
+] as const;
+
+const B2A_PHRASE_KEYWORDS = [
+  'third party', 'third-party', 'external system', 'other software',
+  'connect to', 'integrate with', 'api access', 'programmatic access',
+  'other apps', 'other tools', 'zapier', 'make.com', 'n8n',
+  'data export', 'data import', 'sync with', 'webhook',
+  'white label', 'white-label', 'multi-tenant', 'b2b',
+  'developer portal', 'api key', 'oauth', 'open api'
+] as const;
+
+const B2A_KEYWORD_PATTERNS: RegExp[] = B2A_SINGLE_WORD_KEYWORDS.map(
+  keyword => new RegExp(`\\b${keyword}\\b`)
+);
+
 // Pre-compiled regex patterns with word boundaries for single-word keywords
 // No 'i' flag needed since we lowercase the brief before testing
 const AGENTIC_KEYWORD_PATTERNS: RegExp[] = AGENTIC_SINGLE_WORD_KEYWORDS.map(
@@ -486,6 +507,17 @@ export function specsToMarkdown(specs: SolutionSpecs): string {
     md += `---\n\n`;
   }
 
+  // B2A Integration section (when B2A answers were captured)
+  const b2aAnswers = extractB2AAnswers(specs);
+  if (b2aAnswers.length > 0) {
+    md += `## External Access & Integration (B2A)\n\n`;
+    md += `_This solution needs to be accessible by other software or AI agents._\n\n`;
+    for (const b2a of b2aAnswers) {
+      md += `- **${b2a.label}:** ${b2a.answer}\n`;
+    }
+    md += `\n---\n\n`;
+  }
+
   // Build-ready output sections (for all completed interviews)
   if (specs.status === 'complete') {
     md += generateBuildSections(specs);
@@ -539,6 +571,45 @@ function formatTemplateName(template: string): string {
     'edu-erp-child-app-agentic': 'Edu-ERP Child App (Agentic)',
   };
   return names[template] || template;
+}
+
+// Extract B2A-related answers from connections territory across all features
+// Looks for answers to B2A questions (identified by question text patterns)
+function extractB2AAnswers(specs: SolutionSpecs): Array<{ label: string; answer: string }> {
+  const b2aResults: Array<{ label: string; answer: string }> = [];
+  const b2aPatterns: Array<{ pattern: RegExp; label: string }> = [
+    { pattern: /besides.*team.*other software|other software.*tools.*automatically/i, label: 'Who Else Uses This' },
+    { pattern: /other software.*access.*system.*what.*able to do|if other software could access/i, label: 'What Should Be Accessible' },
+    { pattern: /other systems need information.*how quickly|when other systems/i, label: 'Timing' },
+    { pattern: /who should be allowed to connect|allowed.*connect.*software/i, label: 'Access Control' },
+  ];
+
+  for (const [featureKey, feature] of Object.entries(specs.features)) {
+    if (featureKey.startsWith('follow_up_cycle_')) continue;
+    const connectionsQAs = feature.territories?.connections?.questions || [];
+    for (const qa of connectionsQAs) {
+      for (const { pattern, label } of b2aPatterns) {
+        if (pattern.test(qa.q) && !b2aResults.some(r => r.label === label)) {
+          b2aResults.push({ label, answer: qa.a });
+        }
+      }
+    }
+  }
+
+  // Also check system_integration feature
+  const sysInteg = specs.features['system_integration'];
+  if (sysInteg) {
+    const connectionsQAs = sysInteg.territories?.connections?.questions || [];
+    for (const qa of connectionsQAs) {
+      for (const { pattern, label } of b2aPatterns) {
+        if (pattern.test(qa.q) && !b2aResults.some(r => r.label === label)) {
+          b2aResults.push({ label, answer: qa.a });
+        }
+      }
+    }
+  }
+
+  return b2aResults;
 }
 
 // Generate build-ready output sections from interview answers (works for ALL templates)
@@ -667,6 +738,26 @@ function generateBuildSections(specs: SolutionSpecs): string {
   }
   md += `- [ ] Dashboard widgets\n`;
   md += `- [ ] Mobile-responsive layouts\n\n`;
+
+  // --- B2A Integration Contract (when B2A answers exist) ---
+  const b2aAnswers = extractB2AAnswers(specs);
+  if (b2aAnswers.length > 0) {
+    md += `### Layer 6: External Access (B2A — Business-to-Agent)\n\n`;
+    md += `_The client indicated this solution should be accessible by other software or AI agents._\n\n`;
+
+    for (const b2a of b2aAnswers) {
+      md += `- **${b2a.label}:** ${b2a.answer}\n`;
+    }
+    md += `\n`;
+
+    md += `**Builder checklist:**\n`;
+    md += `- [ ] Design API endpoints for external access\n`;
+    md += `- [ ] Implement authentication (API keys or OAuth)\n`;
+    md += `- [ ] Add rate limiting and usage tracking\n`;
+    md += `- [ ] Create webhook event system for real-time notifications\n`;
+    md += `- [ ] Write API documentation (OpenAPI/Swagger)\n`;
+    md += `- [ ] Build integration test suite\n\n`;
+  }
 
   // --- Role Access Matrix (universal) ---
   md += `---\n\n`;
@@ -801,6 +892,15 @@ export function specsToStructuredJSON(
       platformVersion: '1.0',
     },
     buildSections: specs.buildSections || null,
+    b2aIntegration: (() => {
+      const b2a = extractB2AAnswers(specs);
+      if (b2a.length === 0) return null;
+      const result: Record<string, string> = {};
+      for (const item of b2a) {
+        result[item.label] = item.answer;
+      }
+      return result;
+    })(),
   };
 }
 
@@ -1105,6 +1205,18 @@ export function specsToClientDocument(specs: SolutionSpecs): string {
       for (const qa of journeyQAs) {
         doc += renderQA(qa, priorityLabels);
       }
+    }
+  }
+
+  // === B2A Integration Requirements ===
+  const b2aAnswers = extractB2AAnswers(specs);
+  if (b2aAnswers.length > 0) {
+    doc += `\n---\n\n`;
+    doc += `## External Access & Integration\n\n`;
+    doc += `You indicated this solution should be accessible by other software or tools. `;
+    doc += `Here is what was discussed:\n\n`;
+    for (const b2a of b2aAnswers) {
+      doc += `**${b2a.label}:** ${b2a.answer}\n\n`;
     }
   }
 
@@ -2787,6 +2899,53 @@ When asking agentic questions, use these territories:
 **IMPORTANT:** Use plain English. These users are non-technical founders building AI solutions. No jargon.
 `;
 
+// B2A (Business-to-Agent) context — added when solution likely needs external/API access
+const B2A_SOLUTION_CONTEXT = `
+## External Access & Integration (B2A)
+
+This solution may need to be accessed by other software, AI agents, or third-party tools — not just humans through a UI. After covering standard territories, ask these 4 questions in the **CONNECTIONS** territory to understand the integration needs.
+
+### B2A Questions (ADD THESE to CONNECTIONS territory)
+
+**B2A-1: Who Else Uses This?**
+Ask: "Besides your team using the screen, should other software or tools be able to use this system automatically?"
+Options:
+- Just our team through the app — No outside access needed
+- Other tools we already use — Connect to our existing software (e.g., accounting, CRM, email)
+- Our clients' systems — Our clients need to pull/push data from their own tools
+- Open to anyone — Developers or AI agents should be able to build on top of this
+
+**B2A-2: What Should Be Accessible?** — USE allow_multi_select: true
+Ask: "If other software could access your system, what should it be able to do?" (Select all that apply)
+Options:
+- Read data — Pull reports, check status, look up records
+- Create or update records — Add new entries or change existing ones
+- Trigger actions — Start a workflow, send a notification, run a process
+- Get notified of changes — Know immediately when something important happens
+
+**B2A-3: Real-Time or Batch?**
+Ask: "When other systems need information from yours, how quickly do they need it?"
+Options:
+- Instantly — They need to know the moment something changes
+- Within minutes — A short delay is fine
+- Daily sync is enough — End-of-day updates work
+- On-demand — They ask when they need it, no automatic updates
+
+**B2A-4: Access Control**
+Ask: "Who should be allowed to connect their software to yours?"
+Options:
+- Only our own team's tools — Internal integrations only
+- Approved partners — We pick who can connect
+- Any paying customer — Customers can connect their own tools
+- Public access — Anyone can read public data
+
+### Tracking B2A Questions
+
+Store all B2A answers under the \`connections\` territory of the relevant feature (or System Integration if cross-cutting).
+
+**IMPORTANT:** Use plain English. These users are non-technical. Say "other software" not "API consumers." Say "get notified" not "webhooks."
+`;
+
 // Check if a solution is agentic based on template or brief keywords
 function isAgenticSolution(template: string, brief?: string, forceAgentic?: boolean): boolean {
   // Defensive: prevent crash on null/undefined, normalize case
@@ -2829,6 +2988,38 @@ function isAgenticSolution(template: string, brief?: string, forceAgentic?: bool
     // Check single words with pre-compiled word boundary patterns
     // No 'i' flag needed since briefLower is already lowercase
     for (const pattern of AGENTIC_KEYWORD_PATTERNS) {
+      if (pattern.test(briefLower)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+// Check if a solution needs B2A (Business-to-Agent) questions
+// Detects solutions that should expose API/programmatic access for external systems or AI agents
+function isB2ASolution(template: string, brief?: string): boolean {
+  if (!template) template = 'generic';
+  template = template.toLowerCase();
+
+  // SaaS/platform templates are inherently B2A-relevant
+  const b2aTemplates = ['saas', 'platform', 'marketplace', 'api'];
+  if (b2aTemplates.includes(template)) {
+    return true;
+  }
+
+  // Keyword-based detection in brief
+  if (brief) {
+    const briefLower = brief.toLowerCase();
+
+    for (const phrase of B2A_PHRASE_KEYWORDS) {
+      if (briefLower.includes(phrase)) {
+        return true;
+      }
+    }
+
+    for (const pattern of B2A_KEYWORD_PATTERNS) {
       if (pattern.test(briefLower)) {
         return true;
       }
@@ -3054,6 +3245,12 @@ function buildSystemPrompt(template: string, userContext?: UserContext | null, b
   // Applies to all templates including service templates
   if (isAgenticSolution(template, brief, forceAgentic)) {
     prompt += '\n\n' + AGENTIC_SOLUTION_CONTEXT;
+  }
+
+  // Add B2A context if this solution likely needs external/API access
+  // Applies to all templates — detects from brief keywords
+  if (isB2ASolution(template, brief)) {
+    prompt += '\n\n' + B2A_SOLUTION_CONTEXT;
   }
 
   return prompt;
