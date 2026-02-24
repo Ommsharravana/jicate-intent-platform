@@ -876,7 +876,7 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
           hasFakeFeatures: featureKeys.some(k => k.startsWith('follow_up_cycle_')),
         };
       }
-      // Calculate API cost from token usage (Opus 4.6 pricing: $15/M input, $75/M output)
+      // Calculate API cost from token usage (Sonnet 4.6 pricing: $3/M input, $15/M output)
       const inputTokens = agentState.totalInputTokens || 0;
       const outputTokens = agentState.totalOutputTokens || 0;
       if (inputTokens > 0 || outputTokens > 0) {
