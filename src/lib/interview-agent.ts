@@ -44,7 +44,7 @@ const B2A_PHRASE_KEYWORDS = [
   'third party', 'third-party', 'external system', 'other software',
   'connect to', 'integrate with', 'api access', 'programmatic access',
   'other apps', 'other tools', 'zapier', 'make.com', 'n8n',
-  'data export', 'data import', 'sync with', 'webhook',
+  'data export', 'data import', 'sync with',
   'white label', 'white-label', 'multi-tenant', 'b2b',
   'developer portal', 'api key', 'oauth', 'open api'
 ] as const;
