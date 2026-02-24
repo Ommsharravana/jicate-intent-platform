@@ -183,7 +183,7 @@ Return ONLY the JSON object.`;
     // Call Claude API
     const anthropic = new Anthropic();
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
+      model: 'claude-sonnet-4-6',
       max_tokens: 4000,
       messages: [
         { role: 'user', content: synthesizePrompt }
