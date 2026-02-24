@@ -291,7 +291,7 @@ Format your response as JSON:
 }`;
 
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
+      model: 'claude-sonnet-4-6',
       max_tokens: 4000,
       messages: [
         { role: 'user', content: validationPrompt }
@@ -441,7 +441,7 @@ Return ONLY a JSON array. Every object MUST have: id, featureKey, gap, question,
 REMEMBER: No options = invalid response. No featureKey = invalid response. Non-standard territory = invalid response. Include ALL THREE correctly for EVERY question.`;
 
       const questionResponse = await anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
+        model: 'claude-sonnet-4-6',
         max_tokens: 3000,
         messages: [{ role: 'user', content: questionPrompt }]
       });
