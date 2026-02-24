@@ -3369,7 +3369,7 @@ export async function* runInterviewAgent(
 
     // Call Claude with the conversation
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
+      model: 'claude-sonnet-4-6',
       max_tokens: 4096,
       system: systemPrompt,
       tools: [askUserQuestionTool],
@@ -3717,7 +3717,7 @@ export async function* continueInterview(
 
     // Continue the conversation
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
+      model: 'claude-sonnet-4-6',
       max_tokens: 4096,
       system: systemPrompt,
       tools: [askUserQuestionTool],
