@@ -135,6 +135,14 @@ export async function GET(
 
     const coverage = calculateTerritoryCoverage(specs);
 
+    // Load existing validation state so admin sees score/cycle on modal open
+    const existingState = solution.validation_state as ValidationState | null;
+    const existingCycles = existingState?.cycles || [];
+    const latestCycle = existingCycles[existingCycles.length - 1];
+    const pendingCount = latestCycle && !latestCycle.answersSubmittedAt
+      ? (latestCycle.questions || []).filter(q => !q.answer).length
+      : 0;
+
     const realFeatureCount = Object.keys(specs.features).filter(k => !k.startsWith('follow_up_cycle_')).length;
     return NextResponse.json({
       success: true,
@@ -143,7 +151,15 @@ export async function GET(
         totalQuestions: specs.totalQuestions,
         featuresCount: realFeatureCount,
         status: specs.status
-      }
+      },
+      // Include existing validation state and report
+      validationState: existingState ? {
+        currentScore: existingState.currentScore,
+        cycleNumber: existingCycles.length,
+        pendingQuestions: pendingCount,
+        totalCycles: existingCycles.length,
+      } : null,
+      validation: solution.validation_report || null,
     });
   } catch (error) {
     console.error('Validation error:', error);
