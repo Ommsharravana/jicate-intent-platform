@@ -883,7 +883,7 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
         apiCost = {
           inputTokens,
           outputTokens,
-          totalCost: (inputTokens * 15 / 1_000_000) + (outputTokens * 75 / 1_000_000),
+          totalCost: (inputTokens * 3 / 1_000_000) + (outputTokens * 15 / 1_000_000),
         };
       }
     }
