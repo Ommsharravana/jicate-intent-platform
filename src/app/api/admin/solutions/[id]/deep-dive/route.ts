@@ -166,7 +166,7 @@ Return ONLY a JSON array. Every object MUST have: id, gap, question, context, te
 REMEMBER: No options = invalid response. Include options for EVERY question.`;
 
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
+      model: 'claude-sonnet-4-6',
       max_tokens: 3000,
       messages: [{ role: 'user', content: prompt }]
     });
