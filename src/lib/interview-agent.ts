@@ -35,9 +35,9 @@ const AGENTIC_PHRASE_KEYWORDS = [
 // B2A (Business-to-Agent) detection keywords
 // Solutions that should expose programmatic access for external AI agents
 const B2A_SINGLE_WORD_KEYWORDS = [
-  'api', 'webhook', 'headless', 'integration', 'saas',
-  'platform', 'marketplace', 'sdk', 'embed', 'plugin',
-  'microservice', 'backend', 'gateway', 'middleware'
+  'api', 'webhook', 'headless', 'saas',
+  'marketplace', 'sdk', 'embed', 'plugin',
+  'microservice', 'gateway', 'middleware'
 ] as const;
 
 const B2A_PHRASE_KEYWORDS = [
@@ -587,19 +587,6 @@ function extractB2AAnswers(specs: SolutionSpecs): Array<{ label: string; answer:
   for (const [featureKey, feature] of Object.entries(specs.features)) {
     if (featureKey.startsWith('follow_up_cycle_')) continue;
     const connectionsQAs = feature.territories?.connections?.questions || [];
-    for (const qa of connectionsQAs) {
-      for (const { pattern, label } of b2aPatterns) {
-        if (pattern.test(qa.q) && !b2aResults.some(r => r.label === label)) {
-          b2aResults.push({ label, answer: qa.a });
-        }
-      }
-    }
-  }
-
-  // Also check system_integration feature
-  const sysInteg = specs.features['system_integration'];
-  if (sysInteg) {
-    const connectionsQAs = sysInteg.territories?.connections?.questions || [];
     for (const qa of connectionsQAs) {
       for (const { pattern, label } of b2aPatterns) {
         if (pattern.test(qa.q) && !b2aResults.some(r => r.label === label)) {
@@ -1833,6 +1820,19 @@ function buildValidationSystemPrompt(
   // Add agentic context for AI/chatbot validations (non-MyJKKN, non-edu-erp)
   if (isAgenticSolution(template, originalSpecs.brief, forceAgentic)) {
     prompt += '\n\n' + AGENTIC_SOLUTION_CONTEXT;
+  }
+
+  // Add B2A context for validation — checks whether API/integration requirements were built
+  if (isB2ASolution(template, originalSpecs.brief)) {
+    const b2aAnswers = extractB2AAnswers(originalSpecs);
+    if (b2aAnswers.length > 0) {
+      prompt += '\n\n## B2A Validation Requirements\n\n';
+      prompt += 'The client specified external access / integration needs during the interview. Validate that these were built:\n\n';
+      for (const b2a of b2aAnswers) {
+        prompt += `- **${b2a.label}:** ${b2a.answer}\n`;
+      }
+      prompt += '\n**Check for:** API endpoints, authentication mechanism, rate limiting, webhook events, and documentation.\n';
+    }
   }
 
   return prompt;
