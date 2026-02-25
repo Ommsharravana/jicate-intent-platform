@@ -354,15 +354,15 @@ Format your response as JSON:
       intentScore = coverage.overall;
     }
 
-    // If score < 100%, generate follow-up questions for gaps
+    // If score < 100%, ALWAYS generate follow-up questions
     let followUpQuestions: FollowUpQuestion[] = [];
-    // Merge gaps from both AI analysis and coverage calculation
-    // Note: [] is truthy in JS, so `criticalGaps || coverage.gaps` fails when AI returns []
+    // Merge gaps from both AI analysis and coverage — either may be empty by later cycles
     const aiGaps = validation.criticalGaps?.length > 0 ? validation.criticalGaps : [];
     const gaps = [...new Set([...aiGaps, ...coverage.gaps])];
     const recommendations = validation.recommendations || [];
+    const ambiguityRisks = validation.ambiguityRisks || [];
 
-    if (intentScore < 100 && (gaps.length > 0 || recommendations.length > 0)) {
+    if (intentScore < 100) {
       // Build feature key → name mapping for gap routing
       const featureKeyMap: Record<string, string> = {};
       for (const [key, feature] of realFeatures) {
