@@ -399,6 +399,11 @@ Format your response as JSON:
         }
       }
 
+      // Build feature key listing — use gap-mapped features if available, otherwise ALL features
+      const featureKeyListing = gapsWithFeatureKeys.length > 0
+        ? gapsWithFeatureKeys.map(g => `- Feature "${g.featureName}" (featureKey: "${g.featureKey}"): ${g.gap}`).join('\n')
+        : realFeatures.map(([key, feature]) => `- Feature "${feature.name}" (featureKey: "${key}")`).join('\n');
+
       // Generate targeted questions for gaps - WITH MULTIPLE CHOICE OPTIONS
       const questionPrompt = `## CRITICAL FORMAT REQUIREMENT - READ THIS FIRST
 
@@ -425,23 +430,28 @@ Every question MUST include a "featureKey" field linking it to the feature it be
 ---
 
 ## Solution: ${specs.solutionName}
+## Current Intent Capture Score: ${intentScore}% (needs to reach 100%)
 
 ## Feature Keys (CRITICAL - include "featureKey" in EVERY question)
-Each gap belongs to a specific feature. Route your questions to the correct feature.
+Each question belongs to a specific feature. Route your questions to the correct feature.
 
-${gapsWithFeatureKeys.map(g => `- Feature "${g.featureName}" (featureKey: "${g.featureKey}"): ${g.gap}`).join('\n')}
-
+${featureKeyListing}
+${gaps.length > 0 ? `
 ## Critical Gaps Identified:
-${gaps.map((g: string, i: number) => `${i + 1}. ${g}`).join('\n')}
-
+${gaps.map((g: string, i: number) => `${i + 1}. ${g}`).join('\n')}` : ''}
+${recommendations.length > 0 ? `
 ## Recommendations:
-${recommendations.map((r: string, i: number) => `${i + 1}. ${r}`).join('\n')}
+${recommendations.map((r: string, i: number) => `${i + 1}. ${r}`).join('\n')}` : ''}
+${ambiguityRisks.length > 0 ? `
+## Ambiguity Risks:
+${ambiguityRisks.map((r: string, i: number) => `${i + 1}. ${r}`).join('\n')}` : ''}
 ${previousAnswersSummary ? `
 ## Previous Cycle Answers (DO NOT re-ask these - they are already captured)
 ${previousAnswersSummary}
 ` : ''}
 ## Your Task
-Generate 2-3 targeted follow-up questions for EACH critical gap.
+The intent capture score is ${intentScore}%. Generate 3-5 follow-up questions to close the remaining ${100 - intentScore}% gap.
+Focus on areas where answers are vague, incomplete, or where important details are missing.
 
 MANDATORY REQUIREMENTS:
 1. Every question MUST have a "featureKey" field matching one of the feature keys listed above
