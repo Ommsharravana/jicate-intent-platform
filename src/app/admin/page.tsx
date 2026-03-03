@@ -4545,7 +4545,7 @@ export default function AdminDashboard() {
                         Re-analyze
                       </Button>
                       <span className="text-xs text-gray-400 self-center">
-                        Analyzed {new Date(learningsResult.submittedAt).toLocaleDateString()}
+                        Analyzed {(() => { const d = new Date(learningsResult.submittedAt); return isNaN(d.getTime()) ? 'recently' : d.toLocaleDateString(); })()}
                       </span>
                     </div>
                   </div>
