@@ -468,6 +468,10 @@ const INTEGRATION_PATTERNS: {
   { pattern: /google.?calendar/i, service: 'Google Calendar', category: 'Calendar',
     envVars: [{ key: 'GOOGLE_CLIENT_ID', description: 'Google OAuth client ID' }, { key: 'GOOGLE_CLIENT_SECRET', description: 'Google OAuth client secret' }],
     instructions: 'Use googleapis SDK with OAuth2. Create CalendarService with: createEvent(), listEvents(), updateEvent(), deleteEvent(). Implement OAuth2 flow for user consent. Handle token refresh automatically. Support recurring events.' },
+  // OTP (when spec mentions OTP but not a specific provider)
+  { pattern: /\botp\b|one.?time.?password|phone.?verification|mobile.?verification/i, service: 'OTP/SMS Service', category: 'SMS/OTP',
+    envVars: [{ key: 'SMS_API_KEY', description: 'SMS/OTP service API key' }, { key: 'SMS_SENDER_ID', description: 'SMS sender ID' }],
+    instructions: 'Use MSG91 (India) or Twilio (global) for OTP. Create OTPService with: sendOTP(), verifyOTP(), resendOTP(). Implement rate limiting (max 3 resends per session). OTP validity: 5 minutes. Use numeric 6-digit codes. Handle delivery failures with retry and alternate channel fallback.' },
   // Social Login
   { pattern: /google.?login|google.?auth|google.?oauth|sign.?in.?with.?google/i, service: 'Google OAuth', category: 'Authentication',
     envVars: [{ key: 'GOOGLE_CLIENT_ID', description: 'Google OAuth client ID' }, { key: 'GOOGLE_CLIENT_SECRET', description: 'Google OAuth client secret' }],
