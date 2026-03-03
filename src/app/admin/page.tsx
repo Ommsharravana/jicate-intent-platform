@@ -474,7 +474,7 @@ const INTEGRATION_PATTERNS: {
     instructions: 'Use Supabase Auth with Google provider or next-auth. Configure OAuth consent screen in Google Cloud Console. Request minimal scopes (email, profile). Handle account linking for existing email users.' },
 ];
 
-function detectIntegrations(specsJson: string, brief: string): DetectedIntegration[] {
+function detectIntegrations(specsJson: string, brief: string, resolvedTechDecisions?: TechDecisions): DetectedIntegration[] {
   const detected: DetectedIntegration[] = [];
   const seenServices = new Set<string>();
 
@@ -498,6 +498,7 @@ function detectIntegrations(specsJson: string, brief: string): DetectedIntegrati
     }
   } catch { /* ignore parse errors */ }
 
+  // Pattern-based detection from spec text
   for (const pat of INTEGRATION_PATTERNS) {
     if (pat.pattern.test(allText) && !seenServices.has(pat.service)) {
       seenServices.add(pat.service);
@@ -507,6 +508,28 @@ function detectIntegrations(specsJson: string, brief: string): DetectedIntegrati
         envVars: pat.envVars,
         instructions: pat.instructions,
       });
+    }
+  }
+
+  // Also inject integrations from resolved tech decisions (smart defaults)
+  // This catches cases where spec says "payment" but not "Razorpay" specifically
+  if (resolvedTechDecisions) {
+    const paymentVal = resolvedTechDecisions.paymentProvider.toLowerCase();
+    if (paymentVal.includes('razorpay') && !seenServices.has('Razorpay')) {
+      const razorpay = INTEGRATION_PATTERNS.find(p => p.service === 'Razorpay');
+      if (razorpay) { seenServices.add('Razorpay'); detected.unshift({ service: razorpay.service, category: razorpay.category, envVars: razorpay.envVars, instructions: razorpay.instructions }); }
+    }
+    if (paymentVal.includes('stripe') && !seenServices.has('Stripe')) {
+      const stripe = INTEGRATION_PATTERNS.find(p => p.service === 'Stripe');
+      if (stripe) { seenServices.add('Stripe'); detected.unshift({ service: stripe.service, category: stripe.category, envVars: stripe.envVars, instructions: stripe.instructions }); }
+    }
+    // If OTP auth is resolved but no SMS provider detected, add the appropriate one
+    if (resolvedTechDecisions.authMethod.toLowerCase().includes('otp') && !seenServices.has('MSG91') && !seenServices.has('Twilio')) {
+      const isIndia = /india|₹|rupee|inr|upi|aadhaar|tamil|hindi|jkkn/i.test(brief);
+      const smsProvider = isIndia
+        ? INTEGRATION_PATTERNS.find(p => p.service === 'MSG91')
+        : INTEGRATION_PATTERNS.find(p => p.service === 'Twilio');
+      if (smsProvider) { seenServices.add(smsProvider.service); detected.push({ service: smsProvider.service, category: smsProvider.category, envVars: smsProvider.envVars, instructions: smsProvider.instructions }); }
     }
   }
 
