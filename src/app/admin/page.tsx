@@ -255,11 +255,6 @@ const TERRITORY_NAMES: Record<string, string> = {
   success: 'Success Criteria',
 };
 
-// All territories including solution-level ones
-const ALL_TERRITORY_NAMES: Record<string, string> = {
-  ...TERRITORY_NAMES,
-  tech_decisions: 'Tech Decisions',
-};
 
 // --- Tech Decision Extraction & Smart Defaults ---
 
