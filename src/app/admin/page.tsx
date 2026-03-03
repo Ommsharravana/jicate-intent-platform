@@ -610,13 +610,7 @@ MQ7 answers define how modules talk to each other. Implement a shared AI event b
 - Example: Academic AI flags at-risk student → Parent Portal AI notifies guardian
 Build this as a real message queue or event system, not hardcoded function calls.
 
-## STACK
-
-- Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui
-- Supabase (PostgreSQL + Auth + RLS)
-- Vercel deployment (or self-hosted for large institutions)
-- AI event bus: Supabase Realtime or a lightweight pub/sub
-
+${techSection}
 ## BUILD ORDER
 
 1. Shared infrastructure (auth, DB schema, navigation shell, AI event bus)
