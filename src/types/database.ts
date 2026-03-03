@@ -412,6 +412,7 @@ export interface Solution {
   institution_config?: InstitutionConfig | null; // For edu-erp-* templates
   force_agentic?: boolean; // Force agentic interview questions for generic/service templates
   pricing_estimate?: PricingEstimate | null; // Customer pricing calculated from AI dev cost
+  build_learnings?: BuildLearnings | null; // Learnings from ASSUMPTIONS.md analysis
   created_at: string;
   agency?: Agency;
   // Service type fields
