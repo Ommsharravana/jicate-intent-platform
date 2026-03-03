@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL } from '@/types/database';
+import { detectProjectDomain, getDomainPromptFragment } from '@/lib/build-prompt-utils';
 
 // Sanitize text input to prevent XSS (mirrors server-side sanitization)
 function sanitizeText(text: string): string {
