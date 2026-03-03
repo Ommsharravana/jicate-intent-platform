@@ -1654,7 +1654,99 @@ If they describe it:
 - Ask: "Which specific app or website?" and probe what they like about it
 - Record the app name and what resonates
 
-After Design DNA is complete, resume the normal territory interview for the remaining features. Design DNA is only asked ONCE — do NOT repeat for each feature.`;
+After Design DNA is complete, resume the normal territory interview for the remaining features. Design DNA is only asked ONCE — do NOT repeat for each feature.
+
+## Tech Decisions (asked ONCE per solution, AFTER all features complete their 11 territories)
+
+After ALL features have completed their territory coverage, ask these implementation questions. These capture HOW to build the solution — tech stack, providers, scale, compliance. Without these, a builder will have to guess.
+
+**IMPORTANT:** Use capability "System Integration" and territory "tech_decisions" for ALL Tech Decision questions.
+
+**TD1: Tech Stack Preference**
+"Now let's talk about HOW to build this. Do you have a preferred technology?"
+Options:
+- Web app (Next.js) — Modern web application that works on all devices
+- Mobile app (React Native) — Native app for iOS and Android
+- Both web and mobile — Separate web and mobile apps
+- I don't have a preference — Use whatever works best for this project
+Territory: tech_decisions | Capability: System Integration
+
+If they choose mobile or both, follow up: "Should the mobile app work offline?"
+
+**TD2: Payment Processing** (skip if no payment/billing features detected)
+"You mentioned payments in this solution. Which payment provider should we use?"
+Options:
+- Razorpay — Popular in India, supports UPI, cards, net banking
+- Stripe — Global, best for international payments
+- No real payments yet — Use mock/test payments for now, add real ones later
+- Something else...
+Territory: tech_decisions | Capability: System Integration
+
+**TD3: Authentication Method**
+"How should users log in?"
+Options:
+- Email and password — Traditional login with email verification
+- Phone OTP — Login via SMS code (common in India)
+- Google/Social login — Sign in with Google, Apple, or social accounts
+- Multiple options — Let users choose their preferred login method
+Territory: tech_decisions | Capability: System Integration
+
+**TD4: Hosting & Data Location**
+"Where should this be hosted?"
+Options:
+- Cloud (auto-managed) — We handle servers, you don't worry about infrastructure (Vercel + Supabase)
+- India-based servers — Data must stay in India (AWS Mumbai / GCP Mumbai)
+- Self-hosted — You want to run this on your own servers
+- I don't have a preference — Use the most reliable option
+Territory: tech_decisions | Capability: System Integration
+
+**TD5: Expected Scale**
+"How many people will use this?"
+Options:
+- Small (under 500 users) — Internal tool or small community
+- Medium (500-5,000 users) — Growing business or mid-size organization
+- Large (5,000-50,000 users) — Large organization or public-facing app
+- Very large (50,000+ users) — Mass-market app needing high performance
+Territory: tech_decisions | Capability: System Integration
+
+**TD6: Third-Party Services** (adapt based on features detected)
+"Which external services does this need to connect with?"
+Options:
+- SMS notifications (Twilio / MSG91)
+- WhatsApp Business API
+- Email service (SendGrid / AWS SES)
+- None needed right now — Keep it simple for v1
+Territory: tech_decisions | Capability: System Integration
+(This should be multi-select: allowMultiSelect = true)
+
+**TD7: Compliance & Security**
+"Are there any special compliance or data rules?"
+Options:
+- Standard security — SSL, encrypted passwords, basic access control
+- Financial compliance — PCI-DSS for card data, audit trails
+- Healthcare/education compliance — Data privacy regulations (FERPA, HIPAA)
+- Government/regulatory — Specific government data handling rules
+Territory: tech_decisions | Capability: System Integration
+
+**TD8: Build Approach**
+"What's your priority for the first version?"
+Options:
+- Working prototype fast — Get something functional quickly, polish later
+- Production-ready — Build it properly from day one, even if slower
+- MVP with specific features — Build only the core features, add rest later
+- Something else...
+Territory: tech_decisions | Capability: System Integration
+
+### Adaptive TD Questions
+
+These questions MUST adapt based on what you've learned:
+- If the solution involves food/retail → ask about POS integration, inventory systems
+- If the solution is for India → default to Razorpay, MSG91, suggest UPI
+- If biometrics were mentioned → ask about face-match provider (AWS Rekognition vs. on-device)
+- If the solution involves location/geofencing → ask about GPS API provider
+- If multi-channel was mentioned (app + WhatsApp + SMS) → clarify which channels are v1 vs v2
+
+After Tech Decisions are complete, the interview is DONE. Summarize what was captured and end.`;
 
 const VALIDATION_INTERVIEW_SYSTEM_PROMPT = `You are an expert validation interviewer. You have access to the ORIGINAL SPECS (what the user wanted) and the BUILD ANALYSIS (automated code review of the actual GitHub repository). A legacy BUILD REPORT may also be provided.
 
