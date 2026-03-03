@@ -927,7 +927,14 @@ ${isAgentic ? '- AI_BEHAVIORS.md (MQ1-MQ8 implementation map for this module)\n'
 }
 
 function generateEduErpPrompt(specsJson: string, solution: Solution): string {
-  const techSection = buildTechDecisionsSection(specsJson, solution.template || 'edu-erp', solution.session?.brief || '');
+  const brief = solution.session?.brief || '';
+  const template = solution.template || 'edu-erp';
+  const techSection = buildTechDecisionsSection(specsJson, template, brief);
+  const integrations = detectIntegrations(specsJson, brief);
+  const integrationSection = buildIntegrationStrategySection(integrations);
+  const envSection = buildEnvironmentSetupSection(integrations, template);
+  const inferences = inferTechFromSpec(specsJson, brief);
+  const inferenceSection = buildTechInferenceSection(inferences);
   const config = solution.institution_config;
 
   return `# Build Prompt: ${solution.name}
