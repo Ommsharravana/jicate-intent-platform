@@ -316,9 +316,7 @@ function getSmartDefaults(template: string, brief: string): TechDecisions {
   const hasMessaging = /whatsapp|sms|notification|alert|message/i.test(brief);
 
   return {
-    techStack: template.startsWith('myjkkn-') || template.startsWith('edu-erp-')
-      ? 'Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui'
-      : 'Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui',
+    techStack: 'Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui',
     paymentProvider: !hasPayments ? 'None needed'
       : isIndia ? 'Razorpay (UPI, cards, net banking — India-optimized)'
       : 'Stripe (global payments)',
