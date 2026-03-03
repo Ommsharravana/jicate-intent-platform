@@ -331,12 +331,10 @@ function getSmartDefaults(template: string, brief: string): TechDecisions {
   };
 }
 
-function buildTechDecisionsSection(specsJson: string, template: string, brief: string): string {
+function resolveTechDecisions(specsJson: string, template: string, brief: string): TechDecisions {
   const extracted = extractTechDecisions(specsJson);
   const defaults = getSmartDefaults(template, brief);
-
-  // Merge: extracted answers override smart defaults
-  const resolved: TechDecisions = {
+  return {
     techStack: extracted.techStack || defaults.techStack,
     paymentProvider: extracted.paymentProvider || defaults.paymentProvider,
     authMethod: extracted.authMethod || defaults.authMethod,
@@ -346,10 +344,10 @@ function buildTechDecisionsSection(specsJson: string, template: string, brief: s
     compliance: extracted.compliance || defaults.compliance,
     buildApproach: extracted.buildApproach || defaults.buildApproach,
   };
+}
 
-  const hasClientInput = Object.keys(extracted).length > 0;
-
-  let section = `\n## TECH DECISIONS${hasClientInput ? '' : ' (Smart Defaults — client did not specify)'}
+function buildTechDecisionsSection(resolved: TechDecisions, hasClientInput: boolean): string {
+  return `\n## TECH DECISIONS${hasClientInput ? '' : ' (Smart Defaults — client did not specify)'}
 
 These implementation decisions were ${hasClientInput ? 'captured during the interview' : 'auto-determined based on the project brief'}. ${!hasClientInput ? 'Override any that don\'t fit in ASSUMPTIONS.md.' : ''}
 
@@ -364,8 +362,6 @@ These implementation decisions were ${hasClientInput ? 'captured during the inte
 | Compliance | ${resolved.compliance} |
 | Build Approach | ${resolved.buildApproach} |
 `;
-
-  return section;
 }
 
 // --- Integration Strategy: detect third-party services from spec and add production integration instructions ---
