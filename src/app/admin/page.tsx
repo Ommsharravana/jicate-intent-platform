@@ -4519,7 +4519,7 @@ export default function AdminDashboard() {
                               learning.category === 'inference_gap' ? 'bg-amber-100 text-amber-700' :
                               'bg-gray-100 text-gray-600'
                             }`}>
-                              {learning.category.replace('_', ' ')}
+                              {learning.category.replace(/_/g, ' ')}
                             </span>
                           </div>
                           <p className="text-sm font-medium">{learning.assumption}</p>
