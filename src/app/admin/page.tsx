@@ -370,10 +370,11 @@ These implementation decisions were ${hasClientInput ? 'captured during the inte
 // --- Build Prompt Generators (aligned with FST Gap-Closure Playbook) ---
 
 function generateSingleAppPrompt(specsJson: string, solution: Solution): string {
+  const techSection = buildTechDecisionsSection(specsJson, solution.template || 'generic', solution.brief || '');
   return `# Build Prompt: ${solution.name}
 
 Read the following specs.json. This is a structured requirements specification
-generated from a deep user intent interview covering 11 territories.
+generated from a deep user intent interview covering 11 territories + tech decisions.
 
 \`\`\`json
 ${specsJson}
