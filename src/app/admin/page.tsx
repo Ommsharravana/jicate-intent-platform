@@ -1973,6 +1973,7 @@ export default function AdminDashboard() {
     setSelectedSolution(solution);
     setLearningsInput('');
     setLearningsResult(null);
+    setLearningsLoading(false);
     // Load existing learnings
     try {
       const res = await fetch(`/api/admin/solutions/${solution.id}/build-learnings`);
