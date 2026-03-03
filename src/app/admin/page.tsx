@@ -441,6 +441,7 @@ and role-based access control (roleAccessMatrix). If absent, derive these from t
 }
 
 function generateMyJKKNPrompt(specsJson: string, solution: Solution): string {
+  const techSection = buildTechDecisionsSection(specsJson, solution.template || 'myjkkn-module', solution.brief || '');
   const isAgentic = solution.template?.includes('-agentic');
   const isAiAssisted = solution.template?.includes('-ai-assisted');
   const archType = solution.template?.includes('-standalone') ? 'standalone' :
