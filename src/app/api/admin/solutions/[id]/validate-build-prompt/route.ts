@@ -110,13 +110,21 @@ Return ONLY the JSON array, no markdown wrapping.`;
 
     let gaps;
     try {
-      const jsonStr = responseText.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+      // Robust JSON extraction: strip markdown fences and find JSON boundaries
+      let jsonStr = responseText.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+      // If still not valid JSON, try to find the first [ and last ]
+      if (!jsonStr.startsWith('[') && !jsonStr.startsWith('{')) {
+        const start = jsonStr.indexOf('[');
+        const end = jsonStr.lastIndexOf(']');
+        if (start !== -1 && end !== -1) {
+          jsonStr = jsonStr.substring(start, end + 1);
+        }
+      }
       gaps = JSON.parse(jsonStr);
     } catch {
       console.error('Failed to parse validation response:', responseText.substring(0, 500));
       return NextResponse.json({
         error: 'AI returned invalid JSON. Try again.',
-        raw: responseText.substring(0, 500),
       }, { status: 500 });
     }
 
@@ -126,16 +134,28 @@ Return ONLY the JSON array, no markdown wrapping.`;
       }, { status: 500 });
     }
 
+    // Filter out malformed gap objects — require at minimum id, title, severity
+    const validGaps = gaps.filter(g =>
+      g && typeof g === 'object' &&
+      typeof g.id === 'string' &&
+      typeof g.title === 'string'
+    ).map(g => ({
+      ...g,
+      severity: g.severity || 'minor',
+      category: g.category || 'assumption',
+      suggestedDefault: g.suggestedDefault || 'Use your best judgment',
+    }));
+
     return NextResponse.json({
       success: true,
-      gaps,
+      gaps: validGaps,
       cost: { inputTokens, outputTokens, totalCost: cost },
     });
 
   } catch (error) {
     console.error('Validate build prompt error:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
+      { error: 'Internal server error' },
       { status: 500 }
     );
   }
