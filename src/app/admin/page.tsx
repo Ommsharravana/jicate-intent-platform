@@ -780,8 +780,10 @@ ${inf.recommendation}
 function generateSingleAppPrompt(specsJson: string, solution: Solution): string {
   const brief = solution.session?.brief || '';
   const template = solution.template || 'generic';
-  const techSection = buildTechDecisionsSection(specsJson, template, brief);
-  const integrations = detectIntegrations(specsJson, brief);
+  const resolved = resolveTechDecisions(specsJson, template, brief);
+  const hasClientInput = Object.keys(extractTechDecisions(specsJson)).length > 0;
+  const techSection = buildTechDecisionsSection(resolved, hasClientInput);
+  const integrations = detectIntegrations(specsJson, brief, resolved);
   const integrationSection = buildIntegrationStrategySection(integrations);
   const envSection = buildEnvironmentSetupSection(integrations, template);
   const inferences = inferTechFromSpec(specsJson, brief);
