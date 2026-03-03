@@ -4,6 +4,9 @@ import { getSolutionById, saveValidationCost } from '@/lib/db';
 import { getServerSession, hasFullAccess } from '@/lib/auth';
 import Anthropic from '@anthropic-ai/sdk';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_BUILD_PROMPT_LENGTH = 100_000;
+
 // POST /api/admin/solutions/[id]/validate-build-prompt
 export async function POST(
   request: Request,
@@ -12,6 +15,10 @@ export async function POST(
   const { id } = await params;
 
   try {
+    if (!UUID_REGEX.test(id)) {
+      return NextResponse.json({ error: 'Invalid solution ID' }, { status: 400 });
+    }
+
     // Auth check
     const session = await getServerSession();
     if (!session || !hasFullAccess(session)) {
@@ -23,11 +30,20 @@ export async function POST(
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
     }
 
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
     const { buildPrompt } = body;
 
     if (!buildPrompt || typeof buildPrompt !== 'string') {
       return NextResponse.json({ error: 'buildPrompt is required' }, { status: 400 });
+    }
+
+    if (buildPrompt.length > MAX_BUILD_PROMPT_LENGTH) {
+      return NextResponse.json({ error: `Build prompt too long. Maximum ${MAX_BUILD_PROMPT_LENGTH.toLocaleString()} characters allowed.` }, { status: 400 });
     }
 
     const prompt = `You are Claude Code, about to build software from the build prompt below.
