@@ -1221,6 +1221,10 @@ function generateMyJKKNPrompt(specsJson: string, solution: Solution): string {
   const envSection = buildEnvironmentSetupSection(integrations, template);
   const inferences = inferTechFromSpec(specsJson, brief);
   const inferenceSection = buildTechInferenceSection(inferences);
+  const pageInventory = synthesizePageInventory(specsJson);
+  const entityLifecycles = synthesizeEntityLifecycles(specsJson);
+  const authFlows = synthesizeAuthFlows(specsJson, resolved);
+  const notificationMap = synthesizeNotificationMap(specsJson);
   const isAgentic = solution.template?.includes('-agentic');
   const isAiAssisted = solution.template?.includes('-ai-assisted');
   const archType = solution.template?.includes('-standalone') ? 'standalone' :
