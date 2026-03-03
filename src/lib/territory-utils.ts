@@ -65,4 +65,5 @@ export const TERRITORY_DISPLAY_NAMES: Record<string, string> = {
   what_they_see: 'UI/Data Display',
   connections: 'External Connections',
   success: 'Success Criteria',
+  tech_decisions: 'Tech Decisions',
 };
