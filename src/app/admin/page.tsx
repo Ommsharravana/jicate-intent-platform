@@ -752,7 +752,14 @@ ${inf.recommendation}
 // --- Build Prompt Generators (aligned with FST Gap-Closure Playbook) ---
 
 function generateSingleAppPrompt(specsJson: string, solution: Solution): string {
-  const techSection = buildTechDecisionsSection(specsJson, solution.template || 'generic', solution.session?.brief || '');
+  const brief = solution.session?.brief || '';
+  const template = solution.template || 'generic';
+  const techSection = buildTechDecisionsSection(specsJson, template, brief);
+  const integrations = detectIntegrations(specsJson, brief);
+  const integrationSection = buildIntegrationStrategySection(integrations);
+  const envSection = buildEnvironmentSetupSection(integrations, template);
+  const inferences = inferTechFromSpec(specsJson, brief);
+  const inferenceSection = buildTechInferenceSection(inferences);
   return `# Build Prompt: ${solution.name}
 
 Read the following specs.json. This is a structured requirements specification
