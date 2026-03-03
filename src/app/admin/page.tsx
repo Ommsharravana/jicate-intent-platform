@@ -415,12 +415,7 @@ and in edge_cases/connections territories for AI-related Q&A). If yes:
   connections (MQ6 Tool Access, MQ7 Cross-Module, MQ8 Override)
 - Implement AI behaviors as first-class features, not afterthoughts.
 
-## DEFAULT STACK
-
-- Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui
-- Supabase (PostgreSQL + Auth + RLS)
-- Vercel deployment
-
+${techSection}
 ## PRIORITY ORDER
 
 Answers may be prefixed with confidence labels: [MUST HAVE], [NICE TO HAVE], or [NOT SURE].
