@@ -860,8 +860,10 @@ and role-based access control (roleAccessMatrix). If absent, derive these from t
 function generateMyJKKNPrompt(specsJson: string, solution: Solution): string {
   const brief = solution.session?.brief || '';
   const template = solution.template || 'myjkkn-module';
-  const techSection = buildTechDecisionsSection(specsJson, template, brief);
-  const integrations = detectIntegrations(specsJson, brief);
+  const resolved = resolveTechDecisions(specsJson, template, brief);
+  const hasClientInput = Object.keys(extractTechDecisions(specsJson)).length > 0;
+  const techSection = buildTechDecisionsSection(resolved, hasClientInput);
+  const integrations = detectIntegrations(specsJson, brief, resolved);
   const integrationSection = buildIntegrationStrategySection(integrations);
   const envSection = buildEnvironmentSetupSection(integrations, template);
   const inferences = inferTechFromSpec(specsJson, brief);
