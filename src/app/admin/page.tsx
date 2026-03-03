@@ -368,6 +368,387 @@ These implementation decisions were ${hasClientInput ? 'captured during the inte
   return section;
 }
 
+// --- Integration Strategy: detect third-party services from spec and add production integration instructions ---
+
+interface DetectedIntegration {
+  service: string;
+  category: string;
+  envVars: { key: string; description: string }[];
+  instructions: string;
+}
+
+const INTEGRATION_PATTERNS: {
+  pattern: RegExp;
+  service: string;
+  category: string;
+  envVars: { key: string; description: string }[];
+  instructions: string;
+}[] = [
+  // Payments
+  { pattern: /razorpay/i, service: 'Razorpay', category: 'Payments',
+    envVars: [{ key: 'RAZORPAY_KEY_ID', description: 'Razorpay API Key ID' }, { key: 'RAZORPAY_KEY_SECRET', description: 'Razorpay API Secret' }, { key: 'RAZORPAY_WEBHOOK_SECRET', description: 'Razorpay webhook signature verification secret' }],
+    instructions: 'Use Razorpay Node SDK (@razorpay/razorpay). Create PaymentService with: createOrder(), verifyPayment(), handleWebhook(), refund(). Implement webhook endpoint for payment.captured, payment.failed, refund.processed events. Use test mode keys for development. Handle UPI, cards, net banking, wallets.' },
+  { pattern: /stripe/i, service: 'Stripe', category: 'Payments',
+    envVars: [{ key: 'STRIPE_SECRET_KEY', description: 'Stripe secret key' }, { key: 'STRIPE_PUBLISHABLE_KEY', description: 'Stripe publishable key (client-side)' }, { key: 'STRIPE_WEBHOOK_SECRET', description: 'Stripe webhook endpoint secret' }],
+    instructions: 'Use Stripe Node SDK (stripe). Create PaymentService with: createPaymentIntent(), createCheckoutSession(), handleWebhook(), refund(). Implement webhook endpoint for checkout.session.completed, payment_intent.succeeded, payment_intent.payment_failed. Use test mode keys for development.' },
+  { pattern: /\bupi\b/i, service: 'UPI Payments', category: 'Payments',
+    envVars: [{ key: 'UPI_GATEWAY_KEY', description: 'UPI payment gateway API key (via Razorpay/PhonePe/Paytm)' }],
+    instructions: 'UPI is typically handled through Razorpay, PhonePe, or Paytm payment gateways. Create UPI-specific payment flow: generate UPI intent link, QR code display, payment status polling. Handle UPI collect request and VPA validation.' },
+  // SMS & Messaging
+  { pattern: /msg91/i, service: 'MSG91', category: 'SMS/OTP',
+    envVars: [{ key: 'MSG91_AUTH_KEY', description: 'MSG91 authentication key' }, { key: 'MSG91_SENDER_ID', description: 'MSG91 sender ID (6 chars)' }, { key: 'MSG91_TEMPLATE_ID', description: 'MSG91 DLT-approved template ID' }],
+    instructions: 'Use MSG91 REST API for OTP and transactional SMS. Create SMSService with: sendOTP(), verifyOTP(), sendTransactional(). India requires DLT registration — templates must be pre-approved. Use MSG91 SendOTP widget for frontend OTP flows.' },
+  { pattern: /twilio/i, service: 'Twilio', category: 'SMS/OTP',
+    envVars: [{ key: 'TWILIO_ACCOUNT_SID', description: 'Twilio Account SID' }, { key: 'TWILIO_AUTH_TOKEN', description: 'Twilio Auth Token' }, { key: 'TWILIO_PHONE_NUMBER', description: 'Twilio phone number for sending' }],
+    instructions: 'Use Twilio Node SDK (twilio). Create SMSService with: sendSMS(), sendOTP() via Twilio Verify API, verifyOTP(). Handle delivery status callbacks.' },
+  { pattern: /whatsapp/i, service: 'WhatsApp Business API', category: 'Messaging',
+    envVars: [{ key: 'WHATSAPP_API_TOKEN', description: 'WhatsApp Business API token' }, { key: 'WHATSAPP_PHONE_NUMBER_ID', description: 'WhatsApp Business phone number ID' }, { key: 'WHATSAPP_WEBHOOK_VERIFY_TOKEN', description: 'Webhook verification token' }],
+    instructions: 'Use WhatsApp Cloud API (Meta Business Platform). Create WhatsAppService with: sendTemplate(), sendText(), sendMedia(), handleWebhook(). Templates must be pre-approved by Meta. Implement webhook for incoming messages and delivery receipts. Use test phone number for development.' },
+  // Identity & KYC
+  { pattern: /aadhaar|uidai/i, service: 'Aadhaar/UIDAI', category: 'Identity Verification',
+    envVars: [{ key: 'UIDAI_API_KEY', description: 'UIDAI/DigiLocker API key for Aadhaar verification' }, { key: 'UIDAI_API_SECRET', description: 'UIDAI API secret' }],
+    instructions: 'Use UIDAI Sandbox API for development, production API for live. Create AadhaarService with: initiateVerification(), verifyOTP(), fetchDemographics(). Use DigiLocker API for document-based verification. NEVER store raw Aadhaar numbers — store only last 4 digits + verification status. Comply with UIDAI guidelines on data retention.' },
+  { pattern: /face.?match|facial.?recognition|face.?verif/i, service: 'Face Match/Recognition', category: 'Biometrics',
+    envVars: [{ key: 'FACE_MATCH_API_KEY', description: 'Face match API key (e.g., AWS Rekognition, Azure Face, or IDfy)' }, { key: 'FACE_MATCH_ENDPOINT', description: 'Face match API endpoint URL' }],
+    instructions: 'Create FaceMatchService with: captureImage() (via browser camera API), compareFaces(), livenessCheck(). Use cloud provider (AWS Rekognition, Azure Face API) or India-specific (IDfy, HyperVerge). Implement liveness detection to prevent photo spoofing. Store face embeddings, not raw images. Handle poor lighting, camera permission denial gracefully.' },
+  { pattern: /fingerprint|biometric(?!.*face)/i, service: 'Fingerprint/Biometric', category: 'Biometrics',
+    envVars: [{ key: 'BIOMETRIC_DEVICE_SDK', description: 'Biometric device SDK endpoint (e.g., MorphoSmart, Suprema)' }],
+    instructions: 'Fingerprint capture requires hardware SDK integration. Create BiometricService with: initDevice(), captureFingerprint(), matchFingerprint(). For web: use WebAuthn API for passkey-based biometrics. For hardware scanners: integrate via device-specific SDK. Store templates (not raw prints).' },
+  // Location
+  { pattern: /geofenc|geo.?fenc/i, service: 'Geofencing', category: 'Location',
+    envVars: [{ key: 'GOOGLE_MAPS_API_KEY', description: 'Google Maps API key for geofencing/geocoding' }],
+    instructions: 'Use browser Geolocation API for position capture. Create GeofenceService with: getCurrentPosition(), isWithinFence(), calculateDistance(). Define geofences as center point + radius in database. Use Haversine formula for distance calculation. Handle GPS permission denial, low accuracy, and indoor positioning limitations.' },
+  { pattern: /google.?maps|maps.?api|geocod/i, service: 'Google Maps', category: 'Location',
+    envVars: [{ key: 'GOOGLE_MAPS_API_KEY', description: 'Google Maps Platform API key' }],
+    instructions: 'Use @googlemaps/js-api-loader for frontend maps. Create LocationService with: geocode(), reverseGeocode(), calculateRoute(), displayMap(). Enable only needed APIs (Maps JavaScript, Geocoding, Directions) to minimize cost. Restrict API key to your domains.' },
+  // Email
+  { pattern: /sendgrid/i, service: 'SendGrid', category: 'Email',
+    envVars: [{ key: 'SENDGRID_API_KEY', description: 'SendGrid API key' }, { key: 'SENDGRID_FROM_EMAIL', description: 'Verified sender email address' }],
+    instructions: 'Use @sendgrid/mail SDK. Create EmailService with: sendTransactional(), sendTemplate(), sendBulk(). Set up email templates in SendGrid dashboard. Implement bounce/complaint webhook handlers. Use dynamic templates for personalized emails.' },
+  { pattern: /mailgun/i, service: 'Mailgun', category: 'Email',
+    envVars: [{ key: 'MAILGUN_API_KEY', description: 'Mailgun API key' }, { key: 'MAILGUN_DOMAIN', description: 'Mailgun sending domain' }],
+    instructions: 'Use mailgun.js SDK. Create EmailService with: sendTransactional(), sendTemplate(), sendBulk(). Configure sending domain DNS records. Handle webhooks for delivery events.' },
+  // Storage
+  { pattern: /\bs3\b|aws.?s3|amazon.?s3/i, service: 'AWS S3', category: 'Storage',
+    envVars: [{ key: 'AWS_ACCESS_KEY_ID', description: 'AWS access key' }, { key: 'AWS_SECRET_ACCESS_KEY', description: 'AWS secret key' }, { key: 'AWS_S3_BUCKET', description: 'S3 bucket name' }, { key: 'AWS_REGION', description: 'AWS region (e.g., ap-south-1)' }],
+    instructions: 'Use @aws-sdk/client-s3 + @aws-sdk/s3-request-presigner. Create StorageService with: uploadFile() via presigned URLs (never proxy through server), getSignedUrl(), deleteFile(), listFiles(). Set CORS on bucket. Use presigned URLs for both upload and download.' },
+  { pattern: /cloudinary/i, service: 'Cloudinary', category: 'Storage/Media',
+    envVars: [{ key: 'CLOUDINARY_CLOUD_NAME', description: 'Cloudinary cloud name' }, { key: 'CLOUDINARY_API_KEY', description: 'Cloudinary API key' }, { key: 'CLOUDINARY_API_SECRET', description: 'Cloudinary API secret' }],
+    instructions: 'Use cloudinary SDK. Create MediaService with: uploadImage(), uploadVideo(), transform(), getOptimizedUrl(). Use upload presets for client-side uploads. Leverage automatic format/quality optimization.' },
+  // Push Notifications
+  { pattern: /push.?notif|firebase.?cloud|fcm/i, service: 'Firebase Cloud Messaging', category: 'Push Notifications',
+    envVars: [{ key: 'FIREBASE_PROJECT_ID', description: 'Firebase project ID' }, { key: 'FIREBASE_SERVICE_ACCOUNT', description: 'Firebase service account JSON (base64 encoded)' }],
+    instructions: 'Use firebase-admin SDK. Create PushNotificationService with: sendToDevice(), sendToTopic(), subscribeToTopic(). Register service worker for web push. Store FCM tokens per user device. Handle token refresh.' },
+  // Video
+  { pattern: /zoom/i, service: 'Zoom', category: 'Video Conferencing',
+    envVars: [{ key: 'ZOOM_CLIENT_ID', description: 'Zoom OAuth app client ID' }, { key: 'ZOOM_CLIENT_SECRET', description: 'Zoom OAuth app client secret' }, { key: 'ZOOM_WEBHOOK_SECRET', description: 'Zoom webhook secret token' }],
+    instructions: 'Use Zoom Server-to-Server OAuth API. Create MeetingService with: createMeeting(), getMeeting(), listRecordings(). Implement webhook for meeting.started, meeting.ended, recording.completed events. Use Zoom SDK for embedded meeting experience.' },
+  { pattern: /webrtc|video.?call|live.?stream/i, service: 'WebRTC/Video', category: 'Video',
+    envVars: [{ key: 'TURN_SERVER_URL', description: 'TURN server URL for WebRTC relay' }, { key: 'TURN_SERVER_USERNAME', description: 'TURN server username' }, { key: 'TURN_SERVER_CREDENTIAL', description: 'TURN server credential' }],
+    instructions: 'Use WebRTC API with a signaling server (WebSocket). Create VideoService with: initiateCall(), joinRoom(), shareScreen(), toggleMedia(). Use Twilio Video, Daily.co, or LiveKit for managed infrastructure. Implement STUN/TURN for NAT traversal.' },
+  // PDF/Export
+  { pattern: /pdf.?generat|generate.?pdf|export.?pdf/i, service: 'PDF Generation', category: 'Document Export',
+    envVars: [],
+    instructions: 'Use @react-pdf/renderer for React-based PDF generation or puppeteer for HTML-to-PDF. Create DocumentService with: generatePDF(), generateInvoice(), generateReport(). For server-side: use puppeteer with headless Chrome. For client-side: use jsPDF or react-pdf.' },
+  // Search
+  { pattern: /algolia/i, service: 'Algolia', category: 'Search',
+    envVars: [{ key: 'ALGOLIA_APP_ID', description: 'Algolia application ID' }, { key: 'ALGOLIA_ADMIN_KEY', description: 'Algolia admin API key (server-side only)' }, { key: 'ALGOLIA_SEARCH_KEY', description: 'Algolia search-only key (client-side)' }],
+    instructions: 'Use algoliasearch SDK. Create SearchService with: indexRecord(), searchRecords(), deleteRecord(). Sync database records to Algolia index via webhooks or cron. Use InstantSearch React components for frontend.' },
+  { pattern: /elasticsearch|elastic.?search/i, service: 'Elasticsearch', category: 'Search',
+    envVars: [{ key: 'ELASTICSEARCH_URL', description: 'Elasticsearch cluster URL' }, { key: 'ELASTICSEARCH_API_KEY', description: 'Elasticsearch API key' }],
+    instructions: 'Use @elastic/elasticsearch SDK. Create SearchService with: indexDocument(), search(), suggest(). Define index mappings for each searchable entity. Implement search-as-you-type with completion suggesters.' },
+  // AI/ML
+  { pattern: /openai|gpt|chatgpt/i, service: 'OpenAI', category: 'AI/ML',
+    envVars: [{ key: 'OPENAI_API_KEY', description: 'OpenAI API key' }],
+    instructions: 'Use openai SDK. Create AIService with: generateCompletion(), generateEmbedding(), moderateContent(). Implement retry logic with exponential backoff. Set max_tokens and temperature per use case. Handle rate limits gracefully.' },
+  { pattern: /claude|anthropic/i, service: 'Anthropic Claude', category: 'AI/ML',
+    envVars: [{ key: 'ANTHROPIC_API_KEY', description: 'Anthropic API key' }],
+    instructions: 'Use @anthropic-ai/sdk. Create AIService with: generateResponse(), analyzeDocument(), summarize(). Use streaming for long responses. Implement system prompts per use case. Handle rate limits with retry logic.' },
+  // Calendar
+  { pattern: /google.?calendar/i, service: 'Google Calendar', category: 'Calendar',
+    envVars: [{ key: 'GOOGLE_CLIENT_ID', description: 'Google OAuth client ID' }, { key: 'GOOGLE_CLIENT_SECRET', description: 'Google OAuth client secret' }],
+    instructions: 'Use googleapis SDK with OAuth2. Create CalendarService with: createEvent(), listEvents(), updateEvent(), deleteEvent(). Implement OAuth2 flow for user consent. Handle token refresh automatically. Support recurring events.' },
+  // Social Login
+  { pattern: /google.?login|google.?auth|google.?oauth|sign.?in.?with.?google/i, service: 'Google OAuth', category: 'Authentication',
+    envVars: [{ key: 'GOOGLE_CLIENT_ID', description: 'Google OAuth client ID' }, { key: 'GOOGLE_CLIENT_SECRET', description: 'Google OAuth client secret' }],
+    instructions: 'Use Supabase Auth with Google provider or next-auth. Configure OAuth consent screen in Google Cloud Console. Request minimal scopes (email, profile). Handle account linking for existing email users.' },
+];
+
+function detectIntegrations(specsJson: string, brief: string): DetectedIntegration[] {
+  const detected: DetectedIntegration[] = [];
+  const seenServices = new Set<string>();
+
+  // Combine brief + all Q&A text for scanning
+  let allText = brief + ' ';
+  try {
+    const specs = JSON.parse(specsJson);
+    if (specs.features) {
+      for (const feature of Object.values(specs.features) as Record<string, unknown>[]) {
+        const territories = feature.territories as Record<string, { questions?: { question?: string; q?: string; answer?: string; a?: string }[] }> | undefined;
+        if (territories) {
+          for (const territory of Object.values(territories)) {
+            if (territory.questions) {
+              for (const qa of territory.questions) {
+                allText += (qa.question || qa.q || '') + ' ' + (qa.answer || qa.a || '') + ' ';
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch { /* ignore parse errors */ }
+
+  for (const pat of INTEGRATION_PATTERNS) {
+    if (pat.pattern.test(allText) && !seenServices.has(pat.service)) {
+      seenServices.add(pat.service);
+      detected.push({
+        service: pat.service,
+        category: pat.category,
+        envVars: pat.envVars,
+        instructions: pat.instructions,
+      });
+    }
+  }
+
+  return detected;
+}
+
+function buildIntegrationStrategySection(integrations: DetectedIntegration[]): string {
+  if (integrations.length === 0) return '';
+
+  let section = `\n## INTEGRATION STRATEGY
+
+The following third-party integrations were detected from the spec. Build production-grade implementations for each:
+
+`;
+  for (const integration of integrations) {
+    section += `### ${integration.service} (${integration.category})
+${integration.instructions}
+
+`;
+  }
+
+  section += `**General integration rules:**
+- Create a dedicated service file for each integration (e.g., \`services/payment.ts\`, \`services/sms.ts\`)
+- Define TypeScript interfaces for all external API responses
+- Implement proper error handling with typed errors and user-friendly messages
+- Add retry logic with exponential backoff for transient failures
+- Use environment variables for ALL API keys and secrets — never hardcode
+- Log API calls for debugging (redact sensitive data)
+- Handle rate limits gracefully with queuing where needed
+`;
+
+  return section;
+}
+
+function buildEnvironmentSetupSection(integrations: DetectedIntegration[], template: string): string {
+  // Collect all env vars from detected integrations + base stack
+  const envVars: { key: string; description: string }[] = [
+    // Base stack (always needed)
+    { key: 'NEXT_PUBLIC_SUPABASE_URL', description: 'Supabase project URL' },
+    { key: 'NEXT_PUBLIC_SUPABASE_ANON_KEY', description: 'Supabase anonymous/public key' },
+    { key: 'SUPABASE_SERVICE_ROLE_KEY', description: 'Supabase service role key (server-side only, NEVER expose to client)' },
+  ];
+
+  if (template.startsWith('edu-erp-') || template.startsWith('myjkkn-')) {
+    envVars.push({ key: 'NEXT_PUBLIC_APP_URL', description: 'Application base URL' });
+  }
+
+  // Add integration-specific env vars
+  const seenKeys = new Set(envVars.map(v => v.key));
+  for (const integration of integrations) {
+    for (const envVar of integration.envVars) {
+      if (!seenKeys.has(envVar.key)) {
+        seenKeys.add(envVar.key);
+        envVars.push(envVar);
+      }
+    }
+  }
+
+  if (envVars.length <= 3 && integrations.length === 0) return ''; // Only base stack, not worth a section
+
+  let section = `\n## ENVIRONMENT SETUP
+
+Create a \`.env.example\` file in the project root with ALL required environment variables.
+The builder MUST set up these credentials before the app will function.
+
+\`\`\`env
+# === Base Stack ===
+${envVars.filter(v => v.key.includes('SUPABASE') || v.key.includes('APP_URL')).map(v => `${v.key}=            # ${v.description}`).join('\n')}
+`;
+
+  // Group remaining by integration category
+  const grouped: Record<string, typeof envVars> = {};
+  for (const integration of integrations) {
+    for (const envVar of integration.envVars) {
+      const cat = integration.category;
+      if (!grouped[cat]) grouped[cat] = [];
+      grouped[cat].push(envVar);
+    }
+  }
+
+  for (const [category, vars] of Object.entries(grouped)) {
+    section += `\n# === ${category} ===\n`;
+    for (const v of vars) {
+      section += `${v.key}=            # ${v.description}\n`;
+    }
+  }
+
+  section += `\`\`\`
+
+**Setup instructions:**
+1. Copy \`.env.example\` to \`.env.local\`
+2. Fill in all required values (get API keys from each service's dashboard)
+3. For development, use test/sandbox keys where available
+4. NEVER commit \`.env.local\` to git — it's already in \`.gitignore\`
+`;
+
+  return section;
+}
+
+// --- Adaptive Tech Inference: scan all Q&A for technology mentions not captured by TD1-TD8 ---
+
+interface TechInference {
+  mention: string;
+  context: string;
+  recommendation: string;
+}
+
+const TECH_INFERENCE_PATTERNS: {
+  pattern: RegExp;
+  mention: string;
+  recommendation: string;
+}[] = [
+  // Data patterns
+  { pattern: /real.?time|live.?update|instant.?notif|live.?feed|real.?time.?sync/i,
+    mention: 'Real-time updates',
+    recommendation: 'Use Supabase Realtime (WebSocket subscriptions) for live data. Subscribe to relevant table changes. Implement optimistic UI updates with rollback on failure.' },
+  { pattern: /offline|no.?internet|without.?network|works.?offline/i,
+    mention: 'Offline support',
+    recommendation: 'Implement service worker with Workbox for offline caching. Use IndexedDB for local data storage. Queue mutations when offline, sync when connection restores. Show clear offline/online indicators.' },
+  { pattern: /bulk.?upload|csv.?import|excel.?import|batch.?import|mass.?upload/i,
+    mention: 'Bulk data import',
+    recommendation: 'Create import service with: parseCSV/parseExcel (use papaparse or xlsx library), validateRows(), batchInsert(). Process in chunks of 100-500 rows. Show progress bar. Handle partial failures with error report.' },
+  { pattern: /export.?csv|export.?excel|download.?report|export.?data/i,
+    mention: 'Data export',
+    recommendation: 'Create ExportService with: toCSV(), toExcel() (use xlsx library), toPDF(). Generate on server for large datasets. Use streaming for files >5MB. Add to relevant list/table views as download button.' },
+  { pattern: /cron|scheduled|recurring.?task|background.?job|periodic/i,
+    mention: 'Scheduled tasks',
+    recommendation: 'Use Vercel Cron Jobs (vercel.json cron config) or Supabase pg_cron for scheduled tasks. Create /api/cron/* endpoints. Implement idempotent job handlers. Log execution results.' },
+  { pattern: /multi.?language|multilingual|i18n|internationali|locali[sz]|translation/i,
+    mention: 'Multi-language/i18n',
+    recommendation: 'Use next-intl or next-i18next for internationalization. Create translation JSON files per locale. Implement language switcher in UI. Store user language preference. Handle RTL layouts if needed.' },
+  { pattern: /dark.?mode|theme.?switch|light.?dark|color.?theme/i,
+    mention: 'Dark mode/theming',
+    recommendation: 'Use next-themes with Tailwind dark mode (class strategy). Store preference in localStorage. Respect system preference as default. Apply dark: variants throughout UI.' },
+  { pattern: /qr.?code|scan.?qr|generate.?qr/i,
+    mention: 'QR code',
+    recommendation: 'Use qrcode library for generation, html5-qrcode for scanning via camera. Create QRService with: generate(), scan(). Handle camera permissions and fallback to manual entry.' },
+  { pattern: /barcode|scan.?barcode/i,
+    mention: 'Barcode scanning',
+    recommendation: 'Use html5-qrcode (supports barcodes too) or quagga2. Create BarcodeService with: scan(), decode(). Handle multiple barcode formats (Code128, EAN, UPC). Provide manual entry fallback.' },
+  { pattern: /two.?factor|2fa|mfa|multi.?factor|totp/i,
+    mention: 'Two-factor authentication',
+    recommendation: 'Use Supabase Auth MFA with TOTP. Create MFAService with: enrollFactor(), verifyFactor(), unenrollFactor(). Show QR code for authenticator app setup. Provide backup codes.' },
+  { pattern: /rate.?limit|throttl|brute.?force.?protect/i,
+    mention: 'Rate limiting',
+    recommendation: 'Use upstash/ratelimit with Redis or implement token bucket in Supabase. Apply to: auth endpoints (strict), API endpoints (moderate), public endpoints (lenient). Return 429 with Retry-After header.' },
+  { pattern: /audit.?log|audit.?trail|activity.?log|change.?log|history.?track/i,
+    mention: 'Audit logging',
+    recommendation: 'Create audit_logs table (id, user_id, action, entity_type, entity_id, old_value, new_value, ip_address, timestamp). Create AuditService with: log(), getHistory(). Trigger via Supabase database triggers or service-layer middleware.' },
+  { pattern: /role.?based|rbac|permission.?system|access.?control/i,
+    mention: 'Role-based access control',
+    recommendation: 'Implement RBAC with Supabase RLS policies. Define roles in database. Create middleware for route-level checks. Use RLS policies for row-level data access. Create permission matrix (role × resource × action).' },
+  { pattern: /file.?upload|image.?upload|document.?upload|attachment/i,
+    mention: 'File uploads',
+    recommendation: 'Use Supabase Storage with presigned URLs. Create UploadService with: getUploadUrl(), upload(), getPublicUrl(), delete(). Validate file type and size on both client and server. Generate thumbnails for images. Set max file size (10MB default).' },
+  { pattern: /email.?notif|send.?email|email.?alert|transactional.?email/i,
+    mention: 'Email notifications',
+    recommendation: 'Use Resend (resend.com) or Supabase Edge Functions with a mail provider. Create EmailService with: sendTransactional(), sendBulk(). Use React Email for templates. Queue bulk sends to avoid rate limits.' },
+  { pattern: /dashboard|analytics.?dashboard|admin.?dashboard|reporting/i,
+    mention: 'Analytics dashboard',
+    recommendation: 'Use Recharts or Chart.js for data visualization. Create dashboard API endpoints that return aggregated data. Use Supabase views or materialized views for complex aggregations. Implement date range filters.' },
+  { pattern: /pagination|infinite.?scroll|load.?more/i,
+    mention: 'Pagination',
+    recommendation: 'Use cursor-based pagination for large datasets (Supabase .range()). Implement both traditional pagination and infinite scroll options. Cache page results. Show total count where needed.' },
+  { pattern: /search|full.?text.?search|fuzzy.?search/i,
+    mention: 'Full-text search',
+    recommendation: 'Use Supabase full-text search (tsvector/tsquery) for database search. Create SearchService with: search(), suggest(). Add GIN indexes on searchable columns. Implement debounced search-as-you-type.' },
+];
+
+function inferTechFromSpec(specsJson: string, brief: string): TechInference[] {
+  const inferences: TechInference[] = [];
+  const seenMentions = new Set<string>();
+
+  // Scan all text
+  let allText = brief + ' ';
+  try {
+    const specs = JSON.parse(specsJson);
+    if (specs.features) {
+      for (const [featureKey, feature] of Object.entries(specs.features) as [string, Record<string, unknown>][]) {
+        const territories = feature.territories as Record<string, { questions?: { question?: string; q?: string; answer?: string; a?: string }[] }> | undefined;
+        if (territories) {
+          for (const territory of Object.values(territories)) {
+            if (territory.questions) {
+              for (const qa of territory.questions) {
+                const q = qa.question || qa.q || '';
+                const a = qa.answer || qa.a || '';
+                // Check each pattern against Q&A context
+                for (const pat of TECH_INFERENCE_PATTERNS) {
+                  const text = q + ' ' + a;
+                  if (pat.pattern.test(text) && !seenMentions.has(pat.mention)) {
+                    seenMentions.add(pat.mention);
+                    inferences.push({
+                      mention: pat.mention,
+                      context: `Detected in feature "${featureKey}": "${a.substring(0, 100)}${a.length > 100 ? '...' : ''}"`,
+                      recommendation: pat.recommendation,
+                    });
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch { /* ignore parse errors */ }
+
+  // Also check brief for patterns not yet found
+  for (const pat of TECH_INFERENCE_PATTERNS) {
+    if (pat.pattern.test(allText) && !seenMentions.has(pat.mention)) {
+      seenMentions.add(pat.mention);
+      inferences.push({
+        mention: pat.mention,
+        context: 'Detected in project brief',
+        recommendation: pat.recommendation,
+      });
+    }
+  }
+
+  return inferences;
+}
+
+function buildTechInferenceSection(inferences: TechInference[]): string {
+  if (inferences.length === 0) return '';
+
+  let section = `\n## IMPLEMENTATION GUIDANCE (Auto-Inferred from Spec)
+
+The following technical patterns were detected in the functional requirements.
+Implement these with production-grade code:
+
+`;
+  for (const inf of inferences) {
+    section += `### ${inf.mention}
+> ${inf.context}
+
+${inf.recommendation}
+
+`;
+  }
+
+  return section;
+}
+
 // --- Build Prompt Generators (aligned with FST Gap-Closure Playbook) ---
 
 function generateSingleAppPrompt(specsJson: string, solution: Solution): string {
