@@ -366,6 +366,27 @@ export interface PricingEstimate {
   calculatedAt: string;
 }
 
+// Build learnings from ASSUMPTIONS.md analysis
+export interface BuildLearning {
+  id: string;
+  assumption: string;
+  category: 'interview_gap' | 'inference_gap' | 'irreducible';
+  explanation: string;
+  suggestedImprovement?: string;
+}
+
+export interface BuildLearnings {
+  submittedAt: string;
+  assumptionsMd: string;
+  learnings: BuildLearning[];
+  summary: {
+    interviewGaps: number;
+    inferenceGaps: number;
+    irreducible: number;
+  };
+  cost?: { inputTokens: number; outputTokens: number; totalCost: number };
+}
+
 export interface Solution {
   id: string;
   agency_id: string;
