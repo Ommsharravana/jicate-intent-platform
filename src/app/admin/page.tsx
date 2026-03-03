@@ -1331,6 +1331,7 @@ function generateEduErpPrompt(specsJson: string, solution: Solution): string {
   const entityLifecycles = synthesizeEntityLifecycles(specsJson);
   const authFlows = synthesizeAuthFlows(specsJson, resolved);
   const notificationMap = synthesizeNotificationMap(specsJson);
+  const domainFragment = getDomainPromptFragment(detectProjectDomain(specsJson, brief).domain);
   const config = solution.institution_config;
 
   return `# Build Prompt: ${solution.name}
