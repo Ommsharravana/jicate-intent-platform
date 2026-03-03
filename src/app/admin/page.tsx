@@ -1897,6 +1897,8 @@ export default function AdminDashboard() {
     setSelectedSolution(solution);
     setBuildPrompt(null);
     setBuildCopied(false);
+    setBuildGaps(null);
+    setGapResolutions({});
     setSpecsLoading(true);
     setModalMode('build');
 
