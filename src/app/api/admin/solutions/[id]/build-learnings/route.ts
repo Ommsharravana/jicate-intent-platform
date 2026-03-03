@@ -4,15 +4,21 @@ import { getSolutionById, updateSolutionField } from '@/lib/db';
 import { getServerSession, hasFullAccess } from '@/lib/auth';
 import Anthropic from '@anthropic-ai/sdk';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_ASSUMPTIONS_LENGTH = 50_000;
+
 // GET /api/admin/solutions/[id]/build-learnings — return existing learnings
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  void request;
 
   try {
+    if (!UUID_REGEX.test(id)) {
+      return NextResponse.json({ error: 'Invalid solution ID' }, { status: 400 });
+    }
+
     const session = await getServerSession();
     if (!session || !hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
