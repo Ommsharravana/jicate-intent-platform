@@ -506,13 +506,7 @@ Build these as FIRST-CLASS features with actual middleware and service logic.
 ` : isAiAssisted ? `## AI-ASSISTED RULES
 
 Lighter AI: focus on MQ1, MQ4, MQ7, MQ8 only. AI suggests, humans decide.
-` : ''}## STACK
-
-- Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui
-- Supabase (PostgreSQL + Auth + RLS) — shared with MyJKKN
-- Mobile-first, 2G-compatible, Tamil language support
-- Must integrate with MyJKKN navigation sidebar, breadcrumbs, and notification system
-
+` : ''}${techSection}
 ## BUILD ORDER
 
 1. Database schema (prefix tables with module name)
