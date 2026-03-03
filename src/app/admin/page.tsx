@@ -1972,6 +1972,52 @@ export default function AdminDashboard() {
     return buildPrompt + additions;
   };
 
+  // Build Learnings handlers
+  const handleOpenLearnings = async (solution: Solution) => {
+    setSelectedSolution(solution);
+    setLearningsInput('');
+    setLearningsResult(null);
+    // Load existing learnings
+    try {
+      const res = await fetch(`/api/admin/solutions/${solution.id}/build-learnings`);
+      const data = await res.json();
+      if (data.success && data.learnings) {
+        setLearningsResult(data.learnings);
+        setLearningsInput(data.learnings.assumptionsMd || '');
+      }
+    } catch (err) {
+      console.error('Failed to load learnings:', err);
+    }
+    setModalMode('learnings');
+  };
+
+  const handleSubmitLearnings = async () => {
+    if (!selectedSolution || !learningsInput.trim()) return;
+    setLearningsLoading(true);
+    try {
+      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/build-learnings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assumptionsMd: learningsInput }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setLearningsResult({
+          submittedAt: data.submittedAt,
+          learnings: data.learnings,
+          summary: data.summary,
+        });
+      } else {
+        alert(data.error || 'Analysis failed');
+      }
+    } catch (err) {
+      console.error('Submit learnings error:', err);
+      alert('Failed to analyze ASSUMPTIONS.md');
+    } finally {
+      setLearningsLoading(false);
+    }
+  };
+
   const handleOpenValidation = async (solution: Solution) => {
     setSelectedSolution(solution);
     setValidationStatus('none');
