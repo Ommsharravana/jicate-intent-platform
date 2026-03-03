@@ -251,8 +251,121 @@ const TERRITORY_NAMES: Record<string, string> = {
   who_can_do_what: 'Permissions',
   what_they_see: 'UI/Data',
   connections: 'Connections',
-  success: 'Success Criteria'
+  success: 'Success Criteria',
+  tech_decisions: 'Tech Decisions'
 };
+
+// --- Tech Decision Extraction & Smart Defaults ---
+
+interface TechDecisions {
+  techStack: string;
+  paymentProvider: string;
+  authMethod: string;
+  hosting: string;
+  expectedScale: string;
+  thirdPartyServices: string[];
+  compliance: string;
+  buildApproach: string;
+}
+
+function extractTechDecisions(specsJson: string): Partial<TechDecisions> {
+  try {
+    const specs = JSON.parse(specsJson);
+    const systemIntegration = specs.features?.system_integration;
+    if (!systemIntegration?.territories?.tech_decisions?.questions) return {};
+
+    const decisions: Partial<TechDecisions> = {};
+    for (const qa of systemIntegration.territories.tech_decisions.questions) {
+      const q = (qa.question || qa.q || '').toLowerCase();
+      const a = qa.answer || qa.a || '';
+
+      if (q.includes('technology') || q.includes('tech stack') || q.includes('preferred technology'))
+        decisions.techStack = a;
+      else if (q.includes('payment'))
+        decisions.paymentProvider = a;
+      else if (q.includes('log in') || q.includes('authentication') || q.includes('login'))
+        decisions.authMethod = a;
+      else if (q.includes('hosted') || q.includes('hosting') || q.includes('data location'))
+        decisions.hosting = a;
+      else if (q.includes('how many') || q.includes('scale') || q.includes('people will use'))
+        decisions.expectedScale = a;
+      else if (q.includes('external services') || q.includes('third-party') || q.includes('connect with'))
+        decisions.thirdPartyServices = a.split(',').map((s: string) => s.trim());
+      else if (q.includes('compliance') || q.includes('security') || q.includes('data rules'))
+        decisions.compliance = a;
+      else if (q.includes('priority') || q.includes('first version') || q.includes('build approach'))
+        decisions.buildApproach = a;
+    }
+    return decisions;
+  } catch {
+    return {};
+  }
+}
+
+function getSmartDefaults(template: string, brief: string): TechDecisions {
+  const isIndia = /india|₹|rupee|inr|upi|aadhaar|tamil|hindi|jkkn|chennai|mumbai|delhi|bangalore|kolkata/i.test(brief);
+  const hasPayments = /payment|billing|purchase|token|wallet|subscription|fee|donate|checkout|cart|order/i.test(brief);
+  const hasBiometrics = /biometric|face|aadhaar|fingerprint|iris|facial/i.test(brief);
+  const hasMessaging = /whatsapp|sms|notification|alert|message/i.test(brief);
+
+  return {
+    techStack: template.startsWith('myjkkn-') || template.startsWith('edu-erp-')
+      ? 'Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui'
+      : 'Next.js 16 (App Router), TypeScript, Tailwind CSS, shadcn/ui',
+    paymentProvider: !hasPayments ? 'None needed'
+      : isIndia ? 'Razorpay (UPI, cards, net banking — India-optimized)'
+      : 'Stripe (global payments)',
+    authMethod: hasBiometrics ? 'Phone OTP + biometric verification'
+      : isIndia ? 'Phone OTP (primary) + email/password (fallback)'
+      : 'Email/password + Google social login',
+    hosting: template.startsWith('edu-erp-') ? 'Vercel + Supabase (cloud-managed, auto-scaling)'
+      : 'Vercel + Supabase (cloud-managed)',
+    expectedScale: 'Medium (500-5,000 users)',
+    thirdPartyServices: [
+      ...(hasMessaging && isIndia ? ['MSG91 for SMS'] : hasMessaging ? ['Twilio for SMS'] : []),
+      ...(hasMessaging && /whatsapp/i.test(brief) ? ['WhatsApp Business API'] : []),
+    ],
+    compliance: 'Standard security (SSL, encrypted passwords, RLS)',
+    buildApproach: 'Working prototype first, polish in subsequent iterations',
+  };
+}
+
+function buildTechDecisionsSection(specsJson: string, template: string, brief: string): string {
+  const extracted = extractTechDecisions(specsJson);
+  const defaults = getSmartDefaults(template, brief);
+
+  // Merge: extracted answers override smart defaults
+  const resolved: TechDecisions = {
+    techStack: extracted.techStack || defaults.techStack,
+    paymentProvider: extracted.paymentProvider || defaults.paymentProvider,
+    authMethod: extracted.authMethod || defaults.authMethod,
+    hosting: extracted.hosting || defaults.hosting,
+    expectedScale: extracted.expectedScale || defaults.expectedScale,
+    thirdPartyServices: extracted.thirdPartyServices?.length ? extracted.thirdPartyServices : defaults.thirdPartyServices,
+    compliance: extracted.compliance || defaults.compliance,
+    buildApproach: extracted.buildApproach || defaults.buildApproach,
+  };
+
+  const hasClientInput = Object.keys(extracted).length > 0;
+
+  let section = `\n## TECH DECISIONS${hasClientInput ? '' : ' (Smart Defaults — client did not specify)'}
+
+These implementation decisions were ${hasClientInput ? 'captured during the interview' : 'auto-determined based on the project brief'}. ${!hasClientInput ? 'Override any that don\'t fit in ASSUMPTIONS.md.' : ''}
+
+| Decision | Value |
+|----------|-------|
+| Tech Stack | ${resolved.techStack} |
+| Payment Provider | ${resolved.paymentProvider} |
+| Authentication | ${resolved.authMethod} |
+| Hosting | ${resolved.hosting} |
+| Expected Scale | ${resolved.expectedScale} |
+| Third-Party Services | ${resolved.thirdPartyServices.length > 0 ? resolved.thirdPartyServices.join(', ') : 'None specified'} |
+| Compliance | ${resolved.compliance} |
+| Build Approach | ${resolved.buildApproach} |
+`;
+
+  return section;
+}
 
 // --- Build Prompt Generators (aligned with FST Gap-Closure Playbook) ---
 
