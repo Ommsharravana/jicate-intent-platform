@@ -1923,6 +1923,55 @@ export default function AdminDashboard() {
     }
   };
 
+  // Pre-Build Validation handlers
+  const handleValidateBuildPrompt = async () => {
+    if (!buildPrompt || !selectedSolution) return;
+    setBuildGapsLoading(true);
+    setBuildGaps(null);
+    setGapResolutions({});
+    try {
+      const res = await fetch(`/api/admin/solutions/${selectedSolution.id}/validate-build-prompt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ buildPrompt }),
+      });
+      const data = await res.json();
+      if (data.success && data.gaps) {
+        setBuildGaps(data.gaps);
+      } else {
+        alert(data.error || 'Validation failed');
+      }
+    } catch (err) {
+      console.error('Validate build prompt error:', err);
+      alert('Failed to validate build prompt');
+    } finally {
+      setBuildGapsLoading(false);
+    }
+  };
+
+  const handleResolveGap = (gapId: string, type: 'default' | 'custom' | 'acceptable', value: string) => {
+    setGapResolutions(prev => ({ ...prev, [gapId]: { type, value } }));
+  };
+
+  const getEnhancedBuildPrompt = (): string => {
+    if (!buildPrompt) return '';
+    const resolvedGaps = buildGaps?.filter(g => gapResolutions[g.id]);
+    if (!resolvedGaps || resolvedGaps.length === 0) return buildPrompt;
+
+    let additions = '\n\n## ADDITIONAL DECISIONS (from pre-build validation)\n\n';
+    for (const gap of resolvedGaps) {
+      const resolution = gapResolutions[gap.id];
+      if (resolution.type === 'acceptable') {
+        additions += `- **${gap.title}**: Accept as assumption — use your best judgment\n`;
+      } else if (resolution.type === 'default') {
+        additions += `- **${gap.title}**: ${gap.suggestedDefault}\n`;
+      } else {
+        additions += `- **${gap.title}**: ${resolution.value}\n`;
+      }
+    }
+    return buildPrompt + additions;
+  };
+
   const handleOpenValidation = async (solution: Solution) => {
     setSelectedSolution(solution);
     setValidationStatus('none');
