@@ -3,6 +3,12 @@
 
 export const STANDARD_TERRITORIES = [
   'true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path',
+  'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success', 'tech_decisions'
+] as const;
+
+// The original 11 functional territories (used for per-feature coverage scoring)
+export const FUNCTIONAL_TERRITORIES = [
+  'true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path',
   'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'
 ] as const;
 
