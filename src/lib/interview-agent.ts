@@ -11,6 +11,12 @@ const anthropic = new Anthropic();
 // Valid territory values - used for validation and as enum in tool schema
 const VALID_TERRITORIES = [
   'true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path',
+  'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success', 'tech_decisions'
+] as const;
+
+// Original 11 functional territories (for per-feature coverage scoring — tech_decisions is solution-level)
+const FUNCTIONAL_TERRITORIES = [
+  'true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path',
   'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'
 ] as const;
 
