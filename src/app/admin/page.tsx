@@ -775,6 +775,355 @@ ${inf.recommendation}
   return section;
 }
 
+// --- Post-Interview Synthesizers: auto-generate structured build guidance from existing spec data ---
+
+function synthesizePageInventory(specsJson: string): string {
+  try {
+    const specs = JSON.parse(specsJson);
+    if (!specs.features || !specs.buildSections?.roleAccessMatrix) return '';
+
+    const roles: string[] = specs.buildSections.roles || [];
+    const ram = specs.buildSections.roleAccessMatrix || {};
+    const pages: string[] = [];
+
+    // Generate pages per feature based on role access patterns
+    for (const [featureKey, feature] of Object.entries(specs.features) as [string, { name?: string }][]) {
+      const featureName = feature.name || featureKey;
+      const slug = featureKey.replace(/_/g, '-');
+      const access = ram[featureKey] || {};
+
+      // Determine page types needed from role access patterns
+      const hasApprover = Object.values(access).some((v) => (v as string) === 'Approve');
+      const hasOwn = Object.values(access).some((v) => (v as string) === 'Own');
+      const hasCrud = Object.values(access).some((v) => (v as string).includes('C'));
+
+      pages.push(`### ${featureName} (\`/${slug}/\`)`);
+      pages.push(`- **List view** — \`/${slug}\` — Filterable table/list of all records`);
+      if (hasCrud) pages.push(`- **Create** — \`/${slug}/new\` — Form to create new record`);
+      pages.push(`- **Detail view** — \`/${slug}/[id]\` — Single record with full details`);
+      if (hasCrud) pages.push(`- **Edit** — \`/${slug}/[id]/edit\` — Edit existing record`);
+      if (hasApprover) pages.push(`- **Approval queue** — \`/${slug}/approvals\` — Pending items requiring approval`);
+      if (hasOwn) pages.push(`- **My items** — \`/${slug}/mine\` — Current user's own records`);
+
+      // Role visibility
+      const viewers = Object.entries(access)
+        .filter(([, v]) => v !== 'None')
+        .map(([role, perm]) => `${role} (${perm})`);
+      if (viewers.length > 0) pages.push(`- **Visible to:** ${viewers.join(', ')}`);
+      pages.push('');
+    }
+
+    // Add shared pages
+    pages.push(`### Shared Pages`);
+    pages.push(`- **Dashboard** — \`/dashboard\` — Role-specific home with summary widgets`);
+    pages.push(`- **Login** — \`/login\` — Authentication flow`);
+    pages.push(`- **Profile** — \`/profile\` — User profile and settings`);
+    if (roles.some(r => r.toLowerCase().includes('admin'))) {
+      pages.push(`- **Admin settings** — \`/admin/settings\` — System configuration`);
+      pages.push(`- **User management** — \`/admin/users\` — Manage accounts and roles`);
+    }
+
+    return `\n## PAGE INVENTORY (Auto-Generated)
+
+Build these pages. Each feature maps to a route group with role-based visibility.
+
+${pages.join('\n')}
+
+**Navigation:** Build a sidebar with feature sections. Show/hide sections based on the current user's role using the role access matrix above.
+**Dashboard widgets:** Each role sees summary cards relevant to their permissions (e.g., approval count for approvers, recent activity for viewers).
+`;
+  } catch { return ''; }
+}
+
+function synthesizeEntityLifecycles(specsJson: string): string {
+  try {
+    const specs = JSON.parse(specsJson);
+    if (!specs.features) return '';
+
+    const lifecycles: string[] = [];
+
+    for (const [featureKey, feature] of Object.entries(specs.features) as [string, { name?: string; territories?: Record<string, { questions?: { question?: string; q?: string; answer?: string; a?: string }[] }> }][]) {
+      const featureName = feature.name || featureKey;
+      const territories = feature.territories || {};
+
+      // Collect state-related text from key territories
+      const happyText: string[] = [];
+      const sadText: string[] = [];
+      const recoveryText: string[] = [];
+      const edgeText: string[] = [];
+
+      for (const qa of territories.happy_path?.questions || []) {
+        happyText.push((qa.answer || qa.a || '').toLowerCase());
+      }
+      for (const qa of territories.sad_path?.questions || []) {
+        sadText.push((qa.answer || qa.a || '').toLowerCase());
+      }
+      for (const qa of territories.recovery?.questions || []) {
+        recoveryText.push((qa.answer || qa.a || '').toLowerCase());
+      }
+      for (const qa of territories.edge_cases?.questions || []) {
+        edgeText.push((qa.answer || qa.a || '').toLowerCase());
+      }
+
+      const allText = [...happyText, ...sadText, ...recoveryText, ...edgeText].join(' ');
+
+      // Detect entity states from common patterns
+      const states = new Set<string>();
+      const statePatterns: [RegExp, string][] = [
+        [/\b(draft|pending|new|created|initiated|submitted)\b/i, 'PENDING'],
+        [/\b(approv|approved|authorize|authorised|authorized|accepted)\b/i, 'APPROVED'],
+        [/\b(reject|rejected|denied|declined|refused)\b/i, 'REJECTED'],
+        [/\b(in.?progress|processing|ongoing|active|in.?process)\b/i, 'IN_PROGRESS'],
+        [/\b(complet|completed|done|finished|fulfilled|delivered)\b/i, 'COMPLETED'],
+        [/\b(cancel|cancelled|canceled|withdrawn|aborted)\b/i, 'CANCELLED'],
+        [/\b(partial|partially)\b/i, 'PARTIALLY_FULFILLED'],
+        [/\b(suspend|suspended|blocked|frozen|disabled)\b/i, 'SUSPENDED'],
+        [/\b(expired|expir)\b/i, 'EXPIRED'],
+        [/\b(refund|refunded|reversed|return)\b/i, 'REFUNDED'],
+        [/\b(issued|dispatched|sent|distributed)\b/i, 'ISSUED'],
+        [/\b(received|confirmed|acknowledged)\b/i, 'RECEIVED'],
+        [/\b(escalat|escalated)\b/i, 'ESCALATED'],
+        [/\b(verified|verify|validated)\b/i, 'VERIFIED'],
+        [/\b(settled|paid|payment.?complete)\b/i, 'SETTLED'],
+        [/\b(redeem|redeemed)\b/i, 'REDEEMED'],
+      ];
+
+      for (const [pattern, state] of statePatterns) {
+        if (pattern.test(allText)) states.add(state);
+      }
+
+      if (states.size < 2) continue; // Not enough states to generate a lifecycle
+
+      // Build lifecycle
+      const stateList = Array.from(states);
+
+      // Try to infer logical ordering
+      const orderedStates: string[] = [];
+      const ordering = ['PENDING', 'VERIFIED', 'APPROVED', 'REJECTED', 'IN_PROGRESS', 'ISSUED', 'PARTIALLY_FULFILLED', 'DISTRIBUTED', 'REDEEMED', 'RECEIVED', 'COMPLETED', 'SETTLED', 'CANCELLED', 'EXPIRED', 'REFUNDED', 'SUSPENDED', 'ESCALATED'];
+      for (const s of ordering) {
+        if (stateList.includes(s)) orderedStates.push(s);
+      }
+      // Add any states not in our ordering
+      for (const s of stateList) {
+        if (!orderedStates.includes(s)) orderedStates.push(s);
+      }
+
+      // Determine transitions
+      const transitions: string[] = [];
+      const mainFlow = orderedStates.filter(s => !['REJECTED', 'CANCELLED', 'EXPIRED', 'REFUNDED', 'SUSPENDED', 'ESCALATED'].includes(s));
+      const exitStates = orderedStates.filter(s => ['REJECTED', 'CANCELLED', 'EXPIRED', 'REFUNDED', 'SUSPENDED', 'ESCALATED'].includes(s));
+
+      if (mainFlow.length > 1) {
+        transitions.push(`**Main flow:** ${mainFlow.join(' → ')}`);
+      }
+      for (const exit of exitStates) {
+        if (exit === 'REJECTED' && states.has('PENDING')) transitions.push(`**Rejection:** PENDING → REJECTED`);
+        else if (exit === 'CANCELLED') transitions.push(`**Cancellation:** Any active state → CANCELLED`);
+        else if (exit === 'EXPIRED') transitions.push(`**Expiry:** Time-based → EXPIRED`);
+        else if (exit === 'REFUNDED') transitions.push(`**Refund:** COMPLETED/SETTLED → REFUNDED`);
+        else if (exit === 'SUSPENDED') transitions.push(`**Suspension:** Any active state → SUSPENDED (reversible)`);
+        else if (exit === 'ESCALATED') transitions.push(`**Escalation:** PENDING/IN_PROGRESS → ESCALATED`);
+      }
+
+      lifecycles.push(`### ${featureName}
+**States:** \`${orderedStates.join('` → `')}\`
+${transitions.join('\n')}
+`);
+    }
+
+    if (lifecycles.length === 0) return '';
+
+    return `\n## ENTITY LIFECYCLES (Auto-Detected)
+
+The following entity state machines were detected from the happy path, sad path, recovery, and edge case answers. Implement these as a \`status\` enum column on the corresponding database table. Add database constraints or application-level guards to enforce valid transitions.
+
+${lifecycles.join('\n')}
+**Implementation:** Add a \`status\` column (enum/text) to each entity's main table. Create a \`validateTransition(currentStatus, newStatus)\` helper. Log every status change to the audit table with timestamp, user, and reason.
+`;
+  } catch { return ''; }
+}
+
+function synthesizeAuthFlows(specsJson: string, resolvedTech: TechDecisions): string {
+  try {
+    const specs = JSON.parse(specsJson);
+    const roles: string[] = specs.buildSections?.roles || [];
+    if (roles.length === 0) return '';
+
+    const ram = specs.buildSections?.roleAccessMatrix || {};
+    const authMethod = resolvedTech.authMethod;
+
+    // Scan who_when and who_can_do_what for registration hints per feature
+    const roleRegistrationHints: Record<string, string[]> = {};
+    if (specs.features) {
+      for (const [, feature] of Object.entries(specs.features) as [string, { territories?: Record<string, { questions?: { question?: string; q?: string; answer?: string; a?: string }[] }> }][]) {
+        const territories = feature.territories || {};
+        for (const terr of ['who_when', 'who_can_do_what']) {
+          for (const qa of territories[terr]?.questions || []) {
+            const answer = (qa.answer || qa.a || '').toLowerCase();
+            for (const role of roles) {
+              if (answer.includes(role.toLowerCase())) {
+                if (!roleRegistrationHints[role]) roleRegistrationHints[role] = [];
+                roleRegistrationHints[role].push(qa.answer || qa.a || '');
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Classify roles into categories
+    const adminLike = roles.filter(r => /admin|manage|super|compliance/i.test(r));
+    const staffLike = roles.filter(r => /staff|keeper|volunteer|manager/i.test(r) && !adminLike.includes(r));
+    const endUser = roles.filter(r => !adminLike.includes(r) && !staffLike.includes(r));
+
+    const flows: string[] = [];
+
+    for (const role of roles) {
+      const isAdmin = adminLike.includes(role);
+      const isStaff = staffLike.includes(role);
+      const isEnd = endUser.includes(role);
+      const hasFeatureAccess = Object.values(ram).some((featureMap: unknown) => {
+        const fm = featureMap as Record<string, string>;
+        return fm[role] && fm[role] !== 'None';
+      });
+
+      if (!hasFeatureAccess) continue;
+
+      // Determine registration method
+      let registration: string;
+      if (isAdmin) registration = 'Admin invite only — created by superadmin with pre-set credentials';
+      else if (isStaff) registration = 'Admin invite — admin creates account, staff receives email/SMS with login link';
+      else registration = 'Self-registration — sign up via app with verification';
+
+      // Determine auth steps
+      let authSteps: string;
+      if (authMethod.toLowerCase().includes('biometric') && isEnd) {
+        authSteps = 'Phone OTP → Face/fingerprint verification on first use → OTP on subsequent logins (biometric for sensitive actions)';
+      } else if (authMethod.toLowerCase().includes('otp')) {
+        authSteps = 'Phone number → OTP verification → Session created';
+      } else {
+        authSteps = 'Email/password → Optional 2FA → Session created';
+      }
+
+      // Session duration
+      const sessionDuration = isAdmin ? '4 hours (re-auth for sensitive actions)' :
+                              isStaff ? '8 hours (shift-based)' :
+                              '30 days (remember me) or session-based';
+
+      flows.push(`**${role}**
+- Registration: ${registration}
+- Login: ${authSteps}
+- Session: ${sessionDuration}`);
+    }
+
+    if (flows.length === 0) return '';
+
+    return `\n## AUTH FLOWS PER ROLE (Auto-Generated)
+
+Each role has a different registration and authentication path. Implement these using Supabase Auth with role metadata stored in user profiles.
+
+${flows.join('\n\n')}
+
+**Implementation:**
+- Store role in \`user_profiles.role\` column
+- Use Supabase Auth for session management
+- Middleware checks role on every protected route
+- Re-authentication required for: role changes, financial operations, deletion
+`;
+  } catch { return ''; }
+}
+
+function synthesizeNotificationMap(specsJson: string): string {
+  try {
+    const specs = JSON.parse(specsJson);
+    if (!specs.features) return '';
+
+    const events: { event: string; feature: string; channels: string[]; recipients: string[] }[] = [];
+    const seenEvents = new Set<string>();
+
+    // Scan for notification-related Q&A across all features
+    for (const [featureKey, feature] of Object.entries(specs.features) as [string, { name?: string; territories?: Record<string, { questions?: { question?: string; q?: string; answer?: string; a?: string }[] }> }][]) {
+      const featureName = feature.name || featureKey;
+      const territories = feature.territories || {};
+
+      for (const [, territory] of Object.entries(territories)) {
+        for (const qa of territory.questions || []) {
+          const q = (qa.question || qa.q || '').toLowerCase();
+          const a = (qa.answer || qa.a || '').toLowerCase();
+          const text = q + ' ' + a;
+
+          // Detect notification events
+          const eventPatterns: [RegExp, string, string[]][] = [
+            [/approv|approved/i, `${featureName}: Approved`, ['in-app', 'email']],
+            [/reject|denied/i, `${featureName}: Rejected`, ['in-app', 'email']],
+            [/low.?stock|minimum.?level|reorder/i, `${featureName}: Low stock alert`, ['in-app', 'email', 'dashboard']],
+            [/expir|about.?to.?expire/i, `${featureName}: Expiry warning`, ['in-app', 'email', 'dashboard']],
+            [/payment.?fail|payment.?error/i, `${featureName}: Payment failed`, ['in-app', 'sms']],
+            [/payment.?success|settled|paid/i, `${featureName}: Payment successful`, ['in-app', 'sms']],
+            [/fraud|suspicious/i, `${featureName}: Fraud alert`, ['in-app', 'email', 'sms']],
+            [/overdue|unfulfilled|delay/i, `${featureName}: Overdue/delayed`, ['in-app', 'email']],
+            [/emergency|urgent/i, `${featureName}: Emergency/urgent`, ['in-app', 'sms', 'email']],
+            [/new.?request|submitted|created/i, `${featureName}: New request`, ['in-app']],
+            [/complet|delivered|fulfilled/i, `${featureName}: Completed`, ['in-app']],
+          ];
+
+          for (const [pattern, event, channels] of eventPatterns) {
+            if (pattern.test(text) && !seenEvents.has(event)) {
+              seenEvents.add(event);
+
+              // Detect specific channels mentioned in answers
+              const detectedChannels = [...channels];
+              if (/email/i.test(a) && !detectedChannels.includes('email')) detectedChannels.push('email');
+              if (/sms|text/i.test(a) && !detectedChannels.includes('sms')) detectedChannels.push('sms');
+              if (/whatsapp/i.test(a) && !detectedChannels.includes('whatsapp')) detectedChannels.push('whatsapp');
+              if (/push|pop.?up|screen/i.test(a) && !detectedChannels.includes('in-app')) detectedChannels.push('in-app');
+              if (/dashboard/i.test(a) && !detectedChannels.includes('dashboard')) detectedChannels.push('dashboard');
+
+              // Detect recipients
+              const recipients: string[] = [];
+              const roleKeywords = ['admin', 'manager', 'staff', 'keeper', 'hod', 'director', 'principal', 'donor', 'volunteer', 'vendor', 'learner', 'student', 'beneficiary'];
+              for (const rk of roleKeywords) {
+                if (a.includes(rk)) recipients.push(rk);
+              }
+
+              events.push({
+                event,
+                feature: featureName,
+                channels: [...new Set(detectedChannels)],
+                recipients: recipients.length > 0 ? recipients : ['relevant role'],
+              });
+            }
+          }
+        }
+      }
+    }
+
+    if (events.length === 0) return '';
+
+    let section = `\n## NOTIFICATION MAP (Auto-Detected)
+
+The following notification events were detected from the spec. Implement a NotificationService with channel adapters.
+
+| Event | Channels | Recipients |
+|-------|----------|------------|
+`;
+    for (const evt of events) {
+      section += `| ${evt.event} | ${evt.channels.join(', ')} | ${evt.recipients.join(', ')} |\n`;
+    }
+
+    section += `
+**Implementation:**
+- Create \`notification_queue\` table (or use existing if in schema) with: event_type, recipient_id, channel, payload, status, sent_at
+- Create \`NotificationService\` with: \`notify(event, recipientId, data)\` — routes to correct channel adapter
+- Channel adapters: \`InAppAdapter\` (Supabase Realtime), \`EmailAdapter\` (Resend/SendGrid), \`SMSAdapter\` (MSG91/Twilio)
+- Queue-based delivery: insert into notification_queue → background worker processes and sends
+- User preferences: let users configure which channels they receive per event type
+`;
+
+    return section;
+  } catch { return ''; }
+}
+
 // --- Build Prompt Generators (aligned with FST Gap-Closure Playbook) ---
 
 function generateSingleAppPrompt(specsJson: string, solution: Solution): string {
