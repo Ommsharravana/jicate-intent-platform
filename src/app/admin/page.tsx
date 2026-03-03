@@ -4371,7 +4371,7 @@ export default function AdminDashboard() {
                               }`}>
                                 {gap.severity}
                               </span>
-                              <span className="text-xs text-gray-400 uppercase">{gap.category.replace('_', ' ')}</span>
+                              <span className="text-xs text-gray-400 uppercase">{gap.category.replace(/_/g, ' ')}</span>
                             </div>
                             <p className="font-medium text-sm mt-1">{gap.title}</p>
                             <p className="text-xs text-gray-600 mt-1">{gap.detail}</p>
