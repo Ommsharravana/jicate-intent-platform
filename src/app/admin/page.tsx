@@ -1185,7 +1185,7 @@ and in edge_cases/connections territories for AI-related Q&A). If yes:
   connections (MQ6 Tool Access, MQ7 Cross-Module, MQ8 Override)
 - Implement AI behaviors as first-class features, not afterthoughts.
 
-${techSection}${integrationSection}${inferenceSection}${envSection}
+${techSection}${integrationSection}${inferenceSection}${envSection}${pageInventory}${entityLifecycles}${authFlows}${notificationMap}
 ## PRIORITY ORDER
 
 Answers may be prefixed with confidence labels: [MUST HAVE], [NICE TO HAVE], or [NOT SURE].
