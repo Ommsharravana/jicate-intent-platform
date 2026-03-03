@@ -4450,6 +4450,112 @@ export default function AdminDashboard() {
               </>
             )}
 
+            {/* Learnings Modal */}
+            {modalMode === 'learnings' && selectedSolution && (
+              <>
+                <div className="flex justify-between items-start mb-4">
+                  <div>
+                    <h2 className="text-xl font-bold">{selectedSolution.name}</h2>
+                    <p className="text-sm text-gray-500">Build Learnings — ASSUMPTIONS.md Analysis</p>
+                  </div>
+                  <Button variant="outline" onClick={() => setModalMode(null)}>Close</Button>
+                </div>
+
+                {!learningsResult && (
+                  <div className="space-y-4">
+                    <p className="text-sm text-gray-600">
+                      Paste the ASSUMPTIONS.md file from a completed Claude Code build. Claude will categorize each assumption as:
+                    </p>
+                    <div className="flex gap-3 text-xs">
+                      <span className="px-2 py-1 bg-red-100 text-red-700 rounded">Interview Gap — should have asked</span>
+                      <span className="px-2 py-1 bg-amber-100 text-amber-700 rounded">Inference Gap — could have inferred</span>
+                      <span className="px-2 py-1 bg-gray-100 text-gray-600 rounded">Irreducible — builder decides</span>
+                    </div>
+                    <textarea
+                      value={learningsInput}
+                      onChange={(e) => setLearningsInput(e.target.value)}
+                      placeholder="Paste ASSUMPTIONS.md content here..."
+                      className="w-full h-48 p-3 border rounded-lg text-sm font-mono resize-none"
+                    />
+                    <Button
+                      onClick={handleSubmitLearnings}
+                      disabled={learningsLoading || !learningsInput.trim()}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      {learningsLoading ? 'Analyzing...' : 'Analyze Assumptions'}
+                    </Button>
+                  </div>
+                )}
+
+                {learningsResult && (
+                  <div className="space-y-4">
+                    {/* Summary Cards */}
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-center">
+                        <div className="text-2xl font-bold text-red-700">{learningsResult.summary.interviewGaps}</div>
+                        <div className="text-xs text-red-600">Interview Gaps</div>
+                        <div className="text-xs text-red-400 mt-1">Should have asked</div>
+                      </div>
+                      <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-center">
+                        <div className="text-2xl font-bold text-amber-700">{learningsResult.summary.inferenceGaps}</div>
+                        <div className="text-xs text-amber-600">Inference Gaps</div>
+                        <div className="text-xs text-amber-400 mt-1">Could have inferred</div>
+                      </div>
+                      <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 text-center">
+                        <div className="text-2xl font-bold text-gray-700">{learningsResult.summary.irreducible}</div>
+                        <div className="text-xs text-gray-600">Irreducible</div>
+                        <div className="text-xs text-gray-400 mt-1">Builder decides</div>
+                      </div>
+                    </div>
+
+                    {/* Learnings List */}
+                    <div className="max-h-[45vh] overflow-y-auto space-y-2">
+                      {learningsResult.learnings.map((learning) => (
+                        <div
+                          key={learning.id}
+                          className={`p-3 rounded border ${
+                            learning.category === 'interview_gap' ? 'bg-red-50 border-red-200' :
+                            learning.category === 'inference_gap' ? 'bg-amber-50 border-amber-200' :
+                            'bg-gray-50 border-gray-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
+                              learning.category === 'interview_gap' ? 'bg-red-100 text-red-700' :
+                              learning.category === 'inference_gap' ? 'bg-amber-100 text-amber-700' :
+                              'bg-gray-100 text-gray-600'
+                            }`}>
+                              {learning.category.replace('_', ' ')}
+                            </span>
+                          </div>
+                          <p className="text-sm font-medium">{learning.assumption}</p>
+                          <p className="text-xs text-gray-600 mt-1">{learning.explanation}</p>
+                          {learning.suggestedImprovement && (
+                            <p className="text-xs text-blue-600 mt-1 font-medium">
+                              Improvement: {learning.suggestedImprovement}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Re-analyze */}
+                    <div className="flex gap-3">
+                      <Button
+                        variant="outline"
+                        onClick={() => setLearningsResult(null)}
+                      >
+                        Re-analyze
+                      </Button>
+                      <span className="text-xs text-gray-400 self-center">
+                        Analyzed {new Date(learningsResult.submittedAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
             {/* Validation Modal */}
             {modalMode === 'validation' && selectedSolution && (
               <>
