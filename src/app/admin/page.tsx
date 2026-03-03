@@ -1491,6 +1491,12 @@ export default function AdminDashboard() {
   const [validationLoading, setValidationLoading] = useState(false);
   const [buildPrompt, setBuildPrompt] = useState<string | null>(null);
   const [buildCopied, setBuildCopied] = useState(false);
+  const [buildGaps, setBuildGaps] = useState<BuildPromptGap[] | null>(null);
+  const [buildGapsLoading, setBuildGapsLoading] = useState(false);
+  const [gapResolutions, setGapResolutions] = useState<Record<string, { type: 'default' | 'custom' | 'acceptable'; value: string }>>({});
+  const [learningsInput, setLearningsInput] = useState('');
+  const [learningsLoading, setLearningsLoading] = useState(false);
+  const [learningsResult, setLearningsResult] = useState<{ submittedAt: string; learnings: Array<{ id: string; assumption: string; category: string; explanation: string; suggestedImprovement?: string }>; summary: { interviewGaps: number; inferenceGaps: number; irreducible: number } } | null>(null);
   const [validationStatus, setValidationStatus] = useState<'none' | 'in_progress' | 'complete'>('none');
   const [validationReportContent, setValidationReportContent] = useState<string | null>(null);
   const [specAmendments, setSpecAmendments] = useState<string>('');
