@@ -206,6 +206,11 @@ interface Solution {
       techStackMatch: { specImplied: string[]; actualFound: string[]; mismatches: string[] };
     };
   } | null;
+  build_learnings?: {
+    submittedAt: string;
+    learnings: Array<{ id: string; assumption: string; category: string; explanation: string; suggestedImprovement?: string }>;
+    summary: { interviewGaps: number; inferenceGaps: number; irreducible: number };
+  } | null;
 }
 
 type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | 'learnings' | null;
