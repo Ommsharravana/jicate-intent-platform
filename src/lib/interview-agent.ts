@@ -3661,11 +3661,11 @@ export async function* continueInterview(
     const currentFeatureKey = state.currentFeature.toLowerCase().replace(/\s+/g, '_');
     const currentFeatureSpec = state.specs.features[currentFeatureKey];
     if (currentFeatureSpec) {
-      const allTerritories = ['true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path', 'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'];
-      const coveredTerritories = allTerritories.filter(t =>
+      const functionalTerritories = [...FUNCTIONAL_TERRITORIES];
+      const coveredTerritories = functionalTerritories.filter(t =>
         currentFeatureSpec.territories[t]?.questions?.length > 0
       );
-      const missingTerritories = allTerritories.filter(t =>
+      const missingTerritories = functionalTerritories.filter(t =>
         !currentFeatureSpec.territories[t]?.questions?.length
       );
 
