@@ -1142,6 +1142,7 @@ function generateSingleAppPrompt(specsJson: string, solution: Solution): string 
   const entityLifecycles = synthesizeEntityLifecycles(specsJson);
   const authFlows = synthesizeAuthFlows(specsJson, resolved);
   const notificationMap = synthesizeNotificationMap(specsJson);
+  const domainFragment = getDomainPromptFragment(detectProjectDomain(specsJson, brief).domain);
   return `# Build Prompt: ${solution.name}
 
 Read the following specs.json. This is a structured requirements specification
