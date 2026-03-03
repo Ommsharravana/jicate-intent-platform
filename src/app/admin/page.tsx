@@ -1257,7 +1257,7 @@ export default function AdminDashboard() {
         const territoryNames = ['true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path', 'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'];
 
         const realFeatures = Object.entries(features)
-          .filter(([key]) => !key.startsWith('follow_up_cycle_'))
+          .filter(([key]) => !key.startsWith('follow_up_cycle_') && key !== 'system_integration')
           .map(([key, feature]) => {
             const territories: Record<string, boolean> = {};
             for (const t of territoryNames) {
