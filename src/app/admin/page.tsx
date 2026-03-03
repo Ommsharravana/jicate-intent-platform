@@ -721,9 +721,12 @@ function inferTechFromSpec(specsJson: string, brief: string): TechInference[] {
                   const text = q + ' ' + a;
                   if (pat.pattern.test(text) && !seenMentions.has(pat.mention)) {
                     seenMentions.add(pat.mention);
+                    // Use the question text for context (cleaner than answer which can be huge pasted docs)
+                    const contextSource = q.length > 10 ? q : a;
+                    const contextPreview = contextSource.substring(0, 120).replace(/\n/g, ' ');
                     inferences.push({
                       mention: pat.mention,
-                      context: `Detected in feature "${featureKey}": "${a.substring(0, 100)}${a.length > 100 ? '...' : ''}"`,
+                      context: `Feature "${featureKey}" — "${contextPreview}${contextSource.length > 120 ? '...' : ''}"`,
                       recommendation: pat.recommendation,
                     });
                   }
