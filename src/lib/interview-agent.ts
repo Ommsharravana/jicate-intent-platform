@@ -797,8 +797,8 @@ export function specsToContext(specs: SolutionSpecs): string {
     if (featureKey.startsWith('follow_up_cycle_')) continue;
 
     const coveredTerritories = Object.keys(feature.territories);
-    const allTerritories = ['true_goal', 'who_when', 'current_state', 'happy_path', 'sad_path', 'recovery', 'edge_cases', 'who_can_do_what', 'what_they_see', 'connections', 'success'];
-    const missingTerritories = allTerritories.filter(t => !coveredTerritories.includes(t));
+    const functionalTerritories = [...FUNCTIONAL_TERRITORIES];
+    const missingTerritories = functionalTerritories.filter(t => !coveredTerritories.includes(t));
 
     context += `### ${feature.name} (${feature.questionCount} questions)\n`;
     context += `**Territory coverage:** ${coveredTerritories.length}/11\n`;
