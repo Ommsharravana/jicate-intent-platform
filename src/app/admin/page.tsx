@@ -2815,6 +2815,18 @@ export default function AdminDashboard() {
                                     {solution.validation_report ? 'Report' : 'Loop'}
                                   </button>
                                 )}
+                                {solution.specs?.status === 'complete' && (
+                                  <button
+                                    onClick={() => handleOpenLearnings(solution)}
+                                    className={`text-xs px-2 py-1 rounded ${
+                                      solution.build_learnings
+                                        ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
+                                        : 'bg-gray-50 text-gray-400 hover:bg-gray-100'
+                                    }`}
+                                  >
+                                    Learnings
+                                  </button>
+                                )}
                               </>
                             )}
                             <button
