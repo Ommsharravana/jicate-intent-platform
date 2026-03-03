@@ -902,7 +902,7 @@ Build these as FIRST-CLASS features with actual middleware and service logic.
 ` : isAiAssisted ? `## AI-ASSISTED RULES
 
 Lighter AI: focus on MQ1, MQ4, MQ7, MQ8 only. AI suggests, humans decide.
-` : ''}${techSection}
+` : ''}${techSection}${integrationSection}${inferenceSection}${envSection}
 ## BUILD ORDER
 
 1. Database schema (prefix tables with module name)
