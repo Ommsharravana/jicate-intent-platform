@@ -4262,28 +4262,109 @@ export default function AdminDashboard() {
                     <h2 className="text-xl font-bold">{selectedSolution.name}</h2>
                     <p className="text-sm text-gray-500">Claude Code Build Prompt</p>
                   </div>
-                  {buildPrompt && !specsLoading && (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        navigator.clipboard.writeText(buildPrompt);
-                        setBuildCopied(true);
-                        setTimeout(() => setBuildCopied(false), 2000);
-                      }}
-                    >
-                      {buildCopied ? 'Copied!' : 'Copy to Clipboard'}
-                    </Button>
-                  )}
+                  <div className="flex gap-2">
+                    {buildPrompt && !specsLoading && (
+                      <>
+                        <Button
+                          variant="outline"
+                          className="border-amber-300 text-amber-700 hover:bg-amber-50"
+                          onClick={handleValidateBuildPrompt}
+                          disabled={buildGapsLoading}
+                        >
+                          {buildGapsLoading ? 'Validating...' : 'Validate Before Build'}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            const prompt = getEnhancedBuildPrompt();
+                            navigator.clipboard.writeText(prompt);
+                            setBuildCopied(true);
+                            setTimeout(() => setBuildCopied(false), 2000);
+                          }}
+                        >
+                          {buildCopied ? 'Copied!' : 'Copy to Clipboard'}
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <p className="text-sm text-gray-600 mb-4">
                   Copy this prompt and paste it into Claude Code to build the solution.
+                  {buildGaps && buildGaps.length > 0 && (
+                    <span className="text-amber-600 ml-1">
+                      {Object.keys(gapResolutions).length}/{buildGaps.length} gaps resolved — resolved gaps are appended to the copied prompt.
+                    </span>
+                  )}
                 </p>
+
+                {/* Gaps Checklist */}
+                {buildGaps && buildGaps.length > 0 && (
+                  <div className="mb-4 border border-amber-200 rounded-lg bg-amber-50 p-4 max-h-[35vh] overflow-y-auto">
+                    <h3 className="font-semibold text-amber-800 mb-3">
+                      Pre-Build Gaps ({buildGaps.length} found)
+                    </h3>
+                    <div className="space-y-3">
+                      {buildGaps.map((gap) => {
+                        const resolved = gapResolutions[gap.id];
+                        return (
+                          <div
+                            key={gap.id}
+                            className={`p-3 rounded border ${resolved ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200'}`}
+                          >
+                            <div className="flex items-start gap-2">
+                              <span className={`inline-block px-1.5 py-0.5 text-xs rounded font-medium ${
+                                gap.severity === 'critical' ? 'bg-red-100 text-red-700' :
+                                gap.severity === 'important' ? 'bg-amber-100 text-amber-700' :
+                                'bg-gray-100 text-gray-600'
+                              }`}>
+                                {gap.severity}
+                              </span>
+                              <span className="text-xs text-gray-400 uppercase">{gap.category.replace('_', ' ')}</span>
+                            </div>
+                            <p className="font-medium text-sm mt-1">{gap.title}</p>
+                            <p className="text-xs text-gray-600 mt-1">{gap.detail}</p>
+                            {resolved ? (
+                              <p className="text-xs text-green-700 mt-2 font-medium">
+                                Resolved: {resolved.type === 'acceptable' ? 'Accept as assumption' : resolved.value}
+                              </p>
+                            ) : (
+                              <div className="flex gap-2 mt-2">
+                                <button
+                                  className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
+                                  onClick={() => handleResolveGap(gap.id, 'default', gap.suggestedDefault)}
+                                >
+                                  Use Default: {gap.suggestedDefault.substring(0, 40)}{gap.suggestedDefault.length > 40 ? '...' : ''}
+                                </button>
+                                <button
+                                  className="text-xs px-2 py-1 bg-purple-100 text-purple-700 rounded hover:bg-purple-200"
+                                  onClick={() => {
+                                    const answer = window.prompt(`Custom answer for: ${gap.title}`, gap.suggestedDefault);
+                                    if (answer) handleResolveGap(gap.id, 'custom', answer);
+                                  }}
+                                >
+                                  Custom
+                                </button>
+                                <button
+                                  className="text-xs px-2 py-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200"
+                                  onClick={() => handleResolveGap(gap.id, 'acceptable', '')}
+                                >
+                                  Accept as Assumption
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="bg-gray-50 rounded-lg p-4 max-h-[60vh] overflow-y-auto">
                   {specsLoading && (
                     <div className="text-gray-500 animate-pulse">Generating build prompt...</div>
                   )}
                   {buildPrompt && !specsLoading && (
-                    <pre className="whitespace-pre-wrap text-sm font-mono">{buildPrompt}</pre>
+                    <pre className="whitespace-pre-wrap text-sm font-mono">{getEnhancedBuildPrompt()}</pre>
                   )}
                 </div>
                 <div className="flex justify-end mt-4 gap-3">
@@ -4291,7 +4372,8 @@ export default function AdminDashboard() {
                     <Button
                       className="bg-green-600 hover:bg-green-700 text-white"
                       onClick={() => {
-                        navigator.clipboard.writeText(buildPrompt);
+                        const prompt = getEnhancedBuildPrompt();
+                        navigator.clipboard.writeText(prompt);
                         setBuildCopied(true);
                         setTimeout(() => setBuildCopied(false), 2000);
                       }}
@@ -4299,7 +4381,11 @@ export default function AdminDashboard() {
                       {buildCopied ? 'Copied!' : 'Copy & Build'}
                     </Button>
                   )}
-                  <Button variant="outline" onClick={() => setModalMode(null)}>
+                  <Button variant="outline" onClick={() => {
+                    setModalMode(null);
+                    setBuildGaps(null);
+                    setGapResolutions({});
+                  }}>
                     Close
                   </Button>
                 </div>
