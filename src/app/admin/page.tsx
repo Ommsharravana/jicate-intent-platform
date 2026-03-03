@@ -1410,7 +1410,7 @@ MQ7 answers define how modules talk to each other. Implement a shared AI event b
 - Example: Academic AI flags at-risk student → Parent Portal AI notifies guardian
 Build this as a real message queue or event system, not hardcoded function calls.
 
-${techSection}${integrationSection}${inferenceSection}${envSection}${pageInventory}${entityLifecycles}${authFlows}${notificationMap}
+${techSection}${integrationSection}${inferenceSection}${envSection}${pageInventory}${entityLifecycles}${authFlows}${notificationMap}${domainFragment ? `\n${domainFragment}` : ''}
 ## BUILD ORDER
 
 1. Shared infrastructure (auth, DB schema, navigation shell, AI event bus)
