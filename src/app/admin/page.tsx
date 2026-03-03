@@ -208,7 +208,16 @@ interface Solution {
   } | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | 'learnings' | null;
+
+interface BuildPromptGap {
+  id: string;
+  category: 'ambiguity' | 'missing_decision' | 'assumption' | 'contradiction';
+  title: string;
+  detail: string;
+  suggestedDefault: string;
+  severity: 'critical' | 'important' | 'minor';
+}
 
 interface ClientCredentials {
   email: string;
