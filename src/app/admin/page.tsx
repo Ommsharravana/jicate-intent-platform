@@ -376,7 +376,7 @@ These implementation decisions were ${hasClientInput ? 'captured during the inte
 // --- Build Prompt Generators (aligned with FST Gap-Closure Playbook) ---
 
 function generateSingleAppPrompt(specsJson: string, solution: Solution): string {
-  const techSection = buildTechDecisionsSection(specsJson, solution.template || 'generic', solution.brief || '');
+  const techSection = buildTechDecisionsSection(specsJson, solution.template || 'generic', solution.session?.brief || '');
   return `# Build Prompt: ${solution.name}
 
 Read the following specs.json. This is a structured requirements specification
