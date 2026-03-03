@@ -7,15 +7,6 @@ import { Input } from '@/components/ui/input';
 import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL } from '@/types/database';
 import { detectProjectDomain, getDomainPromptFragment } from '@/lib/build-prompt-utils';
 
-// Sanitize text input to prevent XSS (mirrors server-side sanitization)
-function sanitizeText(text: string): string {
-  return text
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;');
-}
-
 // Compose template string from picker parts
 function composeTemplate(platform: string, architecture: string, aiLevel: string): string {
   if (['generic', 'service-software', 'service-training', 'service-content'].includes(platform)) {
