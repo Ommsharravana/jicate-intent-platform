@@ -240,6 +240,7 @@ interface ValidationResult {
   };
 }
 
+// Per-feature territories (11) — used in heatmap and coverage scoring
 const TERRITORY_NAMES: Record<string, string> = {
   true_goal: 'True Goal',
   who_when: 'Who & When',
@@ -252,7 +253,12 @@ const TERRITORY_NAMES: Record<string, string> = {
   what_they_see: 'UI/Data',
   connections: 'Connections',
   success: 'Success Criteria',
-  tech_decisions: 'Tech Decisions'
+};
+
+// All territories including solution-level ones
+const ALL_TERRITORY_NAMES: Record<string, string> = {
+  ...TERRITORY_NAMES,
+  tech_decisions: 'Tech Decisions',
 };
 
 // --- Tech Decision Extraction & Smart Defaults ---
