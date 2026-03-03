@@ -1324,6 +1324,10 @@ function generateEduErpPrompt(specsJson: string, solution: Solution): string {
   const envSection = buildEnvironmentSetupSection(integrations, template);
   const inferences = inferTechFromSpec(specsJson, brief);
   const inferenceSection = buildTechInferenceSection(inferences);
+  const pageInventory = synthesizePageInventory(specsJson);
+  const entityLifecycles = synthesizeEntityLifecycles(specsJson);
+  const authFlows = synthesizeAuthFlows(specsJson, resolved);
+  const notificationMap = synthesizeNotificationMap(specsJson);
   const config = solution.institution_config;
 
   return `# Build Prompt: ${solution.name}
