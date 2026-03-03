@@ -142,26 +142,47 @@ Return ONLY the JSON object, no markdown wrapping.`;
 
     let parsed;
     try {
-      const jsonStr = responseText.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+      // Robust JSON extraction: strip markdown fences and find JSON boundaries
+      let jsonStr = responseText.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+      // If still not valid JSON, try to find the first { and last }
+      if (!jsonStr.startsWith('{') && !jsonStr.startsWith('[')) {
+        const start = jsonStr.indexOf('{');
+        const end = jsonStr.lastIndexOf('}');
+        if (start !== -1 && end !== -1) {
+          jsonStr = jsonStr.substring(start, end + 1);
+        }
+      }
       parsed = JSON.parse(jsonStr);
     } catch {
       console.error('Failed to parse learnings response:', responseText.substring(0, 500));
       return NextResponse.json({
         error: 'AI returned invalid JSON. Try again.',
-        raw: responseText.substring(0, 500),
       }, { status: 500 });
     }
+
+    // Validate AI response schema
+    const learnings = Array.isArray(parsed.learnings) ? parsed.learnings : [];
+    const summary = parsed.summary && typeof parsed.summary === 'object'
+      ? {
+          interviewGaps: typeof parsed.summary.interviewGaps === 'number' ? parsed.summary.interviewGaps : 0,
+          inferenceGaps: typeof parsed.summary.inferenceGaps === 'number' ? parsed.summary.inferenceGaps : 0,
+          irreducible: typeof parsed.summary.irreducible === 'number' ? parsed.summary.irreducible : 0,
+        }
+      : { interviewGaps: 0, inferenceGaps: 0, irreducible: 0 };
 
     // Store in DB
     const learningsData = {
       submittedAt: new Date().toISOString(),
       assumptionsMd,
-      learnings: parsed.learnings || [],
-      summary: parsed.summary || { interviewGaps: 0, inferenceGaps: 0, irreducible: 0 },
+      learnings,
+      summary,
       cost: { inputTokens, outputTokens, totalCost: cost },
     };
 
-    await updateSolutionField(id, 'build_learnings', learningsData);
+    const saved = await updateSolutionField(id, 'build_learnings', learningsData);
+    if (!saved) {
+      return NextResponse.json({ error: 'Failed to save learnings to database' }, { status: 500 });
+    }
 
     return NextResponse.json({
       success: true,
