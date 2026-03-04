@@ -428,12 +428,17 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
 
     // Look up user email and current role for resolution
     const { data: userData } = await supabase.auth.admin.getUserById(keyRecord.user_id);
-    const email = userData?.user?.email || '';
+
+    // If user was deleted from Auth, deny access — API key should not outlive the user
+    if (!userData?.user) return null;
+
+    const email = userData.user.email || '';
 
     // Use the user's CURRENT role from auth metadata (not the stale key role)
     // This prevents privilege escalation via old API keys after role demotion
-    const currentUserRole = userData?.user?.user_metadata?.role as PlatformRole | undefined;
-    const role = getEffectiveRole(email, currentUserRole || keyRecord.role as PlatformRole);
+    // If currentUserRole is undefined (e.g., intentionally cleared), do NOT fall back to stale key role
+    const currentUserRole = userData.user.user_metadata?.role as PlatformRole | undefined;
+    const role = getEffectiveRole(email, currentUserRole);
 
     return {
       // Partial User/Session for API key auth — only id, email, user_metadata are available
