@@ -31,7 +31,7 @@ function getRateLimitConfig(pathname: string, method: string): RateLimitConfig |
 
   // Other API write endpoints — POST/PATCH/DELETE only
   if (pathname.startsWith('/api/') && ['POST', 'PATCH', 'DELETE'].includes(method)) {
-    return RATE_LIMITS.read_endpoint;
+    return RATE_LIMITS.write_endpoint;
   }
 
   return null;
