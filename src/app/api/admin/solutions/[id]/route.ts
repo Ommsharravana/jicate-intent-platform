@@ -57,7 +57,7 @@ export async function PATCH(
 
   try {
     const body = await request.json();
-    const { name, client_name, client_email, status, template, institution_config, force_agentic, repository_url } = body;
+    const { name, client_name, client_email, client_phone, status, template, institution_config, force_agentic, repository_url } = body;
 
     // Validate template if provided
     const validTemplates = [
