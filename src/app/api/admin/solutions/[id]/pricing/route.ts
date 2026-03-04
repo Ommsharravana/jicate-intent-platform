@@ -56,10 +56,10 @@ export async function POST(
     const devCostEstimate = solution.build_analysis?.devCostEstimate || null;
 
     // Gather all actual API costs
-    // Interview cost: from agent_state token tracking (Opus 4.6 pricing: $15/$75)
+    // Interview cost: from agent_state token tracking (Sonnet 4.6 pricing: $3/$15)
     const interviewInputTokens = agentState?.totalInputTokens || 0;
     const interviewOutputTokens = agentState?.totalOutputTokens || 0;
-    const interviewCost = (interviewInputTokens * 15 / 1_000_000) + (interviewOutputTokens * 75 / 1_000_000);
+    const interviewCost = (interviewInputTokens * 3 / 1_000_000) + (interviewOutputTokens * 15 / 1_000_000);
 
     // Validation cost: from solution.validation_cost (already accumulated)
     const validationCostData = solution.validation_cost as { totalCost: number } | null;
