@@ -4,27 +4,7 @@ import { getSolutionById, saveValidationCost } from '@/lib/db';
 import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
-import type { BuildSections } from '@/lib/interview-agent';
-
-interface FeatureSpec {
-  name: string;
-  territories: Record<string, { questions: Array<{ q: string; a: string }> }>;
-  questionCount: number;
-}
-
-interface SolutionSpecs {
-  solutionName: string;
-  template?: string;
-  features: Record<string, FeatureSpec>;
-  totalQuestions: number;
-  status: string;
-  buildSections?: BuildSections;
-}
-
-interface AgentState {
-  specs?: SolutionSpecs;
-  [key: string]: unknown;
-}
+import type { AgentState, BuildSections } from '@/lib/interview-agent';
 
 // POST /api/admin/solutions/[id]/synthesize - Synthesize build sections from interview data
 export async function POST(
