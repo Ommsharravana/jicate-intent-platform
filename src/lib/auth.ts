@@ -370,9 +370,10 @@ export function validateCsrf(request: Request): boolean {
 // ── B2A: API Key Authentication ──────────────────────────────────────────
 
 /**
- * Represents a validated API key record from the admin_api_keys table.
+ * Represents a raw API key DB row for validation purposes.
+ * (Distinct from the public ApiKeyRecord in db.ts which omits sensitive fields.)
  */
-interface ApiKeyRecord {
+interface ApiKeyValidationRow {
   id: string;
   key_hash: string;
   key_prefix: string;
