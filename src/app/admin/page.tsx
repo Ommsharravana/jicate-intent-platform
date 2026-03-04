@@ -1864,6 +1864,7 @@ export default function AdminDashboard() {
       slug: '',
       client_name: '',
       client_email: '',
+      client_phone: '',
       agency_id: agencies[0]?.id || '',
       platform: 'generic',
       architecture: 'module',
