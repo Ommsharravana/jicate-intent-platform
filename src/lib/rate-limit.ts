@@ -38,6 +38,11 @@ export function checkRateLimit(
   const entry = store.get(key);
 
   if (!entry || entry.resetAt < now) {
+    // Evict oldest entries if store grows too large (prevents memory leak in long-lived processes)
+    if (store.size >= MAX_STORE_SIZE) {
+      const firstKey = store.keys().next().value;
+      if (firstKey) store.delete(firstKey);
+    }
     store.set(key, { count: 1, resetAt: now + config.windowMs });
     return { allowed: true, remaining: config.maxRequests - 1, resetAt: now + config.windowMs };
   }
