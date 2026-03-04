@@ -4,6 +4,7 @@ import {
   getSessionBySolutionId,
   updateSession,
 } from '@/lib/db';
+import { notify } from '@/lib/notifications';
 
 export async function POST(
   request: Request,
@@ -56,8 +57,14 @@ export async function POST(
     );
   }
 
-  // TODO: In production, send notification to agency here
-  // e.g., send email, Slack notification, etc.
+  // Notify admin that interview was submitted
+  notify('interview_submitted', {
+    solutionName: solution.name,
+    clientName: solution.client_name,
+    clientEmail: solution.client_email,
+    solutionId: solution.id,
+    slug: solution.slug,
+  });
 
   return NextResponse.json({
     success: true,

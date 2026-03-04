@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getAllSolutions, getSolutionsForUser, createSolution, getAllAgencies, getAllPlatformUsers, getSolutionBySlug } from '@/lib/db';
 import { createClientUser, deleteClientUser } from '@/lib/client-auth';
 import { getAdminAuth } from '@/lib/auth';
+import { notify } from '@/lib/notifications';
 
 // GET /api/admin/solutions - List solutions (filtered by role)
 export async function GET(request: Request) {
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { name, slug, client_name, client_email, agency_id, template, institution_config, force_agentic } = body;
+    const { name, slug, client_name, client_email, client_phone, agency_id, template, institution_config, force_agentic } = body;
 
     if (!name || !slug || !agency_id) {
       return NextResponse.json(
@@ -260,6 +261,7 @@ export async function POST(request: Request) {
       slug,
       client_name,
       client_email,
+      client_phone,
       agency_id,
       client_user_id: clientAccount.userId,
       template: template || 'generic',
@@ -277,6 +279,17 @@ export async function POST(request: Request) {
     }
 
     const solution = result.solution;
+
+    // Send welcome notifications (fire-and-forget)
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://intent-interview-platform.vercel.app';
+    notify('solution_created', {
+      solutionName: name,
+      clientName: client_name,
+      clientEmail: client_email,
+      clientPhone: client_phone,
+      loginUrl: `${baseUrl}/interview/login?solution=${slug}`,
+      credentials: { email: client_email, password: clientAccount.password },
+    });
 
     // Return solution with client credentials (one-time display)
     return NextResponse.json({

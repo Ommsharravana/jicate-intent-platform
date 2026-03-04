@@ -5,6 +5,7 @@ import { createServerClient } from '@/lib/supabase';
 import { cookies } from 'next/headers';
 import { type ValidationState, type ValidationCycle, type FollowUpQuestion, getEffectiveRole } from '@/types/database';
 import { normalizeTerritory } from '@/lib/territory-utils';
+import { notify } from '@/lib/notifications';
 
 // GET /api/client/solutions/[id]/follow-up - Get pending follow-up questions
 export async function GET(
@@ -146,7 +147,7 @@ export async function POST(
     const supabase = createServerClient();
     const { data: solution, error: solutionError } = await supabase
       .from('intent_solutions')
-      .select('id, slug, validation_state')
+      .select('id, slug, name, client_name, client_email, client_phone, validation_state')
       .eq('id', id)
       .single();
 
@@ -334,6 +335,17 @@ export async function POST(
         }
       }
     }
+
+    // Notify admin that follow-up answers were received
+    notify('followup_answered', {
+      solutionName: (solution as Record<string, unknown>).name as string || '',
+      clientName: (solution as Record<string, unknown>).client_name as string | undefined,
+      clientEmail: (solution as Record<string, unknown>).client_email as string | undefined,
+      clientPhone: (solution as Record<string, unknown>).client_phone as string | undefined,
+      answerCount: answers.length,
+      cycleNumber: updatedCycle.cycleNumber,
+      currentScore: validationState.currentScore,
+    });
 
     return NextResponse.json({
       success: true,
