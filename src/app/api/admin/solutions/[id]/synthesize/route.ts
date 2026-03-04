@@ -171,7 +171,9 @@ Return ONLY the JSON object.`;
     const anthropic = new Anthropic();
     const response = await anthropic.messages.create({
       model: 'claude-sonnet-4-6',
-      max_tokens: 4000,
+      // EC-5: Scale max_tokens with feature count to prevent truncation on large solutions.
+      // Base 2000 + ~500 per feature (role matrix row + tables), capped at 8000.
+      max_tokens: Math.min(Math.max(2000, realFeatures.length * 500), 8000),
       messages: [
         { role: 'user', content: synthesizePrompt }
       ]
