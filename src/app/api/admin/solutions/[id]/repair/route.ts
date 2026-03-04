@@ -307,7 +307,6 @@ export async function POST(
       console.error('Failed to update session:', sessionError);
       return NextResponse.json({
         error: 'Repair analysis completed but failed to save. Please try again.',
-        details: sessionError.message,
       }, { status: 500 });
     }
 
