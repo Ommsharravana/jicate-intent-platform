@@ -81,7 +81,7 @@ export async function PATCH(
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { name, client_name, client_email, status, template, institution_config, force_agentic, repository_url } = body;
+    const { name, client_name, client_email, client_phone, status, template, institution_config, force_agentic, repository_url } = body;
 
     // Validate template if provided
     const validTemplates = [
@@ -110,6 +110,7 @@ export async function PATCH(
     if (name !== undefined) updates.name = name;
     if (client_name !== undefined) updates.client_name = client_name;
     if (client_email !== undefined) updates.client_email = client_email;
+    if (client_phone !== undefined) updates.client_phone = client_phone;
     if (status !== undefined) updates.status = status;
     if (template !== undefined) {
       updates.template = template;

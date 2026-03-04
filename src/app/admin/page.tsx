@@ -123,6 +123,7 @@ interface Solution {
   slug: string;
   client_name: string | null;
   client_email: string | null;
+  client_phone: string | null;
   status: string;
   template?: string;
   created_at: string;
@@ -1615,6 +1616,7 @@ export default function AdminDashboard() {
     slug: '',
     client_name: '',
     client_email: '',
+    client_phone: '',
     agency_id: '',
     platform: 'generic',
     architecture: 'module',
@@ -1710,7 +1712,7 @@ export default function AdminDashboard() {
         } else {
           setModalMode(null);
         }
-        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null, force_agentic: false, repository_url: '' });
+        setFormData({ name: '', slug: '', client_name: '', client_email: '', client_phone: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null, force_agentic: false, repository_url: '' });
         fetchSolutions();
       } else {
         alert(data.error || 'Failed to create solution');
@@ -1738,6 +1740,7 @@ export default function AdminDashboard() {
           name: formData.name,
           client_name: formData.client_name,
           client_email: formData.client_email,
+          client_phone: formData.client_phone,
           force_agentic: formData.force_agentic,
           repository_url: formData.repository_url || null,
         }),
@@ -1840,6 +1843,7 @@ export default function AdminDashboard() {
       slug: solution.slug,
       client_name: solution.client_name || '',
       client_email: solution.client_email || '',
+      client_phone: solution.client_phone || '',
       agency_id: solution.agency?.id || '',
       platform,
       architecture,
@@ -1859,6 +1863,7 @@ export default function AdminDashboard() {
       slug: '',
       client_name: '',
       client_email: '',
+      client_phone: '',
       agency_id: agencies[0]?.id || '',
       platform: 'generic',
       architecture: 'module',
@@ -3569,6 +3574,18 @@ export default function AdminDashboard() {
                       placeholder="john@example.com"
                       required={modalMode === 'create'}
                     />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Client WhatsApp Number <span className="text-gray-400 font-normal">(optional)</span>
+                    </label>
+                    <Input
+                      type="tel"
+                      value={formData.client_phone}
+                      onChange={(e) => setFormData({ ...formData, client_phone: e.target.value })}
+                      placeholder="+91 98765 43210"
+                    />
+                    <p className="text-xs text-gray-500 mt-1">Indian mobile number for WhatsApp notifications</p>
                   </div>
                   {modalMode === 'edit' && (
                     <div>

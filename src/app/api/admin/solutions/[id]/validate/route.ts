@@ -590,7 +590,7 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Non-s
         solutionName: solution.name,
         clientName: solution.client_name,
         clientEmail: solution.client_email,
-        clientPhone: (solution as Record<string, unknown>).client_phone as string | undefined,
+        clientPhone: solution.client_phone,
         questionCount: pendingQuestions.length,
         interviewUrl: `${baseUrl}/s/${solution.slug}`,
         cycleNumber,
