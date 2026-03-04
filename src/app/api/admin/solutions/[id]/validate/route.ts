@@ -37,7 +37,7 @@ export function calculateTerritoryCoverage(specs: SolutionSpecs): {
   const territoryCounts: Record<string, number> = {};
   const byFeature: Record<string, { covered: string[]; missing: string[] }> = {};
 
-  for (const territory of ALL_TERRITORIES) {
+  for (const territory of FUNCTIONAL_TERRITORIES) {
     territoryCounts[territory] = 0;
   }
 
@@ -45,7 +45,7 @@ export function calculateTerritoryCoverage(specs: SolutionSpecs): {
     const covered: string[] = [];
     const missing: string[] = [];
 
-    for (const territory of ALL_TERRITORIES) {
+    for (const territory of FUNCTIONAL_TERRITORIES) {
       const hasQuestions = feature.territories[territory]?.questions?.length > 0;
       if (hasQuestions) {
         covered.push(territory);
@@ -61,9 +61,9 @@ export function calculateTerritoryCoverage(specs: SolutionSpecs): {
   // Calculate by territory
   const byTerritory: Record<string, { covered: number; total: number; percentage: number }> = {};
   let totalCovered = 0;
-  const totalPossible = ALL_TERRITORIES.length * totalFeatures;
+  const totalPossible = FUNCTIONAL_TERRITORIES.length * totalFeatures;
 
-  for (const territory of ALL_TERRITORIES) {
+  for (const territory of FUNCTIONAL_TERRITORIES) {
     byTerritory[territory] = {
       covered: territoryCounts[territory],
       total: totalFeatures,
