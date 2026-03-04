@@ -280,6 +280,17 @@ export async function POST(request: Request) {
 
     const solution = result.solution;
 
+    // Send welcome notifications (fire-and-forget)
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://intent-interview-platform.vercel.app';
+    notify('solution_created', {
+      solutionName: name,
+      clientName: client_name,
+      clientEmail: client_email,
+      clientPhone: client_phone,
+      loginUrl: `${baseUrl}/interview/login?solution=${slug}`,
+      credentials: { email: client_email, password: clientAccount.password },
+    });
+
     // Return solution with client credentials (one-time display)
     return NextResponse.json({
       success: true,
