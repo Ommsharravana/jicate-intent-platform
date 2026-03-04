@@ -91,7 +91,12 @@ export async function PATCH(
       return NextResponse.json({ error: 'Invalid user ID format' }, { status: 400 });
     }
 
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
     const { role } = body as { role: PlatformRole };
 
     // Only allow changing to jicate_admin, admin, or builder (not superadmin - that's email-based)
