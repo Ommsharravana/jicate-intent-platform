@@ -220,7 +220,7 @@ Important:
       if (!fileCategories[category]) fileCategories[category] = { files: 0, lines: 0, tokens: 0 };
       fileCategories[category].files++;
       fileCategories[category].lines += lines;
-      fileCategories[category].tokens += outputTokens;
+      fileCategories[category].tokens += estOutputTokens;
     }
 
     // Claude Code development model:
