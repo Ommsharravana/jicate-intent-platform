@@ -213,7 +213,7 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
     try {
       // Strip markdown code fences then parse (consistent with synthesize route)
       const cleaned = responseText.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
-      const jsonMatch = cleaned.match(/\[[\s\S]*?\]/);
+      const jsonMatch = cleaned.match(/\[[\s\S]*\]/);
       if (jsonMatch) {
         const parsedQuestions = JSON.parse(jsonMatch[0]);
 
