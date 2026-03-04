@@ -9,7 +9,7 @@ const MAX_ASSUMPTIONS_LENGTH = 50_000;
 
 // GET /api/admin/solutions/[id]/build-learnings — return existing learnings
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
