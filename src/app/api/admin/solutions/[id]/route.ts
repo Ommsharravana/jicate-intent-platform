@@ -71,6 +71,10 @@ export async function PATCH(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!hasFullAccess(session)) {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
     let body;
     try {
       body = await request.json();
