@@ -330,11 +330,11 @@ function calculateSimpleCoverage(features: Record<string, FeatureSpec>): number 
   const featureEntries = Object.values(features);
   if (featureEntries.length === 0) return 0;
 
-  const totalSlots = featureEntries.length * ALL_TERRITORIES.length;
+  const totalSlots = featureEntries.length * FUNCTIONAL_TERRITORIES.length;
   let coveredSlots = 0;
 
   for (const feature of featureEntries) {
-    for (const territory of ALL_TERRITORIES) {
+    for (const territory of FUNCTIONAL_TERRITORIES) {
       if (feature.territories[territory]?.questions?.length > 0) {
         coveredSlots++;
       }
