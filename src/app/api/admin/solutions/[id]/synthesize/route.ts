@@ -190,13 +190,19 @@ Return ONLY the JSON object.`;
 
     let synthesized;
     try {
-      const jsonMatch = responseText.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        synthesized = JSON.parse(jsonMatch[0]);
-      } else {
-        throw new Error('No JSON found in response');
-      }
+      // Strip markdown code fences if present, then parse the whole response as JSON
+      const cleaned = responseText.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+      synthesized = JSON.parse(cleaned);
     } catch {
+      // Fallback: try to find first {...} but use non-greedy match
+      try {
+        const jsonMatch = responseText.match(/\{[\s\S]*?\}(?=[^}]*$)/);
+        if (jsonMatch) {
+          synthesized = JSON.parse(jsonMatch[0]);
+        }
+      } catch { /* will fall through to error */ }
+    }
+    if (!synthesized) {
       return NextResponse.json({
         error: 'AI synthesis completed but response parsing failed. Try again.',
       }, { status: 500 });
