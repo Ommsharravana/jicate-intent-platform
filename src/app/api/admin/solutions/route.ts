@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { getAllSolutions, getSolutionsForUser, createSolution, getAllAgencies, getAllPlatformUsers, getSolutionBySlug } from '@/lib/db';
 import { createClientUser, deleteClientUser } from '@/lib/client-auth';
-import { getServerSession } from '@/lib/auth';
+import { getAdminAuth } from '@/lib/auth';
 
 // GET /api/admin/solutions - List solutions (filtered by role)
 export async function GET() {
