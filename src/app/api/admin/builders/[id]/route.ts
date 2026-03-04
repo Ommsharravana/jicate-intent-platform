@@ -36,11 +36,26 @@ export async function GET(
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    // Get assigned solutions
-    const { data: solutions } = await supabase
-      .from('intent_solutions')
-      .select('id, name, slug, status')
+    // Get assigned solutions (both legacy column and junction table)
+    const { data: junctionAssignments } = await supabase
+      .from('solution_builder_assignments')
+      .select('solution_id')
       .eq('builder_user_id', id);
+
+    const junctionIds = (junctionAssignments || []).map(a => a.solution_id);
+
+    // Query both legacy and junction table assignments
+    let solutionQuery = supabase
+      .from('intent_solutions')
+      .select('id, name, slug, status');
+
+    if (junctionIds.length > 0) {
+      solutionQuery = solutionQuery.or(`builder_user_id.eq.${id},id.in.(${junctionIds.join(',')})`);
+    } else {
+      solutionQuery = solutionQuery.eq('builder_user_id', id);
+    }
+
+    const { data: solutions } = await solutionQuery;
 
     return NextResponse.json({
       success: true,
