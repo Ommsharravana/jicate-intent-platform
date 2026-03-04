@@ -217,8 +217,8 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
 
         // Validate and ensure each question has proper structure (return new objects, don't mutate)
         questions = parsedQuestions
-          .filter((q: Record<string, unknown>): q is DeepDiveQuestion =>
-            q && typeof q === 'object' && typeof q.question === 'string'
+          .filter((q: unknown): q is DeepDiveQuestion =>
+            q !== null && typeof q === 'object' && typeof (q as Record<string, unknown>).question === 'string'
           )
           .map((q: DeepDiveQuestion, idx: number): DeepDiveQuestion => {
             const hasValidOptions = q.options &&

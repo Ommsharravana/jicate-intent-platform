@@ -431,7 +431,9 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
       .from('admin_api_keys')
       .update({ last_used_at: new Date().toISOString() })
       .eq('id', keyRecord.id)
-      .catch((err: unknown) => console.error('Failed to update API key last_used_at:', err));
+      .then(({ error }) => {
+        if (error) console.error('Failed to update API key last_used_at:', error);
+      });
 
     // Look up user email and current role for resolution
     const { data: userData } = await supabase.auth.admin.getUserById(keyRecord.user_id);
