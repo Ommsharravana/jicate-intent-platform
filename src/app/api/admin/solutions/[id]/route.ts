@@ -86,6 +86,7 @@ export async function PATCH(
     if (name !== undefined) updates.name = name;
     if (client_name !== undefined) updates.client_name = client_name;
     if (client_email !== undefined) updates.client_email = client_email;
+    if (client_phone !== undefined) updates.client_phone = client_phone;
     if (status !== undefined) updates.status = status;
     if (template !== undefined) {
       updates.template = template;
