@@ -3573,6 +3573,18 @@ export default function AdminDashboard() {
                       required={modalMode === 'create'}
                     />
                   </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Client WhatsApp Number <span className="text-gray-400 font-normal">(optional)</span>
+                    </label>
+                    <Input
+                      type="tel"
+                      value={formData.client_phone}
+                      onChange={(e) => setFormData({ ...formData, client_phone: e.target.value })}
+                      placeholder="+91 98765 43210"
+                    />
+                    <p className="text-xs text-gray-500 mt-1">Indian mobile number for WhatsApp notifications</p>
+                  </div>
                   {modalMode === 'edit' && (
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
