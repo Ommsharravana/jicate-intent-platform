@@ -68,23 +68,26 @@ export async function getServerSession(): Promise<ServerSession | null> {
   try {
     const supabase = await createAuthClient();
 
-    const { data: { session }, error } = await supabase.auth.getSession();
+    // Use getUser() for server-side auth — verifies with Supabase Auth server
+    // that the session hasn't been revoked (unlike getSession which only validates JWT locally)
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
 
-    if (error) {
-      console.error('Error getting session:', error.message);
+    if (userError || !user) {
       return null;
     }
 
-    if (!session || !session.user) {
+    // Also get the session object for downstream consumers
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
       return null;
     }
 
     // Get effective role (checks for Super Admin email first)
-    const storedRole = session.user.user_metadata?.role as PlatformRole | undefined;
-    const role = getEffectiveRole(session.user.email, storedRole);
+    const storedRole = user.user_metadata?.role as PlatformRole | undefined;
+    const role = getEffectiveRole(user.email, storedRole);
 
     return {
-      user: session.user,
+      user,
       session,
       role,
     };
