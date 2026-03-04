@@ -123,7 +123,7 @@ export async function POST(
     }
 
     // Get agent_state from session
-    const agentState = solution.session?.agent_state as AgentState | null;
+    const agentState = solution.session?.agent_state as RepairAgentState | null;
     const specs = agentState?.specs;
 
     if (!specs || !specs.features) {
