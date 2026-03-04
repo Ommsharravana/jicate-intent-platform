@@ -4,6 +4,7 @@ import { getSolutionById, saveValidationCost } from '@/lib/db';
 import { getAdminAuth, hasFullAccess, canAccessSolution } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
+import { calculateApiCost } from '@/lib/ai-costs';
 
 interface DeepDiveQuestionOption {
   label: string;
@@ -58,7 +59,7 @@ export async function GET(
       deepDive: deepDive || null,
       isEnabled: deepDive?.enabled ?? false,
       isCompleted: !!deepDive?.completedAt,
-      questionCount: deepDive?.questions?.length || 0,
+      questionCount: deepDive?.questions?.length ?? 0,
     });
 
   } catch (error) {
@@ -102,9 +103,17 @@ export async function POST(
       recommendations: string[];
     };
 
-    // Validate and filter empty entries
-    const gaps = (rawGaps || []).filter((g: string) => typeof g === 'string' && g.trim().length > 0);
-    const recommendations = (rawRecommendations || []).filter((r: string) => typeof r === 'string' && r.trim().length > 0);
+    // Validate types and filter empty entries, cap array sizes to prevent unbounded AI costs
+    const gapsArray = Array.isArray(rawGaps) ? rawGaps : [];
+    const recsArray = Array.isArray(rawRecommendations) ? rawRecommendations : [];
+    const gaps = gapsArray
+      .filter((g: unknown) => typeof g === 'string' && g.trim().length > 0)
+      .slice(0, 20)
+      .map((g: string) => g.slice(0, 500));
+    const recommendations = recsArray
+      .filter((r: unknown) => typeof r === 'string' && r.trim().length > 0)
+      .slice(0, 20)
+      .map((r: string) => r.slice(0, 500));
 
     if (gaps.length === 0) {
       return NextResponse.json({ error: 'No gaps provided' }, { status: 400 });
@@ -175,16 +184,20 @@ Return ONLY a JSON array. Every object MUST have: id, gap, question, context, te
 
 REMEMBER: No options = invalid response. Include options for EVERY question.`;
 
+    // EC-8: Scale max_tokens with gap count to prevent truncation.
+    // Base 1500 tokens + ~800 per gap (question + options + context), capped at 8000.
+    const maxTokens = Math.min(Math.max(1500, gaps.length * 800), 8000);
+
     const response = await anthropic.messages.create({
       model: 'claude-sonnet-4-6',
-      max_tokens: 3000,
+      max_tokens: maxTokens,
       messages: [{ role: 'user', content: prompt }]
     });
 
     // Track API cost
     const inputTokens = response.usage.input_tokens;
     const outputTokens = response.usage.output_tokens;
-    const totalCost = (inputTokens * 3 / 1_000_000) + (outputTokens * 15 / 1_000_000);
+    const totalCost = calculateApiCost('claude-sonnet-4-6', inputTokens, outputTokens);
 
     await saveValidationCost(id, {
       inputTokens,
@@ -198,7 +211,9 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
 
     let questions: DeepDiveQuestion[] = [];
     try {
-      const jsonMatch = responseText.match(/\[[\s\S]*\]/);
+      // Strip markdown code fences then parse (consistent with synthesize route)
+      const cleaned = responseText.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+      const jsonMatch = cleaned.match(/\[[\s\S]*?\]/);
       if (jsonMatch) {
         const parsedQuestions = JSON.parse(jsonMatch[0]);
 
@@ -217,10 +232,10 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
 
         // Validate and ensure each question has proper structure (return new objects, don't mutate)
         questions = parsedQuestions
-          .filter((q: unknown): q is DeepDiveQuestion =>
+          .filter((q: unknown): q is Partial<DeepDiveQuestion> & { question: string } =>
             q !== null && typeof q === 'object' && typeof (q as Record<string, unknown>).question === 'string'
           )
-          .map((q: DeepDiveQuestion, idx: number): DeepDiveQuestion => {
+          .map((q: Partial<DeepDiveQuestion> & { question: string }, idx: number): DeepDiveQuestion => {
             const hasValidOptions = q.options &&
               Array.isArray(q.options) &&
               q.options.length >= 2 &&
@@ -249,12 +264,13 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
       }, { status: 500 });
     }
 
-    // Validate questions were generated
-    if (!questions || questions.length === 0) {
+    // Validate questions were generated and cap at reasonable limit
+    if (questions.length === 0) {
       return NextResponse.json({
         error: 'No questions were generated. Please try again.'
       }, { status: 500 });
     }
+    questions = questions.slice(0, 30);
 
     // Store deep dive data on solution
     const deepDiveData: DeepDiveData = {
@@ -298,8 +314,17 @@ export async function DELETE(
 
   try {
     const session = await getAdminAuth(request);
-    if (!session || !hasFullAccess(session)) {
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
+    // Verify solution exists before updating
+    const solution = await getSolutionById(id);
+    if (!solution) {
+      return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
     }
 
     const supabase = createServerClient();

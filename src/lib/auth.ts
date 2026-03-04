@@ -328,7 +328,7 @@ function mapAuthError(error: AuthError): string {
 // ── CSRF: Origin validation for cookie-based auth ────────────────────────
 
 const ALLOWED_ORIGINS = [
-  process.env.NEXT_PUBLIC_APP_URL,
+  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, ''),
   'https://intent-interview-platform.vercel.app',
   ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:3000', 'http://localhost:3001'] : []),
 ].filter(Boolean) as string[];
@@ -426,7 +426,9 @@ export async function getAdminAuth(request: Request): Promise<ServerSession | nu
   if (authHeader?.startsWith('Bearer ')) {
     const token = authHeader.slice(7);
     if (token.startsWith('iip_')) {
-      return validateApiKeyAuth(token);
+      const apiKeyResult = await validateApiKeyAuth(token);
+      if (apiKeyResult) return apiKeyResult;
+      // Invalid/expired key — fall through to cookie auth
     }
   }
 
@@ -452,19 +454,23 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
 
     if (error || !isValidApiKeyRecord(keyRecord)) return null;
 
-    // Check expiry
-    if (keyRecord.expires_at && new Date(keyRecord.expires_at) < new Date()) {
-      return null;
+    // Check expiry (deny access if date is malformed or expired)
+    if (keyRecord.expires_at) {
+      const expiryDate = new Date(keyRecord.expires_at);
+      if (isNaN(expiryDate.getTime()) || expiryDate < new Date()) {
+        return null;
+      }
     }
 
     // Update last_used_at (fire and forget — don't block the request)
-    void supabase
-      .from('admin_api_keys')
-      .update({ last_used_at: new Date().toISOString() })
-      .eq('id', keyRecord.id)
-      .then(({ error: updateError }) => {
-        if (updateError) console.error('Failed to update API key last_used_at:', updateError);
-      });
+    void Promise.resolve(
+      supabase
+        .from('admin_api_keys')
+        .update({ last_used_at: new Date().toISOString() })
+        .eq('id', keyRecord.id)
+    ).then(({ error: updateError }) => {
+      if (updateError) console.error('Failed to update API key last_used_at:', updateError);
+    }).catch(() => {});
 
     // Look up user email and current role for resolution
     const { data: userData } = await supabase.auth.admin.getUserById(keyRecord.user_id);
@@ -486,7 +492,7 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
     const apiKeyUser: Partial<User> & { id: string; email: string; user_metadata: Record<string, unknown> } = {
       id: keyRecord.user_id,
       email,
-      user_metadata: { role: currentUserRole || keyRecord.role },
+      user_metadata: { role: currentUserRole },
     };
 
     // Build a minimal Session-compatible object for API key auth.
@@ -494,8 +500,8 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
     const apiKeySession: Partial<Session> & { access_token: string; token_type: string } = {
       access_token: '',
       token_type: 'bearer',
-      expires_in: 0,
-      expires_at: 0,
+      expires_in: 86400,
+      expires_at: Math.floor(Date.now() / 1000) + 86400,
       refresh_token: '',
     };
 

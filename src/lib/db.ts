@@ -220,12 +220,13 @@ export async function getOrCreateSession(solutionId: string, userId?: string, ro
   }
 
   const sessionToken = crypto.randomUUID();
+  const resolvedUserId = userId || `visitor-${Date.now()}`;
 
-  const { data: newSession, error } = await supabase
+  const { data: newSession, error: insertError } = await supabase
     .from('intent_sessions')
     .insert({
       solution_id: solutionId,
-      visitor_id: userId || `visitor-${Date.now()}`,
+      visitor_id: resolvedUserId,
       status: 'not_started',
       session_token: sessionToken,
       interview_round: round,
@@ -233,7 +234,24 @@ export async function getOrCreateSession(solutionId: string, userId?: string, ro
     .select()
     .single();
 
-  if (error) throw new Error(`Failed to create session: ${error.message}`);
+  // Handle unique constraint violation — another request created the session concurrently
+  if (insertError?.code === '23505') {
+    const { data: existingSession } = await supabase
+      .from('intent_sessions')
+      .select('*')
+      .eq('solution_id', solutionId)
+      .eq('visitor_id', resolvedUserId)
+      .eq('interview_round', round)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single();
+
+    if (existingSession) {
+      return { ...existingSession, session_token: existingSession.session_token } as Session & { session_token: string };
+    }
+  }
+
+  if (insertError) throw new Error(`Failed to create session: ${insertError.message}`);
   return newSession as Session & { session_token: string };
 }
 
@@ -796,26 +814,15 @@ export interface SolutionWithSession extends Solution {
   validationStatus?: 'none' | 'in_progress' | 'complete';
 }
 
-export async function getAllSolutions(): Promise<SolutionWithSession[]> {
+// Shared helper: enrich raw solutions with sessions, specs, costs, and builder assignments
+// Used by both getAllSolutions() and getSolutionsForUser() to avoid duplication
+async function enrichSolutionsWithSessions(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  solutions: any[]
+): Promise<SolutionWithSession[]> {
+  if (solutions.length === 0) return [];
+
   const supabase = getSupabase();
-
-  // Fetch solutions with their agencies
-  const { data: solutions, error } = await supabase
-    .from('intent_solutions')
-    .select(`
-      *,
-      agency:intent_agencies(*)
-    `)
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    console.error('Failed to get solutions:', error);
-    return [];
-  }
-
-  if (solutions.length === 0) {
-    return [];
-  }
 
   // Fetch all sessions for these solutions in ONE query (fixes N+1)
   const solutionIds = solutions.map(p => p.id);
@@ -853,7 +860,7 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
   const builderAssignments = await getBuilderAssignments(solutionIds);
 
   // Build result with sessions and specs
-  const solutionsWithSessions: SolutionWithSession[] = solutions.map(solution => {
+  return solutions.map(solution => {
     const session = sessionsBySolutionId.get(solution.id) || null;
 
     // Extract specs info from agent_state if available
@@ -910,8 +917,26 @@ export async function getAllSolutions(): Promise<SolutionWithSession[]> {
       validationStatus,
     };
   });
+}
 
-  return solutionsWithSessions;
+export async function getAllSolutions(): Promise<SolutionWithSession[]> {
+  const supabase = getSupabase();
+
+  // Fetch solutions with their agencies
+  const { data: solutions, error } = await supabase
+    .from('intent_solutions')
+    .select(`
+      *,
+      agency:intent_agencies(*)
+    `)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('Failed to get solutions:', error);
+    return [];
+  }
+
+  return enrichSolutionsWithSessions(solutions);
 }
 
 export async function createSolution(data: {
@@ -1074,19 +1099,8 @@ export async function saveBuildAnalysis(
 export async function deleteSolution(solutionId: string): Promise<boolean> {
   const supabase = getSupabase();
 
-  // Delete related sessions first (cascade should handle this, but being explicit)
-  // If this fails, abort the entire operation to avoid orphaned data
-  const { error: sessionError } = await supabase
-    .from('intent_sessions')
-    .delete()
-    .eq('solution_id', solutionId);
-
-  if (sessionError) {
-    console.error('Failed to delete sessions:', sessionError);
-    return false; // Abort - don't leave orphaned data
-  }
-
-  // Delete the solution
+  // ON DELETE CASCADE on FK constraints handles related records
+  // (sessions, capabilities, questions, PRDs, builder assignments)
   const { error } = await supabase
     .from('intent_solutions')
     .delete()
@@ -1333,7 +1347,7 @@ export async function getUserRole(userId: string): Promise<PlatformRole> {
 // - superadmin/jicate_admin: called via getAllSolutions() instead, not this function
 // - admin (Admin): only assigned solutions
 // - builder (Assigned Only): only assigned solutions
-export async function getSolutionsForUser(userId: string, role: PlatformRole): Promise<SolutionWithSession[]> {
+export async function getSolutionsForUser(userId: string, _role: PlatformRole): Promise<SolutionWithSession[]> {
   const supabase = getSupabase();
 
   // Both admin and builder roles only see assigned solutions
@@ -1348,8 +1362,8 @@ export async function getSolutionsForUser(userId: string, role: PlatformRole): P
     return []; // No assignments, return empty
   }
 
-  // Build query - filter by assigned solutions
-  const query = supabase
+  // Fetch solutions filtered by assignment
+  const { data: solutions, error } = await supabase
     .from('intent_solutions')
     .select(`
       *,
@@ -1358,110 +1372,12 @@ export async function getSolutionsForUser(userId: string, role: PlatformRole): P
     .in('id', assignedSolutionIds)
     .order('created_at', { ascending: false });
 
-  const { data: solutions, error } = await query;
-
   if (error) {
     console.error('Failed to get solutions:', error);
     return [];
   }
 
-  if (!solutions || solutions.length === 0) {
-    return [];
-  }
-
-  // Fetch all sessions for these solutions in ONE query (fixes N+1)
-  const solutionIds = solutions.map(p => p.id);
-  const { data: sessions, error: sessionsError } = await supabase
-    .from('intent_sessions')
-    .select('*')
-    .in('solution_id', solutionIds)
-    .order('created_at', { ascending: false });
-
-  if (sessionsError) {
-    console.error('Failed to get sessions:', sessionsError);
-  }
-
-  // Create a map of solution_id -> most recent round 1 session
-  const sessionsBySolutionId = new Map<string, Session>();
-  // Track round 2 sessions separately
-  const round2SessionsBySolutionId = new Map<string, Session>();
-  if (sessions) {
-    for (const session of sessions) {
-      const typedSession = session as Session;
-      if (typedSession.interview_round === 2) {
-        if (!round2SessionsBySolutionId.has(session.solution_id)) {
-          round2SessionsBySolutionId.set(session.solution_id, typedSession);
-        }
-      } else {
-        if (!sessionsBySolutionId.has(session.solution_id)) {
-          sessionsBySolutionId.set(session.solution_id, typedSession);
-        }
-      }
-    }
-  }
-
-  // Fetch builder assignments for all solutions
-  const builderAssignments = await getBuilderAssignments(solutionIds);
-
-  // Build result with sessions and specs
-  const solutionsWithSessions: SolutionWithSession[] = solutions.map(solution => {
-    const session = sessionsBySolutionId.get(solution.id) || null;
-
-    // Extract specs info from agent_state if available
-    let specs = null;
-    let apiCost = null;
-    if (session?.agent_state) {
-      const agentState = session.agent_state as {
-        specs?: { totalQuestions?: number; status?: string; features?: Record<string, { territories?: Record<string, { questions?: unknown[] }> }> };
-        totalInputTokens?: number;
-        totalOutputTokens?: number;
-      };
-      if (agentState.specs) {
-        const features = agentState.specs.features || {};
-        const featureKeys = Object.keys(features);
-        specs = {
-          totalQuestions: agentState.specs.totalQuestions || 0,
-          status: agentState.specs.status || 'unknown',
-          featuresCount: featureKeys.filter(k => !k.startsWith('follow_up_cycle_')).length,
-          coveragePercent: calculateCoveragePercent(features),
-          hasFakeFeatures: featureKeys.some(k => k.startsWith('follow_up_cycle_')),
-        };
-      }
-      const inputTokens = agentState.totalInputTokens || 0;
-      const outputTokens = agentState.totalOutputTokens || 0;
-      if (inputTokens > 0 || outputTokens > 0) {
-        apiCost = {
-          inputTokens,
-          outputTokens,
-          totalCost: (inputTokens * 3 / 1_000_000) + (outputTokens * 15 / 1_000_000),
-        };
-      }
-    }
-
-    // Determine validation status
-    let validationStatus: 'none' | 'in_progress' | 'complete' = 'none';
-    if (solution.validation_report) {
-      validationStatus = 'complete';
-    } else if (round2SessionsBySolutionId.has(solution.id)) {
-      validationStatus = 'in_progress';
-    }
-
-    // Extract validation cost if present
-    const validationCost = solution.validation_cost as { inputTokens: number; outputTokens: number; totalCost: number } | null;
-
-    return {
-      ...solution,
-      builder_user_id: solution.builder_user_id || null,
-      builder_user_ids: builderAssignments[solution.id] || [],
-      session,
-      specs,
-      apiCost,
-      validationCost,
-      validationStatus,
-    };
-  });
-
-  return solutionsWithSessions;
+  return enrichSolutionsWithSessions(solutions || []);
 }
 
 // Add a builder to a solution (many-to-many)

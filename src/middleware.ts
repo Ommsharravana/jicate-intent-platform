@@ -1,11 +1,59 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { checkRateLimit, RATE_LIMITS, type RateLimitConfig } from '@/lib/rate-limit';
 
 // Routes that require authentication (pages and API routes)
 const PROTECTED_ROUTES = ['/admin', '/api/admin'];
 
 // Routes that should redirect to dashboard if already authenticated
 const AUTH_ROUTES = ['/admin/login'];
+
+// AI endpoint path suffixes that hit the Anthropic API (expensive)
+const AI_ENDPOINT_SUFFIXES = ['/deep-dive', '/synthesize', '/analyze-build', '/pricing', '/validate-build-prompt'];
+
+// Auth endpoint prefixes
+const AUTH_ENDPOINT_PREFIXES = ['/api/admin/auth', '/admin/login'];
+
+/**
+ * Determines the rate limit config for a given request.
+ * Returns null for requests that should not be rate-limited (e.g., GET reads).
+ */
+function getRateLimitConfig(pathname: string, method: string): RateLimitConfig | null {
+  // AI endpoints — POST only (these call Anthropic API)
+  if (method === 'POST' && pathname.startsWith('/api/admin/solutions/')) {
+    const isAiEndpoint = AI_ENDPOINT_SUFFIXES.some(suffix => pathname.endsWith(suffix));
+    if (isAiEndpoint) return RATE_LIMITS.ai_endpoint;
+  }
+
+  // Auth endpoints — all methods
+  const isAuthEndpoint = AUTH_ENDPOINT_PREFIXES.some(prefix => pathname.startsWith(prefix));
+  if (isAuthEndpoint) return RATE_LIMITS.auth_endpoint;
+
+  // Other API write endpoints — POST/PATCH/DELETE only
+  if (pathname.startsWith('/api/') && ['POST', 'PATCH', 'DELETE'].includes(method)) {
+    return RATE_LIMITS.read_endpoint;
+  }
+
+  return null;
+}
+
+/**
+ * Extract a rate limit key from the request (IP-based for middleware).
+ */
+function getRateLimitKey(request: NextRequest, pathname: string): string {
+  // Use IP address as the key; fall back to a generic key if unavailable
+  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+    || request.headers.get('x-real-ip')
+    || 'unknown';
+  // Namespace by endpoint type so limits don't collide
+  if (AI_ENDPOINT_SUFFIXES.some(suffix => pathname.endsWith(suffix))) {
+    return `ai:${ip}`;
+  }
+  if (AUTH_ENDPOINT_PREFIXES.some(prefix => pathname.startsWith(prefix))) {
+    return `auth:${ip}`;
+  }
+  return `api:${ip}`;
+}
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -18,6 +66,33 @@ export async function middleware(request: NextRequest) {
 
   if (!isProtectedRoute && !isAuthRoute) {
     return NextResponse.next();
+  }
+
+  // ── Rate Limiting ────────────────────────────────────────────────────────
+  const method = request.method.toUpperCase();
+  const rateLimitConfig = getRateLimitConfig(pathname, method);
+
+  // Track rate limit result so we can attach headers to the final response
+  let rateLimitResult: { allowed: boolean; remaining: number; resetAt: number } | null = null;
+
+  if (rateLimitConfig) {
+    const rateLimitKey = getRateLimitKey(request, pathname);
+    rateLimitResult = checkRateLimit(rateLimitKey, rateLimitConfig);
+
+    if (!rateLimitResult.allowed) {
+      const retryAfterSec = Math.ceil((rateLimitResult.resetAt - Date.now()) / 1000);
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again later.' },
+        {
+          status: 429,
+          headers: {
+            'Retry-After': String(retryAfterSec),
+            'X-RateLimit-Remaining': '0',
+            'X-RateLimit-Reset': String(rateLimitResult.resetAt),
+          },
+        }
+      );
+    }
   }
 
   // Create response to potentially modify cookies
@@ -105,6 +180,12 @@ export async function middleware(request: NextRequest) {
         redirectTo = '/admin';
       }
       return NextResponse.redirect(new URL(redirectTo, request.url));
+    }
+
+    // Attach rate limit headers to successful responses
+    if (rateLimitResult) {
+      response.headers.set('X-RateLimit-Remaining', String(rateLimitResult.remaining));
+      response.headers.set('X-RateLimit-Reset', String(rateLimitResult.resetAt));
     }
 
     return response;

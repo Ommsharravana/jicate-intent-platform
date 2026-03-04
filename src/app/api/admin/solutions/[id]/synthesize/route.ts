@@ -5,6 +5,7 @@ import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
 import type { AgentState, BuildSections } from '@/lib/interview-agent';
+import { calculateApiCost } from '@/lib/ai-costs';
 
 // POST /api/admin/solutions/[id]/synthesize - Synthesize build sections from interview data
 export async function POST(
@@ -31,7 +32,7 @@ export async function POST(
     const agentState = solution.session?.agent_state as unknown as AgentState | null;
     const specs = agentState?.specs;
 
-    if (!specs || !specs.features || specs.totalQuestions === 0) {
+    if (!specs || !specs.features || !specs.totalQuestions) {
       return NextResponse.json({
         error: 'No interview data to synthesize. Complete the interview first.'
       }, { status: 400 });
@@ -75,6 +76,9 @@ export async function POST(
       }
       featureDescriptionSummary += '\n';
     }
+
+    // EC-13: Record synthesis start time for optimistic locking
+    const synthesisStartedAt = new Date().toISOString();
 
     // Build template-aware role context
     const isMyJKKN = specs.template?.startsWith('myjkkn-');
@@ -173,10 +177,10 @@ Return ONLY the JSON object.`;
       ]
     });
 
-    // Track cost (Sonnet pricing: $3/M input, $15/M output)
+    // Track cost
     const inputTokens = response.usage.input_tokens;
     const outputTokens = response.usage.output_tokens;
-    const totalCost = (inputTokens * 3 / 1_000_000) + (outputTokens * 15 / 1_000_000);
+    const totalCost = calculateApiCost('claude-sonnet-4-6', inputTokens, outputTokens);
 
     await saveValidationCost(id, {
       inputTokens,
@@ -213,7 +217,7 @@ Return ONLY the JSON object.`;
     }
 
     // Validate and sanitize newTablesRequired entries
-    const validatedTables = (synthesized.newTablesRequired || [])
+    const validatedTables = (Array.isArray(synthesized.newTablesRequired) ? synthesized.newTablesRequired : [])
       .filter((t: Record<string, unknown>) => t && typeof t.tableName === 'string' && typeof t.purpose === 'string')
       .map((t: Record<string, unknown>) => ({
         tableName: String(t.tableName),
@@ -249,6 +253,14 @@ Return ONLY the JSON object.`;
 
     const freshAgentState = freshSession?.agent_state as unknown as AgentState | null;
     const freshSpecs = freshAgentState?.specs || specs;
+
+    // EC-13: Optimistic locking — detect if another synthesis completed while we were waiting
+    const existingSynthesizedAt = (freshSpecs.buildSections as BuildSections | undefined)?.synthesizedAt;
+    if (existingSynthesizedAt && existingSynthesizedAt > synthesisStartedAt) {
+      return NextResponse.json({
+        error: 'Another synthesis is already in progress or just completed. Refresh and try again.',
+      }, { status: 409 });
+    }
 
     const updatedSpecs = {
       ...freshSpecs,

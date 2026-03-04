@@ -5,6 +5,11 @@ import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { readGitHubRepo, parseGitHubUrl } from '@/lib/github-reader';
 import Anthropic from '@anthropic-ai/sdk';
 import type { AgentState } from '@/lib/interview-agent';
+import { calculateApiCost, AI_MODEL_COSTS } from '@/lib/ai-costs';
+
+// EC-5: Conservative token budget for Sonnet's 200K context window.
+// Leaves room for spec summary, instructions, and output tokens.
+const MAX_PROMPT_TOKENS = 150_000;
 
 // POST /api/admin/solutions/[id]/analyze-build
 export async function POST(
@@ -71,10 +76,58 @@ export async function POST(
       };
     }
 
-    // Build file contents for prompt
-    const fileContentsText = repoContents.files
-      .map(f => `### ${f.path}\n\`\`\`\n${f.content}\n\`\`\``)
-      .join('\n\n');
+    // Build file contents for prompt, with token budget enforcement (EC-5)
+    // Prioritize code files over config/docs, truncate large files, drop excess
+    const CODE_EXTENSIONS = new Set(['ts', 'tsx', 'js', 'jsx', 'py', 'go', 'rs', 'java', 'rb', 'vue', 'svelte']);
+    const CONFIG_EXTENSIONS = new Set(['json', 'yaml', 'yml', 'toml', 'env', 'lock']);
+
+    function filePriority(path: string): number {
+      const ext = path.split('.').pop()?.toLowerCase() || '';
+      if (CODE_EXTENSIONS.has(ext)) return 0; // highest priority
+      if (CONFIG_EXTENSIONS.has(ext)) return 1;
+      return 2; // docs and other
+    }
+
+    // Sort by priority (code first), then by path for stability
+    const sortedFiles = [...repoContents.files].sort((a, b) => {
+      const pa = filePriority(a.path);
+      const pb = filePriority(b.path);
+      if (pa !== pb) return pa - pb;
+      return a.path.localeCompare(b.path);
+    });
+
+    const MAX_LINES_PER_FILE = 200;
+    let estimatedTokens = 0;
+    let droppedCount = 0;
+    const includedFileTexts: string[] = [];
+
+    for (const f of sortedFiles) {
+      const lines = f.content.split('\n');
+      const truncated = lines.length > MAX_LINES_PER_FILE;
+      const content = truncated
+        ? lines.slice(0, MAX_LINES_PER_FILE).join('\n') + `\n... (truncated, ${lines.length - MAX_LINES_PER_FILE} more lines)`
+        : f.content;
+
+      const fileBlock = `### ${f.path}\n\`\`\`\n${content}\n\`\`\``;
+      const fileTokens = fileBlock.length * 0.75; // rough char-to-token estimate
+
+      if (estimatedTokens + fileTokens > MAX_PROMPT_TOKENS) {
+        droppedCount++;
+        continue;
+      }
+
+      includedFileTexts.push(fileBlock);
+      estimatedTokens += fileTokens;
+    }
+
+    if (droppedCount > 0) {
+      console.warn(`[analyze-build] Token budget exceeded: dropped ${droppedCount} files, kept ${includedFileTexts.length}`);
+    }
+
+    const fileContentsText = includedFileTexts.join('\n\n');
+    const truncationNote = droppedCount > 0
+      ? `\n\n--- ${droppedCount} files omitted due to size. Analysis may be incomplete. ---`
+      : '';
 
     const prompt = `You are analyzing a software project's GitHub repository to compare what was SPECIFIED in an interview against what was actually BUILT in the code.
 
@@ -99,7 +152,7 @@ ${repoContents.truncated ? '⚠️ Some files were not read due to size/rate lim
 ${repoContents.fileTree.join('\n')}
 
 ### File Contents:
-${fileContentsText}
+${fileContentsText}${truncationNote}
 
 ## Instructions
 
@@ -144,7 +197,7 @@ Important:
     // Track cost
     const inputTokens = response.usage.input_tokens;
     const outputTokens = response.usage.output_tokens;
-    const cost = (inputTokens * 3 / 1_000_000) + (outputTokens * 15 / 1_000_000);
+    const cost = calculateApiCost('claude-sonnet-4-6', inputTokens, outputTokens);
 
     await saveValidationCost(id, {
       inputTokens,
@@ -214,8 +267,8 @@ Important:
     // - Model: Opus 4.6 ($15/M input, $75/M output)
     const CONTEXT_MULTIPLIER = 4;    // Input tokens relative to output
     const ITERATION_MULTIPLIER = 2.5; // Rewrites, debugging, testing
-    const OPUS_INPUT_PRICE = 15;     // $ per million input tokens (Opus 4.6)
-    const OPUS_OUTPUT_PRICE = 75;    // $ per million output tokens (Opus 4.6)
+    const OPUS_INPUT_PRICE = AI_MODEL_COSTS['claude-opus-4-6'].inputPerMillion;
+    const OPUS_OUTPUT_PRICE = AI_MODEL_COSTS['claude-opus-4-6'].outputPerMillion;
 
     const breakdown = Object.entries(fileCategories).map(([category, data]) => {
       const estOutput = Math.round(data.tokens * ITERATION_MULTIPLIER);

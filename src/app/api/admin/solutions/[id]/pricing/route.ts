@@ -4,6 +4,7 @@ import { getSolutionById, updateSolutionField } from '@/lib/db';
 import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { calculatePricing } from '@/lib/pricing';
 import type { SolutionTemplate, PartnerStatus } from '@/types/database';
+import { calculateApiCost } from '@/lib/ai-costs';
 
 // Local interface matching calculatePricing's SpecsData expectation
 interface PricingAgentState {
@@ -59,10 +60,10 @@ export async function POST(
     const devCostEstimate = solution.build_analysis?.devCostEstimate || null;
 
     // Gather all actual API costs
-    // Interview cost: from agent_state token tracking (Sonnet 4.6 pricing: $3/$15)
+    // Interview cost: from agent_state token tracking (interview agent uses Sonnet)
     const interviewInputTokens = agentState?.totalInputTokens || 0;
     const interviewOutputTokens = agentState?.totalOutputTokens || 0;
-    const interviewCost = (interviewInputTokens * 3 / 1_000_000) + (interviewOutputTokens * 15 / 1_000_000);
+    const interviewCost = calculateApiCost('claude-sonnet-4-6', interviewInputTokens, interviewOutputTokens);
 
     // Validation cost: from solution.validation_cost (already accumulated)
     const validationCostData = solution.validation_cost as { totalCost: number } | null;
