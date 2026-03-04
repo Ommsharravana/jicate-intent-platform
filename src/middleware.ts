@@ -151,7 +151,10 @@ export async function middleware(request: NextRequest) {
     }
 
     // Handle protected routes - block unauthenticated access
-    if (isProtectedRoute && !user) {
+    // Skip cookie auth check for API key requests — route handlers validate via getAdminAuth()
+    const hasApiKey = request.headers.get('Authorization')?.startsWith('Bearer iip_');
+
+    if (isProtectedRoute && !user && !hasApiKey) {
       // API routes get 401 JSON; pages get redirected to login
       if (pathname.startsWith('/api/')) {
         return NextResponse.json(
