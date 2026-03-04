@@ -1,7 +1,7 @@
 // AI Validation API - FST Analysis of Intent Capture + Iterative Question Generation
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveValidationCost, updateSolutionField } from '@/lib/db';
-import { getServerSession, hasFullAccess } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
 import type { ValidationState, ValidationCycle, FollowUpQuestion, SpecVersion } from '@/types/database';
