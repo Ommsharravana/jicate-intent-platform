@@ -980,9 +980,12 @@ export async function updateSolution(
 }
 
 // Update a single field on a solution (for spec_versions, validation_state, etc.)
+// Restrict to known safe fields to prevent mass-assignment vulnerabilities
+type UpdatableSolutionField = 'pricing_estimate' | 'build_analysis' | 'build_learnings' | 'spec_amendments' | 'spec_versions' | 'validation_report' | 'validation_cost' | 'repository_url' | 'deep_dive_questions';
+
 export async function updateSolutionField(
   solutionId: string,
-  field: string,
+  field: UpdatableSolutionField,
   value: unknown
 ): Promise<boolean> {
   const supabase = getSupabase();
