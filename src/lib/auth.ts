@@ -327,8 +327,7 @@ function mapAuthError(error: AuthError): string {
 const ALLOWED_ORIGINS = [
   process.env.NEXT_PUBLIC_APP_URL,
   'https://intent-interview-platform.vercel.app',
-  'http://localhost:3000',
-  'http://localhost:3001',
+  ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:3000', 'http://localhost:3001'] : []),
 ].filter(Boolean) as string[];
 
 /**
