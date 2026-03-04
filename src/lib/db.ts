@@ -1594,3 +1594,83 @@ export async function setUserRole(userId: string, role: PlatformRole): Promise<b
 
   return true;
 }
+
+// =====================================================
+// API KEY MANAGEMENT (B2A)
+// =====================================================
+
+export interface ApiKeyRecord {
+  id: string;
+  key_prefix: string;
+  name: string;
+  role: PlatformRole;
+  is_active: boolean;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+}
+
+export async function createApiKey(params: {
+  userId: string;
+  name: string;
+  role: PlatformRole;
+  keyHash: string;
+  keyPrefix: string;
+  expiresAt?: string;
+}): Promise<{ id: string } | null> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('admin_api_keys')
+    .insert({
+      user_id: params.userId,
+      name: params.name,
+      role: params.role,
+      key_hash: params.keyHash,
+      key_prefix: params.keyPrefix,
+      expires_at: params.expiresAt || null,
+    })
+    .select('id')
+    .single();
+
+  if (error) {
+    console.error('Failed to create API key:', error);
+    return null;
+  }
+
+  return data;
+}
+
+export async function listApiKeys(userId: string): Promise<ApiKeyRecord[]> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('admin_api_keys')
+    .select('id, key_prefix, name, role, is_active, created_at, last_used_at, expires_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('Failed to list API keys:', error);
+    return [];
+  }
+
+  return (data || []) as ApiKeyRecord[];
+}
+
+export async function revokeApiKey(keyId: string, userId: string): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('admin_api_keys')
+    .update({ is_active: false })
+    .eq('id', keyId)
+    .eq('user_id', userId);
+
+  if (error) {
+    console.error('Failed to revoke API key:', error);
+    return false;
+  }
+
+  return true;
+}
