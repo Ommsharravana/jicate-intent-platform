@@ -155,6 +155,11 @@ export async function DELETE(
   const { id } = await params;
 
   try {
+    const session = await getAdminAuth(request);
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     // Get solution first to find the client_user_id for auth cleanup
     const solution = await getSolutionById(id);
     if (!solution) {
