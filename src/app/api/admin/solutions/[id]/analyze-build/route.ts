@@ -183,7 +183,6 @@ Important:
       console.error('Failed to parse analysis response:', responseText.substring(0, 500));
       return NextResponse.json({
         error: 'AI returned invalid JSON. Try again.',
-        raw: responseText.substring(0, 500),
       }, { status: 500 });
     }
 
