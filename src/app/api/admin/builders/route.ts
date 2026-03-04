@@ -5,9 +5,9 @@ import { createServerClient } from '@/lib/supabase';
 import type { PlatformRole } from '@/types/database';
 
 // GET /api/admin/builders - List all platform users (Super Admin / JICATE Admin)
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session || (session.role !== 'superadmin' && session.role !== 'jicate_admin')) {
       return NextResponse.json({ error: 'Super Admin or JICATE Admin access required' }, { status: 403 });
     }
