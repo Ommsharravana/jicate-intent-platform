@@ -229,6 +229,10 @@ const STATIC_OPERATIONAL_DEFAULTS: OperationalNeed[] = [
     id: 'A3', category: 'quality', title: 'API completeness',
     instruction: 'Every database table with user-facing data must have API routes for at least READ operations. No orphan tables without API access.',
   },
+  {
+    id: 'A4', category: 'quality', title: 'B2A API auth',
+    instruction: 'Add API key authentication middleware alongside session auth. Every API route must accept BOTH browser sessions (cookies) AND API keys (Bearer token). Store keys in database with scoping and rate limits. Provide key management in admin panel. This enables mobile apps, AI agents, and external integrations to access all features.',
+  },
 ];
 
 interface ConditionalOpsCheck {
