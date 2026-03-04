@@ -162,3 +162,200 @@ export function getDomainPromptFragment(domain: ProjectDomain): string {
   if (domain === 'general') return '';
   return DOMAIN_PROMPT_FRAGMENTS[domain] || '';
 }
+
+// --- Operational Defaults (vibe-check compliance in every build prompt) ---
+
+interface OperationalNeed {
+  id: string;
+  category: 'observability' | 'boundaries' | 'data' | 'quality';
+  title: string;
+  instruction: string;
+}
+
+const STATIC_OPERATIONAL_DEFAULTS: OperationalNeed[] = [
+  {
+    id: 'O1', category: 'observability', title: 'Health endpoint',
+    instruction: 'Create `GET /api/health` returning `{ status: "ok", version: pkg.version, timestamp: new Date().toISOString() }`. No auth required.',
+  },
+  {
+    id: 'O5', category: 'observability', title: 'Error boundaries',
+    instruction: 'Add `error.tsx` at root layout and each route group. Show user-friendly fallback UI. Log errors to console in dev, to monitoring service in prod.',
+  },
+  {
+    id: 'B1', category: 'boundaries', title: 'No hardcoded secrets',
+    instruction: 'ALL secrets via `process.env`. Zero string literals for API keys, DB URLs, or tokens.',
+  },
+  {
+    id: 'B2', category: 'boundaries', title: 'No secrets in client code',
+    instruction: 'Only `NEXT_PUBLIC_*` vars accessible client-side. Server secrets (`SERVICE_ROLE_KEY`, API secrets) imported ONLY in server components, API routes, or server actions.',
+  },
+  {
+    id: 'B3', category: 'boundaries', title: 'Service layer pattern',
+    instruction: 'Components NEVER call `fetch()` to external APIs or database client directly. Create service files in `lib/services/`. Components call hooks or service functions.',
+  },
+  {
+    id: 'B8', category: 'boundaries', title: 'Pattern consistency',
+    instruction: 'Pick ONE approach per concern and use it everywhere: one data-fetching pattern, one form library, one error handling style, one state management approach.',
+  },
+  {
+    id: 'E2', category: 'quality', title: 'Environment documentation',
+    instruction: 'Create `.env.example` listing every required variable with placeholder values (no real secrets). Document purpose of each var in comments.',
+  },
+  {
+    id: 'D2', category: 'data', title: 'Explicit column selection',
+    instruction: 'Always specify columns in database queries: `.select(\'id, name, email, created_at\')` not `.select(\'*\')`. Reduces payload, prevents accidental PII exposure.',
+  },
+  {
+    id: 'D3', category: 'data', title: 'Timezone handling',
+    instruction: 'Store ALL timestamps as UTC in database (`timestamptz` columns). Convert to user\'s local timezone only at display time. Never use `new Date().toString()` for storage.',
+  },
+  {
+    id: 'D5', category: 'data', title: 'Input validation',
+    instruction: 'Validate ALL API route inputs with Zod schemas. Create shared schemas in `lib/schemas/`. Reuse between frontend forms and API validation. Return typed validation errors.',
+  },
+  {
+    id: 'C2', category: 'quality', title: 'Component size limit',
+    instruction: 'No component file exceeds 200 lines. Extract sub-components. Separate data-fetching logic (hooks) from presentation (components).',
+  },
+  {
+    id: 'C3', category: 'quality', title: 'README',
+    instruction: 'Generate README.md with: project description, tech stack, setup instructions (clone, install, env vars, run), folder structure overview, API endpoint summary.',
+  },
+  {
+    id: 'A1', category: 'quality', title: 'Architecture layers',
+    instruction: 'Consistent layer pattern throughout: Component/Page → Hook → API Route → Service → Database. No layer skipping.',
+  },
+  {
+    id: 'A3', category: 'quality', title: 'API completeness',
+    instruction: 'Every database table with user-facing data must have API routes for at least READ operations. No orphan tables without API access.',
+  },
+];
+
+interface ConditionalOpsCheck {
+  need: OperationalNeed;
+  detect: (allText: string, domain: ProjectDomain, integrationCount: number, featureCount: number) => boolean;
+}
+
+const CONDITIONAL_OPS_CHECKS: ConditionalOpsCheck[] = [
+  {
+    need: {
+      id: 'O2', category: 'observability', title: 'Analytics',
+      instruction: 'Add Vercel Analytics (`@vercel/analytics`) or PostHog for user behavior tracking. Track key user actions (signup, purchase, feature usage).',
+    },
+    detect: (text) => /analytics|dashboard.*metric|user.?behav|tracking.*user/i.test(text),
+  },
+  {
+    need: {
+      id: 'O3', category: 'observability', title: 'Error monitoring',
+      instruction: 'Install Sentry (`@sentry/nextjs`). Initialize in `sentry.client.config.ts` and `sentry.server.config.ts`. Capture unhandled exceptions and rejected promises.',
+    },
+    detect: (text, _domain, integrationCount, featureCount) =>
+      featureCount > 3 || integrationCount >= 2 || /auth|login|payment|checkout/i.test(text),
+  },
+  {
+    need: {
+      id: 'O4', category: 'observability', title: 'Structured logging',
+      instruction: 'Use `pino` with JSON output for server-side logging. Create logger in `lib/logger.ts`. Log: API requests, auth events, payment events, errors. Never log secrets or PII.',
+    },
+    detect: (_text, domain) =>
+      domain === 'healthcare' || domain === 'fintech',
+  },
+  {
+    need: {
+      id: 'B5', category: 'boundaries', title: 'Centralized config',
+      instruction: 'Create `lib/config.ts` that reads all env vars with validation. Import config object instead of `process.env` throughout codebase. Enables key rotation without code changes.',
+    },
+    detect: (_text, _domain, integrationCount) => integrationCount >= 3,
+  },
+  {
+    need: {
+      id: 'B6', category: 'boundaries', title: 'Row-Level Security',
+      instruction: 'Enable RLS on EVERY user-facing Supabase table. Write policies for SELECT, INSERT, UPDATE, DELETE per role. Test policies with different role JWTs.',
+    },
+    detect: (text) => /supabase/i.test(text),
+  },
+  {
+    need: {
+      id: 'C1', category: 'quality', title: 'Rate limiting',
+      instruction: 'Add rate limiting on auth endpoints (5 req/min), payment endpoints (10/min), and public API routes. Use `@upstash/ratelimit` or in-memory token bucket. Return 429 with Retry-After header.',
+    },
+    detect: (text) => /auth|login|sign.?up|payment|checkout|public.?api/i.test(text),
+  },
+  {
+    need: {
+      id: 'C4', category: 'quality', title: 'Feature flags',
+      instruction: 'Create `lib/feature-flags.ts` with `isEnabled(flagName)` backed by env vars or database table. Wrap experimental features with flag checks.',
+    },
+    detect: (text, _domain, _ic, featureCount) =>
+      featureCount > 5 || /beta|rollout|a.?b.?test|phased|gradual/i.test(text),
+  },
+  {
+    need: {
+      id: 'A4', category: 'quality', title: 'External API auth',
+      instruction: 'Add API key authentication middleware for external consumers. Store keys in database with rate limits and scoping. Provide key management in admin panel.',
+    },
+    detect: (text) => /external.?api|webhook|third.?party.?access|api.?key|api.?consumer|public.?endpoint/i.test(text),
+  },
+];
+
+export function detectOperationalNeeds(
+  specsJson: string,
+  brief: string,
+  domain: ProjectDomain,
+  integrationCount: number,
+): OperationalNeed[] {
+  const allText = (brief + ' ' + specsJson).toLowerCase();
+
+  // Count features
+  let featureCount = 0;
+  try {
+    const specs = JSON.parse(specsJson);
+    if (specs?.features) {
+      featureCount = Object.keys(specs.features).filter(
+        (k: string) => !k.startsWith('follow_up_cycle_') && k !== 'system_integration'
+      ).length;
+    }
+  } catch { /* ignore parse errors */ }
+
+  const needs: OperationalNeed[] = [...STATIC_OPERATIONAL_DEFAULTS];
+
+  for (const check of CONDITIONAL_OPS_CHECKS) {
+    if (check.detect(allText, domain, integrationCount, featureCount)) {
+      needs.push(check.need);
+    }
+  }
+
+  return needs;
+}
+
+export function buildOperationalDefaultsSection(needs: OperationalNeed[]): string {
+  if (needs.length === 0) return '';
+
+  const categories: Record<string, { label: string; items: OperationalNeed[] }> = {
+    observability: { label: 'Observability', items: [] },
+    boundaries: { label: 'Code Boundaries', items: [] },
+    data: { label: 'Data Integrity', items: [] },
+    quality: { label: 'Code Quality', items: [] },
+  };
+
+  for (const need of needs) {
+    categories[need.category]?.items.push(need);
+  }
+
+  let section = `## OPERATIONAL DEFAULTS (Auto-Applied)
+
+These production-readiness requirements apply to every build. Implement them alongside functional features.\n\n`;
+
+  let counter = 1;
+  for (const cat of Object.values(categories)) {
+    if (cat.items.length === 0) continue;
+    section += `### ${cat.label}\n`;
+    for (const item of cat.items) {
+      section += `${counter}. **${item.title}** — ${item.instruction}\n`;
+      counter++;
+    }
+    section += '\n';
+  }
+
+  return section;
+}
