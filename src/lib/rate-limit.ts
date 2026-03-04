@@ -27,7 +27,7 @@ export interface RateLimitConfig {
 export const RATE_LIMITS = {
   ai_endpoint: { windowMs: 60_000, maxRequests: 5 },    // 5/min for AI calls
   auth_endpoint: { windowMs: 60_000, maxRequests: 10 },  // 10/min for auth
-  read_endpoint: { windowMs: 60_000, maxRequests: 60 },  // 60/min for reads
+  write_endpoint: { windowMs: 60_000, maxRequests: 60 },  // 60/min for API writes
 } as const;
 
 export function checkRateLimit(
