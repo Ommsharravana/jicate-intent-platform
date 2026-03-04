@@ -114,6 +114,15 @@ export async function POST(
       return NextResponse.json({ error: 'No gaps provided' }, { status: 400 });
     }
 
+    // Guard: warn if deep dive questions already exist (prevent accidental overwrite)
+    const existingDeepDive = solution.deep_dive as DeepDiveData | null;
+    if (existingDeepDive?.questions?.length && !body.force) {
+      return NextResponse.json({
+        error: 'Deep dive questions already exist. Send force: true to regenerate.',
+        existingCount: existingDeepDive.questions.length,
+      }, { status: 409 });
+    }
+
     // Get existing specs for context
     const agentState = solution.session?.agent_state as {
       specs?: { solutionName: string; features: Record<string, unknown> }
