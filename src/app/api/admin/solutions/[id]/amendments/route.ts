@@ -3,7 +3,7 @@
 // POST: Save spec amendments (changes since original interview)
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveSpecAmendments } from '@/lib/db';
-import { getAdminAuth } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess, canAccessSolution } from '@/lib/auth';
 
 // GET /api/admin/solutions/[id]/amendments - Get amendments
 export async function GET(
