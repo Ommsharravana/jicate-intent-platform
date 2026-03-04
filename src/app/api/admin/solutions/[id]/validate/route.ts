@@ -6,6 +6,7 @@ import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
 import type { ValidationState, ValidationCycle, FollowUpQuestion, SpecVersion } from '@/types/database';
 import { STANDARD_TERRITORIES, normalizeTerritory, TERRITORY_DISPLAY_NAMES } from '@/lib/territory-utils';
+import { notify } from '@/lib/notifications';
 
 const ALL_TERRITORIES = STANDARD_TERRITORIES;
 const TERRITORY_NAMES = TERRITORY_DISPLAY_NAMES;
