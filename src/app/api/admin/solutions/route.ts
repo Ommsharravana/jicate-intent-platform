@@ -47,7 +47,7 @@ export async function GET(request: Request) {
 // POST /api/admin/solutions - Create new solution (Super Admin / JICATE Admin)
 export async function POST(request: Request) {
   try {
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
