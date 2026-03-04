@@ -1000,13 +1000,27 @@ export async function updateSolutionField(
 
 // Save validation cost for a solution (FST analysis)
 // Accumulates costs if validation is run multiple times
+// NOTE: Uses an RPC call for atomic increment to prevent race conditions
+// when multiple admin operations (analyze-build, synthesize, deep-dive) run concurrently.
+// Falls back to read-modify-write if the RPC doesn't exist (non-atomic but functional).
 export async function saveValidationCost(
   solutionId: string,
   cost: { inputTokens: number; outputTokens: number; totalCost: number; validatedAt: string }
 ): Promise<boolean> {
   const supabase = getSupabase();
 
-  // First, get existing cost to accumulate
+  // Try atomic accumulation via RPC first
+  const { error: rpcError } = await supabase.rpc('accumulate_validation_cost', {
+    p_solution_id: solutionId,
+    p_input_tokens: cost.inputTokens,
+    p_output_tokens: cost.outputTokens,
+    p_total_cost: cost.totalCost,
+    p_validated_at: cost.validatedAt,
+  });
+
+  if (!rpcError) return true;
+
+  // Fallback: read-modify-write (not atomic — concurrent calls may lose updates)
   const { data: existing } = await supabase
     .from('intent_solutions')
     .select('validation_cost')
@@ -1015,12 +1029,11 @@ export async function saveValidationCost(
 
   const existingCost = existing?.validation_cost as { inputTokens: number; outputTokens: number; totalCost: number } | null;
 
-  // Accumulate costs if there's an existing validation
   const accumulatedCost = existingCost ? {
     inputTokens: existingCost.inputTokens + cost.inputTokens,
     outputTokens: existingCost.outputTokens + cost.outputTokens,
     totalCost: existingCost.totalCost + cost.totalCost,
-    validatedAt: cost.validatedAt, // Use latest timestamp
+    validatedAt: cost.validatedAt,
   } : cost;
 
   const { error } = await supabase
