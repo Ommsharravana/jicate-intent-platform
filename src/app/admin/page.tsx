@@ -1713,7 +1713,7 @@ export default function AdminDashboard() {
         } else {
           setModalMode(null);
         }
-        setFormData({ name: '', slug: '', client_name: '', client_email: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null, force_agentic: false, repository_url: '' });
+        setFormData({ name: '', slug: '', client_name: '', client_email: '', client_phone: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null, force_agentic: false, repository_url: '' });
         fetchSolutions();
       } else {
         alert(data.error || 'Failed to create solution');
