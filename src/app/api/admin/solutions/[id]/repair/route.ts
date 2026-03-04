@@ -4,9 +4,7 @@ import { NextResponse } from 'next/server';
 import { getSolutionById } from '@/lib/db';
 import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
-import { STANDARD_TERRITORIES, STANDARD_TERRITORY_SET, TERRITORY_NORM_MAP } from '@/lib/territory-utils';
-
-const ALL_TERRITORIES = STANDARD_TERRITORIES;
+import { STANDARD_TERRITORIES, STANDARD_TERRITORY_SET, TERRITORY_NORM_MAP, FUNCTIONAL_TERRITORIES } from '@/lib/territory-utils';
 
 interface QA {
   q: string;
