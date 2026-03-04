@@ -105,12 +105,16 @@ export async function POST(
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { gaps, recommendations } = body as {
+    const { gaps: rawGaps, recommendations: rawRecommendations } = body as {
       gaps: string[];
       recommendations: string[];
     };
 
-    if (!gaps || gaps.length === 0) {
+    // Validate and filter empty entries
+    const gaps = (rawGaps || []).filter((g: string) => typeof g === 'string' && g.trim().length > 0);
+    const recommendations = (rawRecommendations || []).filter((r: string) => typeof r === 'string' && r.trim().length > 0);
+
+    if (gaps.length === 0) {
       return NextResponse.json({ error: 'No gaps provided' }, { status: 400 });
     }
 
