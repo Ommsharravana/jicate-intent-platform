@@ -1233,7 +1233,10 @@ function generateMyJKKNPrompt(specsJson: string, solution: Solution): string {
   const entityLifecycles = synthesizeEntityLifecycles(specsJson);
   const authFlows = synthesizeAuthFlows(specsJson, resolved);
   const notificationMap = synthesizeNotificationMap(specsJson);
-  const domainFragment = getDomainPromptFragment(detectProjectDomain(specsJson, brief).domain);
+  const domain = detectProjectDomain(specsJson, brief);
+  const domainFragment = getDomainPromptFragment(domain.domain);
+  const operationalNeeds = detectOperationalNeeds(specsJson, brief, domain.domain, integrations.length);
+  const operationalDefaults = buildOperationalDefaultsSection(operationalNeeds);
   const isAgentic = solution.template?.includes('-agentic');
   const isAiAssisted = solution.template?.includes('-ai-assisted');
   const archType = solution.template?.includes('-standalone') ? 'standalone' :
