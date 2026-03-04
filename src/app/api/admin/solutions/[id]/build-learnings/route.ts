@@ -19,7 +19,7 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid solution ID' }, { status: 400 });
     }
 
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session || !hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
@@ -54,7 +54,7 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid solution ID' }, { status: 400 });
     }
 
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session || !hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
