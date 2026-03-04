@@ -3,6 +3,7 @@
 // POST: Save spec amendments (changes since original interview)
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveSpecAmendments } from '@/lib/db';
+import { getAdminAuth } from '@/lib/auth';
 
 // GET /api/admin/solutions/[id]/amendments - Get amendments
 export async function GET(
@@ -12,6 +13,11 @@ export async function GET(
   const { id } = await params;
 
   try {
+    const session = await getAdminAuth(request);
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const solution = await getSolutionById(id);
 
     if (!solution) {
