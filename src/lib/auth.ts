@@ -173,13 +173,7 @@ export function hasFullAccess(session: ServerSession): boolean {
   return session.role === 'superadmin' || session.role === 'jicate_admin' || session.role === 'admin';
 }
 
-/**
- * Check if user is admin (deprecated - use isSuperAdmin or hasFullAccess)
- * @deprecated Use isSuperAdmin() or hasFullAccess() instead
- */
-export function isAdmin(session: ServerSession): boolean {
-  return session.role === 'superadmin' || session.role === 'jicate_admin' || session.role === 'admin';
-}
+
 
 /**
  * Signs in a user with email and password.
