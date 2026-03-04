@@ -4,6 +4,7 @@ import {
   getSessionBySolutionId,
   updateSession,
 } from '@/lib/db';
+import { notify } from '@/lib/notifications';
 
 export async function POST(
   request: Request,
