@@ -209,46 +209,38 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
           }, { status: 500 });
         }
 
-        // Validate and ensure each question has proper structure
+        const fallbackOptions: DeepDiveQuestionOption[] = [
+          { label: 'Yes', description: 'This applies to our use case' },
+          { label: 'No', description: 'This does not apply' },
+          { label: 'Partially', description: 'This applies in some cases' },
+        ];
+
+        // Validate and ensure each question has proper structure (return new objects, don't mutate)
         questions = parsedQuestions
-          .filter((q): q is DeepDiveQuestion =>
+          .filter((q: Record<string, unknown>): q is DeepDiveQuestion =>
             q && typeof q === 'object' && typeof q.question === 'string'
           )
-          .map((q: DeepDiveQuestion, idx: number) => {
-            // Ensure options array exists with valid option objects
+          .map((q: DeepDiveQuestion, idx: number): DeepDiveQuestion => {
             const hasValidOptions = q.options &&
               Array.isArray(q.options) &&
               q.options.length >= 2 &&
               q.options.every(opt => opt && typeof opt.label === 'string');
 
             if (!hasValidOptions) {
-              // Generate fallback options
-              q.options = [
-                { label: 'Yes', description: 'This applies to our use case' },
-                { label: 'No', description: 'This does not apply' },
-                { label: 'Partially', description: 'This applies in some cases' }
-              ];
               console.warn(`Deep dive question ${idx + 1} missing/invalid options, using fallback`);
-            } else if (q.options) {
-              // Ensure each option has a description
-              q.options = q.options.map(opt => ({
-                label: opt.label,
-                description: opt.description || opt.label
-              }));
             }
 
-            // Ensure allowMultiSelect has a value (default to false for safety)
-            if (q.allowMultiSelect === undefined) {
-              q.allowMultiSelect = false;
-            }
-
-            // Ensure required string fields have defaults
-            q.id = q.id || `dd_q_${idx + 1}`;
-            q.gap = q.gap || 'General clarification';
-            q.context = q.context || '';
-            q.territory = q.territory || 'current_state';
-
-            return q;
+            return {
+              id: q.id || `dd_q_${idx + 1}`,
+              gap: q.gap || 'General clarification',
+              question: q.question,
+              context: q.context || '',
+              territory: q.territory || 'current_state',
+              options: hasValidOptions
+                ? q.options!.map(opt => ({ label: opt.label, description: opt.description || opt.label }))
+                : fallbackOptions,
+              allowMultiSelect: q.allowMultiSelect ?? false,
+            };
           });
       }
     } catch {
