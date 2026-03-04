@@ -38,7 +38,7 @@ export async function POST(
     const agentState = solution.session?.agent_state as unknown as AgentState | null;
     const specs = agentState?.specs;
 
-    if (!specs || !specs.features || specs.totalQuestions === 0) {
+    if (!specs || !specs.features || !specs.totalQuestions) {
       return NextResponse.json({
         error: 'No interview data available. Complete the interview first.'
       }, { status: 400 });
