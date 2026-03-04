@@ -47,7 +47,9 @@ function getRateLimitKey(request: NextRequest, pathname: string): string {
     || 'unknown';
   // Namespace by endpoint type so limits don't collide
   if (AI_ENDPOINT_SUFFIXES.some(suffix => pathname.endsWith(suffix))) {
-    return `ai:${ip}`;
+    // Per-endpoint rate limiting so different AI operations don't share buckets
+    const suffix = AI_ENDPOINT_SUFFIXES.find(s => pathname.endsWith(s)) || 'ai';
+    return `ai:${suffix}:${ip}`;
   }
   if (AUTH_ENDPOINT_PREFIXES.some(prefix => pathname.startsWith(prefix))) {
     return `auth:${ip}`;
