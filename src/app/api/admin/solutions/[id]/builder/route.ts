@@ -2,7 +2,7 @@
 // Supports many-to-many: multiple builders per solution
 import { NextResponse } from 'next/server';
 import { addBuilderToSolution, removeBuilderFromSolution, getSolutionById } from '@/lib/db';
-import { getServerSession, hasFullAccess } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 
 export async function POST(
   request: Request,
