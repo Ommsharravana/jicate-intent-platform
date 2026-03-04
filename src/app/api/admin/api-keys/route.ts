@@ -83,7 +83,7 @@ export async function POST(request: Request) {
         id: result.id,
         rawKey,
         prefix: keyPrefix,
-        name: name.trim(),
+        name: sanitizedName,
         role: session.role,
       },
     });
