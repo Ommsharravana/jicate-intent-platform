@@ -391,6 +391,12 @@ export async function getAdminAuth(request: Request): Promise<ServerSession | nu
       return validateApiKeyAuth(token);
     }
   }
+
+  // CSRF check for cookie-based auth on state-changing requests
+  if (!validateCsrf(request)) {
+    return null;
+  }
+
   return getServerSession();
 }
 
