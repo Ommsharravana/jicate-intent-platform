@@ -420,11 +420,11 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
     }
 
     // Update last_used_at (fire and forget — don't block the request)
-    supabase
+    void supabase
       .from('admin_api_keys')
       .update({ last_used_at: new Date().toISOString() })
       .eq('id', keyRecord.id)
-      .then(() => {}, (err: unknown) => console.error('Failed to update API key last_used_at:', err));
+      .catch((err: unknown) => console.error('Failed to update API key last_used_at:', err));
 
     // Look up user email and current role for resolution
     const { data: userData } = await supabase.auth.admin.getUserById(keyRecord.user_id);
