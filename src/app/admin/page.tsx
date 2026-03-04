@@ -132,6 +132,7 @@ interface Solution {
   slug: string;
   client_name: string | null;
   client_email: string | null;
+  client_phone: string | null;
   status: string;
   template?: string;
   created_at: string;
