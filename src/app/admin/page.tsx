@@ -1741,6 +1741,7 @@ export default function AdminDashboard() {
           name: formData.name,
           client_name: formData.client_name,
           client_email: formData.client_email,
+          client_phone: formData.client_phone,
           force_agentic: formData.force_agentic,
           repository_url: formData.repository_url || null,
         }),
