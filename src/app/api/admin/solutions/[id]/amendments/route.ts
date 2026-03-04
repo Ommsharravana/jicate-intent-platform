@@ -48,6 +48,11 @@ export async function POST(
   const { id } = await params;
 
   try {
+    const session = await getAdminAuth(request);
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     // Verify solution exists first
     const solution = await getSolutionById(id);
     if (!solution) {
