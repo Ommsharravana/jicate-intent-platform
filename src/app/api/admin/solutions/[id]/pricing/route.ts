@@ -43,7 +43,7 @@ export async function POST(
     }
 
     // Extract full specs from agent_state
-    const agentState = solution.session?.agent_state as unknown as AgentState | null;
+    const agentState = solution.session?.agent_state as PricingAgentState | null;
     const specs = agentState?.specs || null;
 
     // Get template (default to generic)
