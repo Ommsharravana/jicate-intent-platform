@@ -183,6 +183,7 @@ export function hasFullAccess(session: ServerSession): boolean {
 export async function canAccessSolution(session: ServerSession, solutionId: string): Promise<boolean> {
   if (hasFullAccess(session)) return true;
   if (session.role !== 'builder') return false;
+  // Dynamic import to avoid circular dependency (auth.ts ↔ db.ts)
   const { isUserAssignedToSolution } = await import('@/lib/db');
   return isUserAssignedToSolution(session.user.id, solutionId);
 }
