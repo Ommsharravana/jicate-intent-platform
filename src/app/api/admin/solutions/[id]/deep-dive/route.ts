@@ -36,7 +36,7 @@ export async function GET(
   const { id } = await params;
 
   try {
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -80,7 +80,7 @@ export async function POST(
 
   try {
     // Auth check - admin or assigned builder only
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -298,7 +298,7 @@ export async function DELETE(
   const { id } = await params;
 
   try {
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session || !hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
