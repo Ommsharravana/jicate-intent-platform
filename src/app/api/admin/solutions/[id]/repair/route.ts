@@ -106,7 +106,7 @@ function findBestFeature(
 
 // POST /api/admin/solutions/[id]/repair - Repair spec data quality
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
