@@ -60,7 +60,7 @@ export async function GET(
     return NextResponse.json({
       success: true,
       deepDive: deepDive || null,
-      isEnabled: deepDive?.enabled || false,
+      isEnabled: deepDive?.enabled ?? false,
       isCompleted: !!deepDive?.completedAt,
       questionCount: deepDive?.questions?.length || 0,
     });
