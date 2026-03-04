@@ -1,7 +1,7 @@
 // Analyze Build API - Compare GitHub repo against interview spec
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveBuildAnalysis, saveValidationCost } from '@/lib/db';
-import { getServerSession, hasFullAccess } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { readGitHubRepo, parseGitHubUrl } from '@/lib/github-reader';
 import Anthropic from '@anthropic-ai/sdk';
 
