@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { name, slug, client_name, client_email, agency_id, template, institution_config, force_agentic } = body;
+    const { name, slug, client_name, client_email, client_phone, agency_id, template, institution_config, force_agentic } = body;
 
     if (!name || !slug || !agency_id) {
       return NextResponse.json(
