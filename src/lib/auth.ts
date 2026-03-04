@@ -387,8 +387,9 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
     const role = getEffectiveRole(email, currentUserRole || keyRecord.role as PlatformRole);
 
     return {
-      user: { id: keyRecord.user_id, email, user_metadata: { role: keyRecord.role } } as unknown as User,
-      session: {} as unknown as Session,
+      // Partial User/Session for API key auth — only id, email, user_metadata are available
+      user: { id: keyRecord.user_id, email, user_metadata: { role: currentUserRole || keyRecord.role } } as unknown as User,
+      session: { access_token: '', token_type: 'bearer', expires_in: 0, expires_at: 0, refresh_token: '' } as unknown as Session,
       role,
     };
   } catch (error) {
