@@ -17,7 +17,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session || (session.role !== 'superadmin' && session.role !== 'jicate_admin')) {
       return NextResponse.json({ error: 'Super Admin or JICATE Admin access required' }, { status: 403 });
     }
@@ -65,7 +65,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session || (session.role !== 'superadmin' && session.role !== 'jicate_admin')) {
       return NextResponse.json({ error: 'Super Admin or JICATE Admin access required' }, { status: 403 });
     }
@@ -140,7 +140,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session || (session.role !== 'superadmin' && session.role !== 'jicate_admin')) {
       return NextResponse.json({ error: 'Super Admin or JICATE Admin access required' }, { status: 403 });
     }
