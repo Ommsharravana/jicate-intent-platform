@@ -155,8 +155,8 @@ Important:
 
     // Parse response
     const responseText = response.content
-      .filter(block => block.type === 'text')
-      .map(block => block.type === 'text' ? block.text : '')
+      .filter((block): block is Anthropic.TextBlock => block.type === 'text')
+      .map(block => block.text)
       .join('');
 
     let report;
