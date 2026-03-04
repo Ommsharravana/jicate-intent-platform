@@ -69,6 +69,13 @@ export async function POST(
       );
     }
 
+    if (amendments.length > 100_000) {
+      return NextResponse.json(
+        { error: 'amendments must be 100,000 characters or less' },
+        { status: 400 }
+      );
+    }
+
     const success = await saveSpecAmendments(id, amendments);
 
     if (!success) {
