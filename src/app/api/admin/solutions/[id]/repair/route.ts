@@ -273,7 +273,7 @@ export async function POST(
     };
 
     // Build updated agent_state
-    const repairedAgentState: AgentState = {
+    const repairedAgentState: RepairAgentState = {
       ...agentState,
       specs: repairedSpecs,
       answeredCount,
