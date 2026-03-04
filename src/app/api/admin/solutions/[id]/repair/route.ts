@@ -26,7 +26,8 @@ interface SolutionSpecs {
   status: string;
 }
 
-interface AgentState {
+// Local AgentState with mutable repair-specific types (SolutionSpecs/FeatureSpec above)
+interface RepairAgentState {
   specs?: SolutionSpecs;
   answeredCount?: number;
   [key: string]: unknown;
