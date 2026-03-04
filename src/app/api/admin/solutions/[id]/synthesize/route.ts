@@ -231,22 +231,34 @@ Return ONLY the JSON object.`;
     };
 
     // Save to agent_state.specs.buildSections
+    // Use targeted JSONB merge to avoid overwriting concurrent changes to agent_state
     if (!solution.session?.id) {
       return NextResponse.json({
         error: 'No interview session found for this solution.',
       }, { status: 400 });
     }
 
+    const supabase = createServerClient();
+
+    // Re-read the latest agent_state to minimize race window (the Claude API call took 5-30s)
+    const { data: freshSession } = await supabase
+      .from('intent_sessions')
+      .select('agent_state')
+      .eq('id', solution.session.id)
+      .single();
+
+    const freshAgentState = freshSession?.agent_state as unknown as AgentState | null;
+    const freshSpecs = freshAgentState?.specs || specs;
+
     const updatedSpecs = {
-      ...specs,
+      ...freshSpecs,
       buildSections,
     };
     const updatedAgentState = {
-      ...agentState,
+      ...(freshAgentState || agentState),
       specs: updatedSpecs,
     };
 
-    const supabase = createServerClient();
     const { error: updateError } = await supabase
       .from('intent_sessions')
       .update({ agent_state: updatedAgentState })
