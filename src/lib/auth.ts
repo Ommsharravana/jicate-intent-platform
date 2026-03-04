@@ -350,10 +350,15 @@ export function validateCsrf(request: Request): boolean {
     return ALLOWED_ORIGINS.some(allowed => origin === allowed);
   }
 
-  // Fallback: check Referer header
+  // Fallback: check Referer header (compare origin portion only)
   const referer = request.headers.get('Referer');
   if (referer) {
-    return ALLOWED_ORIGINS.some(allowed => referer.startsWith(allowed));
+    try {
+      const refererOrigin = new URL(referer).origin;
+      return ALLOWED_ORIGINS.some(allowed => refererOrigin === allowed);
+    } catch {
+      return false; // Malformed Referer
+    }
   }
 
   // No Origin or Referer = reject (could be cross-site request)
