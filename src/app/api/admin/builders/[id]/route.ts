@@ -1,6 +1,6 @@
 // Admin API - Individual Builder Operations
 import { NextResponse } from 'next/server';
-import { getServerSession } from '@/lib/auth';
+import { getAdminAuth } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import { type PlatformRole, SUPER_ADMIN_EMAIL } from '@/types/database';
 
