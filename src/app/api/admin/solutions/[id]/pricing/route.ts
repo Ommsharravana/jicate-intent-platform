@@ -1,7 +1,7 @@
 // Pricing Calculator API — Calculate customer price from total AI costs
 import { NextResponse } from 'next/server';
 import { getSolutionById, updateSolutionField } from '@/lib/db';
-import { getServerSession, hasFullAccess } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { calculatePricing } from '@/lib/pricing';
 import type { SolutionTemplate, PartnerStatus } from '@/types/database';
 
