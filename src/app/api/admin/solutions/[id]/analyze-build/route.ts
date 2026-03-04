@@ -205,7 +205,7 @@ Important:
       const lines = file.content.split('\n').length;
       totalCodeLines += lines;
       // Rough token estimate: ~0.75 tokens per character for code
-      const outputTokens = Math.ceil(file.content.length * 0.75);
+      const estOutputTokens = Math.ceil(file.content.length * 0.75);
 
       // Categorize by file extension
       const ext = file.path.split('.').pop()?.toLowerCase() || 'other';
