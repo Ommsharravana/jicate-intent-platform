@@ -322,6 +322,44 @@ function mapAuthError(error: AuthError): string {
   return 'Authentication failed. Please try again.';
 }
 
+// ── CSRF: Origin validation for cookie-based auth ────────────────────────
+
+const ALLOWED_ORIGINS = [
+  process.env.NEXT_PUBLIC_APP_URL,
+  'https://intent-interview-platform.vercel.app',
+  'http://localhost:3000',
+  'http://localhost:3001',
+].filter(Boolean) as string[];
+
+/**
+ * Validates Origin/Referer header for state-changing requests using cookie auth.
+ * Returns true if the request is safe (API key auth, GET, or valid origin).
+ */
+export function validateCsrf(request: Request): boolean {
+  // API key auth bypasses CSRF (no cookies involved)
+  const authHeader = request.headers.get('Authorization');
+  if (authHeader?.startsWith('Bearer iip_')) return true;
+
+  // GET/HEAD/OPTIONS are safe
+  const method = request.method.toUpperCase();
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return true;
+
+  // Check Origin header (preferred)
+  const origin = request.headers.get('Origin');
+  if (origin) {
+    return ALLOWED_ORIGINS.some(allowed => origin === allowed);
+  }
+
+  // Fallback: check Referer header
+  const referer = request.headers.get('Referer');
+  if (referer) {
+    return ALLOWED_ORIGINS.some(allowed => referer.startsWith(allowed));
+  }
+
+  // No Origin or Referer = reject (could be cross-site request)
+  return false;
+}
+
 // ── B2A: API Key Authentication ──────────────────────────────────────────
 
 /**
