@@ -261,6 +261,7 @@ export async function POST(request: Request) {
       slug,
       client_name,
       client_email,
+      client_phone,
       agency_id,
       client_user_id: clientAccount.userId,
       template: template || 'generic',
