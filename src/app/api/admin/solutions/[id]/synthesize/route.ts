@@ -1,7 +1,7 @@
 // Synthesize Build Sections API - AI-powered Role Access Matrix and New Tables inference
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveValidationCost } from '@/lib/db';
-import { getServerSession, hasFullAccess } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
 import type { BuildSections } from '@/lib/interview-agent';
