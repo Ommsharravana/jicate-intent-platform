@@ -16,7 +16,7 @@ export async function GET(
   const format = searchParams.get('format') || 'structured';
 
   try {
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session || !hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
