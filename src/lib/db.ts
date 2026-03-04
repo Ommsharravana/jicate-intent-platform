@@ -1090,6 +1090,8 @@ export async function getSolutionById(solutionId: string): Promise<SolutionWithS
   if (!UUID_REGEX.test(solutionId)) return null;
 
   const supabase = getSupabase();
+
+  const { data: solution, error } = await supabase
     .from('intent_solutions')
     .select(`
       *,
