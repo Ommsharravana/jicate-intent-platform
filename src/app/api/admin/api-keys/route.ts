@@ -58,11 +58,14 @@ export async function POST(request: Request) {
       }
     }
 
+    // Sanitize name (strip HTML to prevent stored XSS)
+    const sanitizedName = name.trim().replace(/<[^>]*>/g, '');
+
     const { rawKey, keyHash, keyPrefix } = generateApiKey();
 
     const result = await createApiKey({
       userId: session.user.id,
-      name: name.trim(),
+      name: sanitizedName,
       role: session.role,
       keyHash,
       keyPrefix,
