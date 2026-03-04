@@ -237,7 +237,7 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
             q.id = q.id || `dd_q_${idx + 1}`;
             q.gap = q.gap || 'General clarification';
             q.context = q.context || '';
-            q.territory = q.territory || 'clarifications';
+            q.territory = q.territory || 'current_state';
 
             return q;
           });
