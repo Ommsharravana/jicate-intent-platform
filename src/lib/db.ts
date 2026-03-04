@@ -35,12 +35,12 @@ function validateInstitutionConfig(data: unknown): InstitutionConfig | null {
 }
 
 // Sanitize user input to prevent XSS
+// Strips HTML tags instead of encoding them to avoid double-encoding in React (which auto-escapes)
 function sanitizeText(text: string): string {
   return text
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;');
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<[^>]*>/g, '')
+    .trim();
 }
 
 // Territory-based question templates
@@ -1569,14 +1569,28 @@ export async function assignBuilder(solutionId: string, builderUserId: string | 
 }
 
 // Get all platform users (for admin to select builders)
+// Uses pagination to handle >1000 users (Supabase auth default page size)
 export async function getAllPlatformUsers(): Promise<PlatformUser[]> {
   const supabase = getSupabase();
 
-  const { data, error } = await supabase.auth.admin.listUsers();
+  // Fetch all users with pagination (Supabase auth default limit is 1000)
+  const allUsers: Array<{ id: string; email?: string; user_metadata?: Record<string, unknown>; created_at: string }> = [];
+  let page = 1;
+  const perPage = 1000;
+  while (true) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage });
 
-  if (error || !data.users) {
-    console.error('Failed to list users:', error);
-    return [];
+    if (error || !data.users) {
+      if (page === 1) {
+        console.error('Failed to list users:', error);
+        return [];
+      }
+      break; // Got some pages already, stop on error
+    }
+
+    allUsers.push(...data.users);
+    if (data.users.length < perPage) break;
+    page++;
   }
 
   // Filter out client accounts (interview users) by metadata and solution linkage
@@ -1589,7 +1603,7 @@ export async function getAllPlatformUsers(): Promise<PlatformUser[]> {
     (clientLinks || []).map(s => s.client_user_id).filter(Boolean)
   );
 
-  return data.users
+  return allUsers
     .filter(user => user.user_metadata?.role !== 'client' && !clientUserIds.has(user.id))
     .map(user => ({
       id: user.id,

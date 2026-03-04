@@ -370,6 +370,37 @@ export function validateCsrf(request: Request): boolean {
 // ── B2A: API Key Authentication ──────────────────────────────────────────
 
 /**
+ * Represents a validated API key record from the admin_api_keys table.
+ */
+interface ApiKeyRecord {
+  id: string;
+  key_hash: string;
+  key_prefix: string;
+  user_id: string;
+  role: string;
+  name: string;
+  is_active: boolean;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+}
+
+/**
+ * Type guard to validate that a DB result is a proper ApiKeyRecord.
+ */
+function isValidApiKeyRecord(data: unknown): data is ApiKeyRecord {
+  return (
+    data !== null &&
+    typeof data === 'object' &&
+    'id' in data &&
+    'key_hash' in data &&
+    'user_id' in data &&
+    'is_active' in data
+  );
+}
+
+/**
  * Generates a new API key with prefix for identification.
  * Returns the raw key (show to user once), hash (store in DB), and prefix (for display).
  */
@@ -414,12 +445,12 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
 
     const { data: keyRecord, error } = await supabase
       .from('admin_api_keys')
-      .select('id, user_id, role, is_active, expires_at')
+      .select('id, key_hash, key_prefix, user_id, role, name, is_active, revoked_at, last_used_at, expires_at, created_at')
       .eq('key_hash', keyHash)
       .eq('is_active', true)
       .single();
 
-    if (error || !keyRecord) return null;
+    if (error || !isValidApiKeyRecord(keyRecord)) return null;
 
     // Check expiry
     if (keyRecord.expires_at && new Date(keyRecord.expires_at) < new Date()) {
@@ -431,8 +462,8 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
       .from('admin_api_keys')
       .update({ last_used_at: new Date().toISOString() })
       .eq('id', keyRecord.id)
-      .then(({ error }) => {
-        if (error) console.error('Failed to update API key last_used_at:', error);
+      .then(({ error: updateError }) => {
+        if (updateError) console.error('Failed to update API key last_used_at:', updateError);
       });
 
     // Look up user email and current role for resolution
@@ -449,10 +480,28 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
     const currentUserRole = userData.user.user_metadata?.role as PlatformRole | undefined;
     const role = getEffectiveRole(email, currentUserRole);
 
+    // Build a minimal User-compatible object for API key auth.
+    // We cast to User because the Supabase User type has many optional fields
+    // that don't apply to API key auth (phone, identities, factors, etc.).
+    const apiKeyUser: Partial<User> & { id: string; email: string; user_metadata: Record<string, unknown> } = {
+      id: keyRecord.user_id,
+      email,
+      user_metadata: { role: currentUserRole || keyRecord.role },
+    };
+
+    // Build a minimal Session-compatible object for API key auth.
+    // API key sessions don't have real tokens — these placeholders signal "API key auth".
+    const apiKeySession: Partial<Session> & { access_token: string; token_type: string } = {
+      access_token: '',
+      token_type: 'bearer',
+      expires_in: 0,
+      expires_at: 0,
+      refresh_token: '',
+    };
+
     return {
-      // Partial User/Session for API key auth — only id, email, user_metadata are available
-      user: { id: keyRecord.user_id, email, user_metadata: { role: currentUserRole || keyRecord.role } } as unknown as User,
-      session: { access_token: '', token_type: 'bearer', expires_in: 0, expires_at: 0, refresh_token: '' } as unknown as Session,
+      user: apiKeyUser as User,
+      session: apiKeySession as Session,
       role,
     };
   } catch (error) {
