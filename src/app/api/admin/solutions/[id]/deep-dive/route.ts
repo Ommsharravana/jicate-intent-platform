@@ -250,8 +250,7 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
     // Validate questions were generated
     if (!questions || questions.length === 0) {
       return NextResponse.json({
-        error: 'No questions were generated. Please try again.',
-        rawResponse: responseText
+        error: 'No questions were generated. Please try again.'
       }, { status: 500 });
     }
 
