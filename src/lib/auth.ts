@@ -316,3 +316,80 @@ function mapAuthError(error: AuthError): string {
   // Default fallback
   return 'Authentication failed. Please try again.';
 }
+
+// ── B2A: API Key Authentication ──────────────────────────────────────────
+
+/**
+ * Generates a new API key with prefix for identification.
+ * Returns the raw key (show to user once), hash (store in DB), and prefix (for display).
+ */
+export function generateApiKey(): { rawKey: string; keyHash: string; keyPrefix: string } {
+  const rawKey = `iip_${randomBytes(32).toString('hex')}`;
+  const keyHash = createHash('sha256').update(rawKey).digest('hex');
+  const keyPrefix = rawKey.slice(0, 12); // "iip_" + first 8 hex chars
+  return { rawKey, keyHash, keyPrefix };
+}
+
+function hashApiKey(rawKey: string): string {
+  return createHash('sha256').update(rawKey).digest('hex');
+}
+
+/**
+ * Dual auth: accepts both Bearer API key and cookie-based session.
+ * API routes call this instead of getServerSession() for B2A compliance.
+ *
+ * Priority: Bearer token → cookie session
+ */
+export async function getAdminAuth(request: Request): Promise<ServerSession | null> {
+  const authHeader = request.headers.get('Authorization');
+  if (authHeader?.startsWith('Bearer ')) {
+    const token = authHeader.slice(7);
+    if (token.startsWith('iip_')) {
+      return validateApiKeyAuth(token);
+    }
+  }
+  return getServerSession();
+}
+
+async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null> {
+  try {
+    const keyHash = hashApiKey(rawKey);
+    const supabase = createServiceRoleClient();
+
+    const { data: keyRecord, error } = await supabase
+      .from('admin_api_keys')
+      .select('id, user_id, role, is_active, expires_at')
+      .eq('key_hash', keyHash)
+      .eq('is_active', true)
+      .single();
+
+    if (error || !keyRecord) return null;
+
+    // Check expiry
+    if (keyRecord.expires_at && new Date(keyRecord.expires_at) < new Date()) {
+      return null;
+    }
+
+    // Update last_used_at (fire and forget — don't block the request)
+    supabase
+      .from('admin_api_keys')
+      .update({ last_used_at: new Date().toISOString() })
+      .eq('id', keyRecord.id)
+      .then(() => {});
+
+    // Look up user email for role resolution
+    const { data: userData } = await supabase.auth.admin.getUserById(keyRecord.user_id);
+    const email = userData?.user?.email || '';
+
+    const role = getEffectiveRole(email, keyRecord.role as PlatformRole);
+
+    return {
+      user: { id: keyRecord.user_id, email, user_metadata: { role: keyRecord.role } } as unknown as User,
+      session: {} as unknown as Session,
+      role,
+    };
+  } catch (error) {
+    console.error('API key validation error:', error);
+    return null;
+  }
+}
