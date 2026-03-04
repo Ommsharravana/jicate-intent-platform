@@ -147,7 +147,7 @@ export async function POST(
     const supabase = createServerClient();
     const { data: solution, error: solutionError } = await supabase
       .from('intent_solutions')
-      .select('id, slug, validation_state')
+      .select('id, slug, name, client_name, client_email, client_phone, validation_state')
       .eq('id', id)
       .single();
 
