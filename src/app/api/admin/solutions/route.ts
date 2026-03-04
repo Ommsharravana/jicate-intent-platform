@@ -5,9 +5,9 @@ import { createClientUser, deleteClientUser } from '@/lib/client-auth';
 import { getAdminAuth } from '@/lib/auth';
 
 // GET /api/admin/solutions - List solutions (filtered by role)
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
