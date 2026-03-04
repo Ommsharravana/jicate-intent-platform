@@ -116,6 +116,7 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     slug: data.slug,
     client_name: data.client_name,
     client_email: data.client_email,
+    client_phone: data.client_phone || null,
     client_user_id: data.client_user_id || null,
     template: data.template || 'generic',
     status: data.status,
