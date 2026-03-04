@@ -377,11 +377,14 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
       .eq('id', keyRecord.id)
       .then(() => {}, (err: unknown) => console.error('Failed to update API key last_used_at:', err));
 
-    // Look up user email for role resolution
+    // Look up user email and current role for resolution
     const { data: userData } = await supabase.auth.admin.getUserById(keyRecord.user_id);
     const email = userData?.user?.email || '';
 
-    const role = getEffectiveRole(email, keyRecord.role as PlatformRole);
+    // Use the user's CURRENT role from auth metadata (not the stale key role)
+    // This prevents privilege escalation via old API keys after role demotion
+    const currentUserRole = userData?.user?.user_metadata?.role as PlatformRole | undefined;
+    const role = getEffectiveRole(email, currentUserRole || keyRecord.role as PlatformRole);
 
     return {
       user: { id: keyRecord.user_id, email, user_metadata: { role: keyRecord.role } } as unknown as User,
