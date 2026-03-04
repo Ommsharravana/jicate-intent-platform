@@ -883,14 +883,14 @@ async function enrichSolutionsWithSessions(
           hasFakeFeatures: featureKeys.some(k => k.startsWith('follow_up_cycle_')),
         };
       }
-      // Calculate API cost from token usage (Sonnet 4.6 pricing: $3/M input, $15/M output)
+      // Calculate API cost from token usage using centralized pricing
       const inputTokens = agentState.totalInputTokens || 0;
       const outputTokens = agentState.totalOutputTokens || 0;
       if (inputTokens > 0 || outputTokens > 0) {
         apiCost = {
           inputTokens,
           outputTokens,
-          totalCost: (inputTokens * 3 / 1_000_000) + (outputTokens * 15 / 1_000_000),
+          totalCost: calculateApiCost('claude-sonnet-4-6', inputTokens, outputTokens),
         };
       }
     }
