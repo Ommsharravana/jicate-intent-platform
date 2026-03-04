@@ -43,6 +43,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Key name must be 100 characters or less' }, { status: 400 });
     }
 
+    // Limit active keys per user
+    const existingKeys = await listApiKeys(session.user.id);
+    const activeKeyCount = existingKeys.filter(k => k.is_active).length;
+    if (activeKeyCount >= 20) {
+      return NextResponse.json({ error: 'Maximum 20 active API keys per user. Revoke unused keys first.' }, { status: 400 });
+    }
+
     // Validate expiresAt if provided
     if (expiresAt) {
       const expDate = new Date(expiresAt);
