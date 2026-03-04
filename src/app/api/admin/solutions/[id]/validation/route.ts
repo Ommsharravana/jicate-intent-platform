@@ -3,7 +3,7 @@
 // POST: Start a validation interview (round 2)
 import { NextResponse } from 'next/server';
 import { getSolutionById, getSessionByRound, createValidationSession } from '@/lib/db';
-import { getAdminAuth } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess, canAccessSolution } from '@/lib/auth';
 import type { AgentState } from '@/lib/interview-agent';
 
 // GET /api/admin/solutions/[id]/validation - Check validation status
