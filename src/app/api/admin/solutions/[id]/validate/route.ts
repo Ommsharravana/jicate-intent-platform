@@ -587,6 +587,20 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Non-s
     // Check if there are pending questions from the current cycle
     const pendingQuestions = followUpQuestions.filter(q => !q.answer);
 
+    // Notify client that follow-up questions are ready
+    if (pendingQuestions.length > 0) {
+      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://intent-interview-platform.vercel.app';
+      notify('followup_ready', {
+        solutionName: solution.name,
+        clientName: solution.client_name,
+        clientEmail: solution.client_email,
+        clientPhone: (solution as Record<string, unknown>).client_phone as string | undefined,
+        questionCount: pendingQuestions.length,
+        interviewUrl: `${baseUrl}/s/${solution.slug}`,
+        cycleNumber,
+      });
+    }
+
     return NextResponse.json({
       success: true,
       coverage,
