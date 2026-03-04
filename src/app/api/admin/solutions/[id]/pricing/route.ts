@@ -25,7 +25,7 @@ interface AgentState {
 
 // POST /api/admin/solutions/[id]/pricing
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
