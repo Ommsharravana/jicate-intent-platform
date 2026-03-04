@@ -960,7 +960,7 @@ export async function createSolution(data: {
 
 export async function updateSolution(
   solutionId: string,
-  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'status' | 'template' | 'institution_config' | 'force_agentic' | 'repository_url'>>
+  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'client_phone' | 'status' | 'template' | 'institution_config' | 'force_agentic' | 'repository_url'>>
 ): Promise<Solution | null> {
   const supabase = getSupabase();
 
