@@ -173,6 +173,10 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!hasFullAccess(session)) {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
     // Get solution first to find the client_user_id for auth cleanup
     const solution = await getSolutionById(id);
     if (!solution) {
