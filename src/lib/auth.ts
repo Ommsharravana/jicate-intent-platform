@@ -465,14 +465,15 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
     }
 
     // Update last_used_at (fire and forget — don't block the request)
-    void supabase
-      .from('admin_api_keys')
-      .update({ last_used_at: new Date().toISOString() })
-      .eq('id', keyRecord.id)
-      .then(({ error: updateError }) => {
-        if (updateError) console.error('Failed to update API key last_used_at:', updateError);
-      })
-      .catch(() => {});
+    // Wrap in Promise.resolve to get a real Promise with .catch (Supabase returns PromiseLike)
+    void Promise.resolve(
+      supabase
+        .from('admin_api_keys')
+        .update({ last_used_at: new Date().toISOString() })
+        .eq('id', keyRecord.id)
+    ).then(({ error: updateError }) => {
+      if (updateError) console.error('Failed to update API key last_used_at:', updateError);
+    }, () => {});
 
     // Look up user email and current role for resolution
     const { data: userData } = await supabase.auth.admin.getUserById(keyRecord.user_id);
