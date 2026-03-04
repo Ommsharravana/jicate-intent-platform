@@ -19,6 +19,10 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!(await canAccessSolution(session, id))) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+    }
+
     const solution = await getSolutionById(id);
     if (!solution) {
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
