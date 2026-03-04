@@ -173,6 +173,17 @@ export function hasFullAccess(session: ServerSession): boolean {
   return session.role === 'superadmin' || session.role === 'jicate_admin' || session.role === 'admin';
 }
 
+/**
+ * Check if a builder user has access to a specific solution.
+ * Admins+ always have access. Builders only have access to assigned solutions.
+ */
+export async function canAccessSolution(session: ServerSession, solutionId: string): Promise<boolean> {
+  if (hasFullAccess(session)) return true;
+  if (session.role !== 'builder') return false;
+  const { isUserAssignedToSolution } = await import('@/lib/db');
+  return isUserAssignedToSolution(session.user.id, solutionId);
+}
+
 
 
 /**
