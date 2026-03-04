@@ -46,12 +46,8 @@ export async function GET(
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
     }
 
-    // Check access
-    const isAdminUser = hasFullAccess(session);
-    const isAssignedBuilder = solution.builder_user_ids?.includes(session.user.id) ||
-                              solution.builder_user_id === session.user.id;
-
-    if (!isAdminUser && !isAssignedBuilder) {
+    // Check access (uses canAccessSolution which handles both admin roles and builder assignments)
+    if (!await canAccessSolution(session, id)) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
