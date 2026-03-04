@@ -1333,7 +1333,7 @@ export async function getSolutionsForUser(userId: string, role: PlatformRole): P
   }
 
   // Build query - filter by assigned solutions
-  let query = supabase
+  const query = supabase
     .from('intent_solutions')
     .select(`
       *,
