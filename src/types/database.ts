@@ -168,8 +168,14 @@ export type AnswerType = 'selected' | 'custom' | 'multi_select';
 // - builder: Assigned Only - can only view assigned solutions
 export type PlatformRole = 'superadmin' | 'jicate_admin' | 'admin' | 'builder';
 
-// Super Admin email - auto-promoted regardless of stored role
-export const SUPER_ADMIN_EMAIL = 'director@jkkn.ac.in';
+// Super Admin email - configurable via env var, falls back to default
+// Can be changed without redeploying by updating SUPER_ADMIN_EMAIL env var
+export const SUPER_ADMIN_EMAIL = (process.env.SUPER_ADMIN_EMAIL || 'director@jkkn.ac.in').toLowerCase();
+
+// Support multiple superadmin emails via comma-separated SUPER_ADMIN_EMAILS env var
+const SUPER_ADMIN_EMAILS: string[] = process.env.SUPER_ADMIN_EMAILS
+  ? process.env.SUPER_ADMIN_EMAILS.split(',').map(e => e.trim().toLowerCase())
+  : [SUPER_ADMIN_EMAIL];
 
 // Display names for roles
 export const ROLE_DISPLAY_NAMES: Record<PlatformRole, string> = {
@@ -181,7 +187,8 @@ export const ROLE_DISPLAY_NAMES: Record<PlatformRole, string> = {
 
 // Check if email is Super Admin
 export function isSuperAdminEmail(email: string | undefined | null): boolean {
-  return email?.toLowerCase() === SUPER_ADMIN_EMAIL;
+  if (!email) return false;
+  return SUPER_ADMIN_EMAILS.includes(email.toLowerCase());
 }
 
 // Get effective role (checks email for Super Admin first)

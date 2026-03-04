@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { checkRateLimit, RATE_LIMITS, type RateLimitConfig } from '@/lib/rate-limit';
+import { checkRateLimitAsync, RATE_LIMITS, type RateLimitConfig } from '@/lib/rate-limit';
 
 // Routes that require authentication (pages and API routes)
 const PROTECTED_ROUTES = ['/admin', '/api/admin'];
@@ -97,6 +97,47 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // ── CSRF Protection (defense-in-depth) ────────────────────────────────────
+  // Validate Origin/Referer for state-changing requests to admin API endpoints.
+  // API key requests bypass CSRF (no cookies involved).
+  // Route handlers also check CSRF via getAdminAuth(), this is an extra layer.
+  const hasApiKey = request.headers.get('Authorization')?.startsWith('Bearer iip_');
+
+  if (
+    pathname.startsWith('/api/admin/') &&
+    ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method) &&
+    !hasApiKey  // API key auth doesn't use cookies, no CSRF risk
+  ) {
+    const origin = request.headers.get('Origin');
+    const referer = request.headers.get('Referer');
+
+    const allowedOrigins = [
+      process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, ''),
+      'https://intent-interview-platform.vercel.app',
+      ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:3000', 'http://localhost:3001'] : []),
+    ].filter(Boolean) as string[];
+
+    let csrfValid = false;
+    if (origin) {
+      csrfValid = allowedOrigins.some(allowed => origin === allowed);
+    } else if (referer) {
+      try {
+        const refererOrigin = new URL(referer).origin;
+        csrfValid = allowedOrigins.some(allowed => refererOrigin === allowed);
+      } catch {
+        csrfValid = false;
+      }
+    }
+    // If neither Origin nor Referer header present, reject (could be cross-site)
+
+    if (!csrfValid) {
+      return NextResponse.json(
+        { error: 'CSRF validation failed' },
+        { status: 403 }
+      );
+    }
+  }
+
   // Create response to potentially modify cookies
   let response = NextResponse.next({
     request: {
@@ -154,8 +195,6 @@ export async function middleware(request: NextRequest) {
 
     // Handle protected routes - block unauthenticated access
     // Skip cookie auth check for API key requests — route handlers validate via getAdminAuth()
-    const hasApiKey = request.headers.get('Authorization')?.startsWith('Bearer iip_');
-
     if (isProtectedRoute && !user && !hasApiKey) {
       // API routes get 401 JSON; pages get redirected to login
       if (pathname.startsWith('/api/')) {

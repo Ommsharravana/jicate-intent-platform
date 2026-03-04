@@ -285,6 +285,24 @@ Return ONLY the JSON object.`;
       }, { status: 500 });
     }
 
+    // Logic-2 fix: Verification re-read to detect TOCTOU race condition.
+    // The re-read + check + write above are NOT atomic — two concurrent requests
+    // can both pass the optimistic lock check and the second silently overwrites the first.
+    // This verification re-read detects if our write was overwritten by a concurrent request.
+    const { data: verifySession } = await supabase
+      .from('intent_sessions')
+      .select('agent_state')
+      .eq('id', solution.session.id)
+      .single();
+
+    const verifyState = verifySession?.agent_state as unknown as AgentState | null;
+    const verifySynthesizedAt = (verifyState?.specs?.buildSections as BuildSections | undefined)?.synthesizedAt;
+    if (verifySynthesizedAt !== buildSections.synthesizedAt) {
+      return NextResponse.json({
+        error: 'Synthesis was overwritten by a concurrent request. Please refresh and try again.',
+      }, { status: 409 });
+    }
+
     const featureCount = Object.keys(synthesized.roleAccessMatrix).length;
     const tableCount = validatedTables.length;
 
