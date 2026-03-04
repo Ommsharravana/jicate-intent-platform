@@ -5,6 +5,7 @@ import { createServerClient } from '@/lib/supabase';
 import { cookies } from 'next/headers';
 import { type ValidationState, type ValidationCycle, type FollowUpQuestion, getEffectiveRole } from '@/types/database';
 import { normalizeTerritory } from '@/lib/territory-utils';
+import { notify } from '@/lib/notifications';
 
 // GET /api/client/solutions/[id]/follow-up - Get pending follow-up questions
 export async function GET(
