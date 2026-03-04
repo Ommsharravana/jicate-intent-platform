@@ -4,25 +4,7 @@ import { getSolutionById, saveBuildAnalysis, saveValidationCost } from '@/lib/db
 import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { readGitHubRepo, parseGitHubUrl } from '@/lib/github-reader';
 import Anthropic from '@anthropic-ai/sdk';
-
-interface FeatureSpec {
-  name: string;
-  territories: Record<string, { questions: Array<{ q: string; a: string }> }>;
-  questionCount: number;
-}
-
-interface SolutionSpecs {
-  solutionName: string;
-  template?: string;
-  features: Record<string, FeatureSpec>;
-  totalQuestions: number;
-  status: string;
-}
-
-interface AgentState {
-  specs?: SolutionSpecs;
-  [key: string]: unknown;
-}
+import type { AgentState } from '@/lib/interview-agent';
 
 // POST /api/admin/solutions/[id]/analyze-build
 export async function POST(
