@@ -109,7 +109,7 @@ export async function POST(
         : f.content;
 
       const fileBlock = `### ${f.path}\n\`\`\`\n${content}\n\`\`\``;
-      const fileTokens = fileBlock.length * 0.75; // rough char-to-token estimate
+      const fileTokens = fileBlock.length * 0.3; // ~3-4 chars per token for code
 
       if (estimatedTokens + fileTokens > MAX_PROMPT_TOKENS) {
         droppedCount++;
