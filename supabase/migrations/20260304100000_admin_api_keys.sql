@@ -23,4 +23,4 @@ ALTER TABLE admin_api_keys ENABLE ROW LEVEL SECURITY;
 
 -- Only service role can manage keys (API routes use service role client)
 CREATE POLICY "Service role full access" ON admin_api_keys
-  FOR ALL USING (true) WITH CHECK (true);
+  FOR ALL USING (auth.role() = 'service_role') WITH CHECK (auth.role() = 'service_role');
