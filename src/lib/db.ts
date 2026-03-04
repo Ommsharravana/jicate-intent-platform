@@ -919,6 +919,7 @@ export async function createSolution(data: {
   slug: string;
   client_name?: string;
   client_email?: string;
+  client_phone?: string | null;
   agency_id: string;
   client_user_id?: string;
   template?: SolutionTemplate;
@@ -934,6 +935,7 @@ export async function createSolution(data: {
       slug: data.slug,
       client_name: data.client_name || null,
       client_email: data.client_email || null,
+      client_phone: data.client_phone || null,
       agency_id: data.agency_id,
       client_user_id: data.client_user_id || null,
       template: data.template || 'generic',
