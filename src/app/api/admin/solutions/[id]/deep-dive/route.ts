@@ -243,8 +243,7 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
       }
     } catch {
       return NextResponse.json({
-        error: 'Failed to parse questions',
-        rawResponse: responseText
+        error: 'Failed to parse AI questions. Try again.'
       }, { status: 500 });
     }
 
