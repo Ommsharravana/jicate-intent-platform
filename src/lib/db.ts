@@ -1084,10 +1084,12 @@ export async function deleteSolution(solutionId: string): Promise<boolean> {
   return true;
 }
 
-export async function getSolutionById(solutionId: string): Promise<SolutionWithSession | null> {
-  const supabase = getSupabase();
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  const { data: solution, error } = await supabase
+export async function getSolutionById(solutionId: string): Promise<SolutionWithSession | null> {
+  if (!UUID_REGEX.test(solutionId)) return null;
+
+  const supabase = getSupabase();
     .from('intent_solutions')
     .select(`
       *,
