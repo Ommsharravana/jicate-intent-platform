@@ -57,14 +57,14 @@ export async function POST(
     );
   }
 
-    // Notify admin that interview was submitted
-    notify('interview_submitted', {
-      solutionName: solution.name,
-      clientName: solution.client_name,
-      clientEmail: solution.client_email,
-      solutionId: solution.id,
-      slug: solution.slug,
-    });
+  // Notify admin that interview was submitted
+  notify('interview_submitted', {
+    solutionName: solution.name,
+    clientName: solution.client_name,
+    clientEmail: solution.client_email,
+    solutionId: solution.id,
+    slug: solution.slug,
+  });
 
   return NextResponse.json({
     success: true,
