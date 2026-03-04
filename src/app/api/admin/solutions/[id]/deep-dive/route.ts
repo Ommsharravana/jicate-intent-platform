@@ -115,7 +115,7 @@ export async function POST(
     }
 
     // Guard: warn if deep dive questions already exist (prevent accidental overwrite)
-    const existingDeepDive = solution.deep_dive as DeepDiveData | null;
+    const existingDeepDive = solution.deep_dive_questions as DeepDiveData | null;
     if (existingDeepDive?.questions?.length && !body.force) {
       return NextResponse.json({
         error: 'Deep dive questions already exist. Send force: true to regenerate.',
