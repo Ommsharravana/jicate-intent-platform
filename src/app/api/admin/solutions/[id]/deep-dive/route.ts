@@ -195,8 +195,7 @@ REMEMBER: No options = invalid response. Include options for EVERY question.`;
         // Validate parsed data is an array
         if (!Array.isArray(parsedQuestions)) {
           return NextResponse.json({
-            error: 'AI response was not a valid question array',
-            rawResponse: responseText
+            error: 'AI response was not a valid question array. Try again.'
           }, { status: 500 });
         }
 
