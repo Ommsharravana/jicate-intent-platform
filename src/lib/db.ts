@@ -920,6 +920,7 @@ export async function createSolution(data: {
   slug: string;
   client_name?: string;
   client_email?: string;
+  client_phone?: string;
   agency_id: string;
   client_user_id?: string;
   template?: SolutionTemplate;
