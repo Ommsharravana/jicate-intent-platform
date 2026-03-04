@@ -32,7 +32,7 @@ export async function POST(
     }
 
     // Extract specs
-    const agentState = solution.session?.agent_state as AgentState | null;
+    const agentState = solution.session?.agent_state as unknown as AgentState | null;
     const specs = agentState?.specs;
 
     if (!specs || !specs.features || specs.totalQuestions === 0) {
