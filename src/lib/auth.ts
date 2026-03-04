@@ -390,7 +390,7 @@ interface ApiKeyValidationRow {
 /**
  * Type guard to validate that a DB result is a proper ApiKeyRecord.
  */
-function isValidApiKeyRecord(data: unknown): data is ApiKeyRecord {
+function isValidApiKeyRecord(data: unknown): data is ApiKeyValidationRow {
   return (
     data !== null &&
     typeof data === 'object' &&
