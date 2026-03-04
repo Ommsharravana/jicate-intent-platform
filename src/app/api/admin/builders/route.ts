@@ -1,6 +1,6 @@
 // Admin API - Builder Management (CRUD)
 import { NextResponse } from 'next/server';
-import { getServerSession } from '@/lib/auth';
+import { getAdminAuth } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import type { PlatformRole } from '@/types/database';
 
