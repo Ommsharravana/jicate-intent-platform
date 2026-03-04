@@ -80,7 +80,7 @@ export function calculateTerritoryCoverage(specs: SolutionSpecs): {
         ['true_goal', 'happy_path', 'sad_path', 'who_can_do_what', 'success'].includes(t)
       );
       if (criticalMissing.length > 0) {
-        gaps.push(`${featureName}: Missing ${criticalMissing.map(t => TERRITORY_NAMES[t]).join(', ')}`);
+        gaps.push(`${featureName}: Missing ${criticalMissing.map(t => TERRITORY_DISPLAY_NAMES[t]).join(', ')}`);
       }
     }
   }
@@ -218,7 +218,7 @@ export async function POST(
       specsSummary += `## Feature: ${feature.name} [key: ${featureKey}]\n`;
       for (const [territory, data] of Object.entries(feature.territories)) {
         if (data.questions?.length > 0) {
-          specsSummary += `### ${TERRITORY_NAMES[territory] || territory}\n`;
+          specsSummary += `### ${TERRITORY_DISPLAY_NAMES[territory] || territory}\n`;
           for (const qa of data.questions) {
             specsSummary += `- Q: ${qa.q}\n  A: ${qa.a}\n`;
           }
@@ -374,7 +374,7 @@ Format your response as JSON:
           gapsWithFeatureKeys.push({
             featureName,
             featureKey,
-            gap: `Missing ${cov.missing.map(t => TERRITORY_NAMES[t] || t).join(', ')}`,
+            gap: `Missing ${cov.missing.map(t => TERRITORY_DISPLAY_NAMES[t] || t).join(', ')}`,
           });
         }
       }
