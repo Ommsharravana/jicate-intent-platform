@@ -6,6 +6,7 @@ interface RateLimitEntry {
   resetAt: number;
 }
 
+const MAX_STORE_SIZE = 10_000; // Evict oldest entries if map grows beyond this
 const store = new Map<string, RateLimitEntry>();
 
 // Clean up expired entries every 5 minutes
