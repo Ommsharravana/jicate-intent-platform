@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL } from '@/types/database';
-import { detectProjectDomain, getDomainPromptFragment } from '@/lib/build-prompt-utils';
+import { detectProjectDomain, getDomainPromptFragment, detectOperationalNeeds, buildOperationalDefaultsSection } from '@/lib/build-prompt-utils';
 
 // Compose template string from picker parts
 function composeTemplate(platform: string, architecture: string, aiLevel: string): string {
