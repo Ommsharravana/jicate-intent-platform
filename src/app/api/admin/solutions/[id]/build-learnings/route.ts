@@ -1,7 +1,7 @@
 // Build Learnings API — Parse ASSUMPTIONS.md and categorize each assumption
 import { NextResponse } from 'next/server';
 import { getSolutionById, updateSolutionField } from '@/lib/db';
-import { getServerSession, hasFullAccess } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import Anthropic from '@anthropic-ai/sdk';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
