@@ -79,7 +79,7 @@ export async function middleware(request: NextRequest) {
 
   if (rateLimitConfig) {
     const rateLimitKey = getRateLimitKey(request, pathname);
-    rateLimitResult = checkRateLimit(rateLimitKey, rateLimitConfig);
+    rateLimitResult = await checkRateLimitAsync(rateLimitKey, rateLimitConfig);
 
     if (!rateLimitResult.allowed) {
       const retryAfterSec = Math.ceil((rateLimitResult.resetAt - Date.now()) / 1000);
