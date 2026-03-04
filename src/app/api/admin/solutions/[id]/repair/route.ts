@@ -2,7 +2,7 @@
 // Migrates follow_up_cycle_* Q&As to real features, normalizes territory names, recalculates counts
 import { NextResponse } from 'next/server';
 import { getSolutionById } from '@/lib/db';
-import { getServerSession, hasFullAccess } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import { STANDARD_TERRITORIES, STANDARD_TERRITORY_SET, TERRITORY_NORM_MAP } from '@/lib/territory-utils';
 
