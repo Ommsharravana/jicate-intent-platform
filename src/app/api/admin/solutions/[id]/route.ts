@@ -180,7 +180,11 @@ export async function DELETE(
 
     // Clean up the Supabase auth user to avoid orphaned accounts
     if (solution.client_user_id) {
-      await deleteClientUser(solution.client_user_id);
+      try {
+        await deleteClientUser(solution.client_user_id);
+      } catch (cleanupError) {
+        console.error('Failed to delete orphaned client user:', solution.client_user_id, cleanupError);
+      }
     }
 
     return NextResponse.json({
