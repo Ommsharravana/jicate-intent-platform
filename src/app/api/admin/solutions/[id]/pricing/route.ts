@@ -4,7 +4,25 @@ import { getSolutionById, updateSolutionField } from '@/lib/db';
 import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { calculatePricing } from '@/lib/pricing';
 import type { SolutionTemplate, PartnerStatus } from '@/types/database';
-import type { AgentState } from '@/lib/interview-agent';
+
+// Local interface matching calculatePricing's SpecsData expectation
+interface PricingAgentState {
+  specs?: {
+    totalQuestions?: number;
+    features?: Record<string, {
+      name: string;
+      territories?: Record<string, unknown>;
+      questionCount?: number;
+    }>;
+    buildSections?: {
+      roles?: string[];
+      newTablesRequired?: string[];
+    };
+  };
+  totalInputTokens?: number;
+  totalOutputTokens?: number;
+  [key: string]: unknown;
+}
 
 // POST /api/admin/solutions/[id]/pricing
 export async function POST(
