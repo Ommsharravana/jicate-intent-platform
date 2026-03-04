@@ -216,7 +216,6 @@ Return ONLY the JSON object.`;
     } catch {
       return NextResponse.json({
         error: 'AI synthesis completed but response parsing failed. Try again.',
-        rawResponse: responseText.substring(0, 500),
       }, { status: 500 });
     }
 
