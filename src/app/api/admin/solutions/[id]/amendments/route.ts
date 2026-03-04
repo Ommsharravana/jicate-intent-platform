@@ -57,6 +57,10 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!hasFullAccess(session)) {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
     // Verify solution exists first
     const solution = await getSolutionById(id);
     if (!solution) {
