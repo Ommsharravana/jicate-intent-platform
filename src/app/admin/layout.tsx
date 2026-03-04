@@ -29,6 +29,12 @@ export default async function AdminLayout({
             </div>
             <div className="flex items-center space-x-4">
               <a
+                href="/admin/whatsapp"
+                className="text-sm text-gray-600 hover:text-gray-900"
+              >
+                WhatsApp
+              </a>
+              <a
                 href="/"
                 className="text-sm text-gray-600 hover:text-gray-900"
               >
