@@ -76,7 +76,10 @@ export async function POST(
     });
 
     // Save to database
-    await updateSolutionField(id, 'pricing_estimate', estimate);
+    const saved = await updateSolutionField(id, 'pricing_estimate', estimate);
+    if (!saved) {
+      return NextResponse.json({ error: 'Failed to save pricing estimate' }, { status: 500 });
+    }
 
     return NextResponse.json({
       success: true,
