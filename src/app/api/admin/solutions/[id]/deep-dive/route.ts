@@ -1,7 +1,7 @@
 // Deep Dive API - Enable deep dive interview for client
 import { NextResponse } from 'next/server';
 import { getSolutionById, saveValidationCost } from '@/lib/db';
-import { getServerSession, hasFullAccess } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import Anthropic from '@anthropic-ai/sdk';
 
