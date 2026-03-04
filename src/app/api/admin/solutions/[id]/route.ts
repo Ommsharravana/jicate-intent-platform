@@ -62,6 +62,11 @@ export async function PATCH(
   const { id } = await params;
 
   try {
+    const session = await getAdminAuth(request);
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { name, client_name, client_email, status, template, institution_config, force_agentic, repository_url } = body;
 
