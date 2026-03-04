@@ -20,7 +20,7 @@ export async function POST(
     }
 
     // Auth check
-    const session = await getServerSession();
+    const session = await getAdminAuth(request);
     if (!session || !hasFullAccess(session)) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
