@@ -2,7 +2,7 @@
 // GET: Export specs in JSON, markdown, or structured format for AI consumption
 import { NextResponse } from 'next/server';
 import { getSolutionById } from '@/lib/db';
-import { getServerSession, hasFullAccess } from '@/lib/auth';
+import { getAdminAuth, hasFullAccess } from '@/lib/auth';
 import { specsToMarkdown, specsToStructuredJSON, specsToClientSummary, specsToClientDocument } from '@/lib/interview-agent';
 import type { SolutionSpecs } from '@/lib/interview-agent';
 import type { ValidationState, SpecVersion } from '@/types/database';
