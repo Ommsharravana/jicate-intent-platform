@@ -241,8 +241,8 @@ Important:
     for (const file of repoContents.files) {
       const lines = file.content.split('\n').length;
       totalCodeLines += lines;
-      // Rough token estimate: ~0.75 tokens per character for code
-      const estOutputTokens = Math.ceil(file.content.length * 0.75);
+      // Rough token estimate: ~0.3 tokens per character for code (~3-4 chars/token)
+      const estOutputTokens = Math.ceil(file.content.length * 0.3);
 
       // Categorize by file extension
       const ext = file.path.split('.').pop()?.toLowerCase() || 'other';
