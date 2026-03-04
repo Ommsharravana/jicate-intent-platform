@@ -578,8 +578,7 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Non-s
     if (updateError) {
       console.error('Failed to save validation state:', updateError);
       return NextResponse.json({
-        error: 'Validation analysis completed but failed to save results. Please try again.',
-        details: updateError.message
+        error: 'Validation analysis completed but failed to save results. Please try again.'
       }, { status: 500 });
     }
 
