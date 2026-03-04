@@ -1661,14 +1661,16 @@ export async function listApiKeys(userId: string): Promise<ApiKeyRecord[]> {
 export async function revokeApiKey(keyId: string, userId: string): Promise<boolean> {
   const supabase = getSupabase();
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('admin_api_keys')
     .update({ is_active: false })
     .eq('id', keyId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .select('id')
+    .single();
 
-  if (error) {
-    console.error('Failed to revoke API key:', error);
+  if (error || !data) {
+    if (error) console.error('Failed to revoke API key:', error);
     return false;
   }
 
