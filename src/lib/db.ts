@@ -117,6 +117,7 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     slug: data.slug,
     client_name: data.client_name,
     client_email: data.client_email,
+    client_phone: data.client_phone || null,
     client_user_id: data.client_user_id || null,
     template: data.template || 'generic',
     status: data.status,
@@ -945,6 +946,7 @@ export async function createSolution(data: {
   slug: string;
   client_name?: string;
   client_email?: string;
+  client_phone?: string;
   agency_id: string;
   client_user_id?: string;
   template?: SolutionTemplate;
@@ -960,6 +962,7 @@ export async function createSolution(data: {
       slug: data.slug,
       client_name: data.client_name || null,
       client_email: data.client_email || null,
+      client_phone: data.client_phone || null,
       agency_id: data.agency_id,
       client_user_id: data.client_user_id || null,
       template: data.template || 'generic',
@@ -983,7 +986,7 @@ export async function createSolution(data: {
 
 export async function updateSolution(
   solutionId: string,
-  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'status' | 'template' | 'institution_config' | 'force_agentic' | 'repository_url'>>
+  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'client_phone' | 'status' | 'template' | 'institution_config' | 'force_agentic' | 'repository_url'>>
 ): Promise<Solution | null> {
   const supabase = getSupabase();
 
