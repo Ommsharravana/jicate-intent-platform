@@ -1145,7 +1145,10 @@ function generateSingleAppPrompt(specsJson: string, solution: Solution): string 
   const entityLifecycles = synthesizeEntityLifecycles(specsJson);
   const authFlows = synthesizeAuthFlows(specsJson, resolved);
   const notificationMap = synthesizeNotificationMap(specsJson);
-  const domainFragment = getDomainPromptFragment(detectProjectDomain(specsJson, brief).domain);
+  const domain = detectProjectDomain(specsJson, brief);
+  const domainFragment = getDomainPromptFragment(domain.domain);
+  const operationalNeeds = detectOperationalNeeds(specsJson, brief, domain.domain, integrations.length);
+  const operationalDefaults = buildOperationalDefaultsSection(operationalNeeds);
   return `# Build Prompt: ${solution.name}
 
 Read the following specs.json. This is a structured requirements specification
@@ -1190,7 +1193,7 @@ and in edge_cases/connections territories for AI-related Q&A). If yes:
   connections (MQ6 Tool Access, MQ7 Cross-Module, MQ8 Override)
 - Implement AI behaviors as first-class features, not afterthoughts.
 
-${techSection}${integrationSection}${inferenceSection}${envSection}${pageInventory}${entityLifecycles}${authFlows}${notificationMap}${domainFragment ? `\n${domainFragment}` : ''}
+${techSection}${integrationSection}${inferenceSection}${envSection}${pageInventory}${entityLifecycles}${authFlows}${notificationMap}${operationalDefaults}${domainFragment ? `\n${domainFragment}` : ''}
 ## PRIORITY ORDER
 
 Answers may be prefixed with confidence labels: [MUST HAVE], [NICE TO HAVE], or [NOT SURE].
