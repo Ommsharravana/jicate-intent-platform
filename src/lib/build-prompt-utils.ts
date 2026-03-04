@@ -293,13 +293,6 @@ const CONDITIONAL_OPS_CHECKS: ConditionalOpsCheck[] = [
     detect: (text, _domain, _ic, featureCount) =>
       featureCount > 5 || /beta|rollout|a.?b.?test|phased|gradual/i.test(text),
   },
-  {
-    need: {
-      id: 'A4', category: 'quality', title: 'External API auth',
-      instruction: 'Add API key authentication middleware for external consumers. Store keys in database with rate limits and scoping. Provide key management in admin panel.',
-    },
-    detect: (text) => /external.?api|webhook|third.?party.?access|api.?key|api.?consumer|public.?endpoint/i.test(text),
-  },
 ];
 
 export function detectOperationalNeeds(
