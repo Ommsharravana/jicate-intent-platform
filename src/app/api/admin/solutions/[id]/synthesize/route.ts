@@ -276,7 +276,6 @@ Return ONLY the JSON object.`;
       console.error('Failed to save synthesized build sections:', updateError);
       return NextResponse.json({
         error: 'Synthesis completed but failed to save. Try again.',
-        details: updateError.message,
       }, { status: 500 });
     }
 
