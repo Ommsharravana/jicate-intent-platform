@@ -1,8 +1,10 @@
 import { createServerClient as createSupabaseServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { createHash, randomBytes } from 'crypto';
 import type { User, Session, AuthError } from '@supabase/supabase-js';
 import { type PlatformRole, getEffectiveRole } from '@/types/database';
+import { createServerClient as createServiceRoleClient } from './supabase';
 
 // Environment validation
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
