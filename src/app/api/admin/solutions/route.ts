@@ -283,6 +283,7 @@ export async function POST(request: Request) {
     // Send welcome notifications (fire-and-forget)
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://intent-interview-platform.vercel.app';
     notify('solution_created', {
+      solutionId: solution.id,
       solutionName: name,
       clientName: client_name,
       clientEmail: client_email,
