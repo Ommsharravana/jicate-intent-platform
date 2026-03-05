@@ -1,6 +1,6 @@
 // Admin API - List and Create Solutions
 import { NextResponse } from 'next/server';
-import { getAllSolutions, getSolutionsForUser, createSolution, getAllAgencies, getAllPlatformUsers, getSolutionBySlug } from '@/lib/db';
+import { getAllSolutions, getSolutionsForUser, createSolution, getAllAgencies, getAllPlatformUsers, getSolutionBySlug, getNotificationCountsBySolution } from '@/lib/db';
 import { createClientUser, deleteClientUser } from '@/lib/client-auth';
 import { getAdminAuth } from '@/lib/auth';
 import { notify } from '@/lib/notifications';
