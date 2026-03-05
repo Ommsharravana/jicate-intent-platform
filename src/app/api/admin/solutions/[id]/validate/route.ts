@@ -587,6 +587,7 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Non-s
     if (pendingQuestions.length > 0) {
       const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://intent-interview-platform.vercel.app';
       notify('followup_ready', {
+        solutionId: id,
         solutionName: solution.name,
         clientName: solution.client_name,
         clientEmail: solution.client_email,

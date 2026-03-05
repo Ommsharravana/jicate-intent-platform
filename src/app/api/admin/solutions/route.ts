@@ -1,6 +1,6 @@
 // Admin API - List and Create Solutions
 import { NextResponse } from 'next/server';
-import { getAllSolutions, getSolutionsForUser, createSolution, getAllAgencies, getAllPlatformUsers, getSolutionBySlug } from '@/lib/db';
+import { getAllSolutions, getSolutionsForUser, createSolution, getAllAgencies, getAllPlatformUsers, getSolutionBySlug, getNotificationCountsBySolution } from '@/lib/db';
 import { createClientUser, deleteClientUser } from '@/lib/client-auth';
 import { getAdminAuth } from '@/lib/auth';
 import { notify } from '@/lib/notifications';
@@ -28,6 +28,10 @@ export async function GET(request: Request) {
     // Super Admin and JICATE Admin can see platform users (for builder assignment)
     const platformUsers = (role === 'superadmin' || role === 'jicate_admin') ? await getAllPlatformUsers() : [];
 
+    // Get notification counts for all solutions
+    const solutionIds = solutions.map((s: { id: string }) => s.id);
+    const notificationCounts = await getNotificationCountsBySolution(solutionIds);
+
     return NextResponse.json({
       success: true,
       solutions,
@@ -35,6 +39,7 @@ export async function GET(request: Request) {
       platformUsers,
       role,
       count: solutions.length,
+      notificationCounts,
     });
   } catch (error) {
     console.error('Failed to fetch solutions:', error);
@@ -283,6 +288,7 @@ export async function POST(request: Request) {
     // Send welcome notifications (fire-and-forget)
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://intent-interview-platform.vercel.app';
     notify('solution_created', {
+      solutionId: solution.id,
       solutionName: name,
       clientName: client_name,
       clientEmail: client_email,

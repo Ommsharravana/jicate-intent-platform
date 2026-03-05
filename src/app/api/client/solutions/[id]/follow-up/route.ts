@@ -338,6 +338,7 @@ export async function POST(
 
     // Notify admin that follow-up answers were received
     notify('followup_answered', {
+      solutionId: id,
       solutionName: (solution as Record<string, unknown>).name as string || '',
       clientName: (solution as Record<string, unknown>).client_name as string | undefined,
       clientEmail: (solution as Record<string, unknown>).client_email as string | undefined,

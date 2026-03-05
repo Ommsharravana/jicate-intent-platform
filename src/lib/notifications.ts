@@ -1,5 +1,6 @@
 import { sendEmail, welcomeEmailHtml, interviewSubmittedEmailHtml, followUpReadyEmailHtml, followUpAnsweredEmailHtml } from './email';
 import { sendWhatsAppMessage } from './whatsapp';
+import { logNotifications, type NotificationLogEntry } from './db';
 
 // Admin notification recipients from env
 const ADMIN_EMAIL = process.env.ADMIN_NOTIFICATION_EMAIL || 'director@jkkn.ac.in';
@@ -9,10 +10,10 @@ export type NotificationEvent = 'solution_created' | 'interview_submitted' | 'fo
 
 export interface NotificationData {
   solutionName: string;
+  solutionId?: string;
   clientName?: string | null;
   clientEmail?: string | null;
   clientPhone?: string | null;
-  solutionId?: string;
   slug?: string;
   loginUrl?: string;
   interviewUrl?: string;
@@ -23,9 +24,19 @@ export interface NotificationData {
   currentScore?: number;
 }
 
+// Tagged task: carries metadata for logging
+interface TaggedTask {
+  promise: Promise<{ success: boolean; messageId?: string; error?: string }>;
+  channel: 'email' | 'whatsapp';
+  recipientType: 'client' | 'admin';
+  recipient: string;
+  subject?: string;
+  messagePreview: string;
+}
+
 /**
  * Fire-and-forget notification dispatcher.
- * Sends email + WhatsApp in parallel. Never throws, never blocks.
+ * Sends email + WhatsApp in parallel, logs all results. Never throws, never blocks.
  */
 export function notify(event: NotificationEvent, data: NotificationData): void {
   void _dispatch(event, data).catch(err => {
@@ -34,7 +45,7 @@ export function notify(event: NotificationEvent, data: NotificationData): void {
 }
 
 async function _dispatch(event: NotificationEvent, data: NotificationData): Promise<void> {
-  const tasks: Promise<unknown>[] = [];
+  const tasks: TaggedTask[] = [];
 
   switch (event) {
     case 'solution_created': {
@@ -47,17 +58,37 @@ async function _dispatch(event: NotificationEvent, data: NotificationData): Prom
           email: data.credentials.email,
           password: data.credentials.password,
         });
-        tasks.push(sendEmail(data.clientEmail, subject, html));
+        tasks.push({
+          promise: sendEmail(data.clientEmail, subject, html),
+          channel: 'email',
+          recipientType: 'client',
+          recipient: data.clientEmail,
+          subject,
+          messagePreview: `Welcome email with login credentials for "${data.solutionName}"`,
+        });
       }
       // WhatsApp client: welcome message
       if (data.clientPhone && data.loginUrl) {
         const name = data.clientName ? `Vanakkam ${data.clientName}` : 'Vanakkam';
         const msg = `${name}! Your intent interview for "${data.solutionName}" is ready.\n\nLogin: ${data.loginUrl}\nEmail: ${data.credentials?.email || ''}\nPassword: ${data.credentials?.password || ''}\n\nPlease save your login credentials and start the interview when ready.`;
-        tasks.push(sendWhatsAppMessage(data.clientPhone, msg));
+        tasks.push({
+          promise: sendWhatsAppMessage(data.clientPhone, msg),
+          channel: 'whatsapp',
+          recipientType: 'client',
+          recipient: data.clientPhone,
+          messagePreview: msg.slice(0, 200),
+        });
       }
       // WhatsApp admin: alert
       if (ADMIN_PHONE) {
-        tasks.push(sendWhatsAppMessage(ADMIN_PHONE, `New solution created: "${data.solutionName}" for ${data.clientName || data.clientEmail || 'unknown client'}`));
+        const msg = `New solution created: "${data.solutionName}" for ${data.clientName || data.clientEmail || 'unknown client'}`;
+        tasks.push({
+          promise: sendWhatsAppMessage(ADMIN_PHONE, msg),
+          channel: 'whatsapp',
+          recipientType: 'admin',
+          recipient: ADMIN_PHONE,
+          messagePreview: msg.slice(0, 200),
+        });
       }
       break;
     }
@@ -68,10 +99,24 @@ async function _dispatch(event: NotificationEvent, data: NotificationData): Prom
         solutionName: data.solutionName,
         clientName: data.clientName || undefined,
       });
-      tasks.push(sendEmail(ADMIN_EMAIL, subject, html));
+      tasks.push({
+        promise: sendEmail(ADMIN_EMAIL, subject, html),
+        channel: 'email',
+        recipientType: 'admin',
+        recipient: ADMIN_EMAIL,
+        subject,
+        messagePreview: `Interview submitted for "${data.solutionName}" by ${data.clientName || 'client'}`,
+      });
       // WhatsApp admin
       if (ADMIN_PHONE) {
-        tasks.push(sendWhatsAppMessage(ADMIN_PHONE, `Interview submitted for "${data.solutionName}" by ${data.clientName || 'client'}. Ready for validation.`));
+        const msg = `Interview submitted for "${data.solutionName}" by ${data.clientName || 'client'}. Ready for validation.`;
+        tasks.push({
+          promise: sendWhatsAppMessage(ADMIN_PHONE, msg),
+          channel: 'whatsapp',
+          recipientType: 'admin',
+          recipient: ADMIN_PHONE,
+          messagePreview: msg.slice(0, 200),
+        });
       }
       break;
     }
@@ -85,13 +130,26 @@ async function _dispatch(event: NotificationEvent, data: NotificationData): Prom
           questionCount: data.questionCount || 0,
           interviewUrl: data.interviewUrl,
         });
-        tasks.push(sendEmail(data.clientEmail, subject, html));
+        tasks.push({
+          promise: sendEmail(data.clientEmail, subject, html),
+          channel: 'email',
+          recipientType: 'client',
+          recipient: data.clientEmail,
+          subject,
+          messagePreview: `Follow-up questions ready for "${data.solutionName}" — ${data.questionCount || 0} questions`,
+        });
       }
       // WhatsApp client
       if (data.clientPhone && data.interviewUrl) {
         const name = data.clientName ? `Vanakkam ${data.clientName}` : 'Vanakkam';
         const msg = `${name}! We have ${data.questionCount || 'a few'} follow-up question${(data.questionCount || 0) > 1 ? 's' : ''} for "${data.solutionName}". Quick multiple-choice — takes 2-3 minutes.\n\n${data.interviewUrl}`;
-        tasks.push(sendWhatsAppMessage(data.clientPhone, msg));
+        tasks.push({
+          promise: sendWhatsAppMessage(data.clientPhone, msg),
+          channel: 'whatsapp',
+          recipientType: 'client',
+          recipient: data.clientPhone,
+          messagePreview: msg.slice(0, 200),
+        });
       }
       break;
     }
@@ -103,24 +161,89 @@ async function _dispatch(event: NotificationEvent, data: NotificationData): Prom
         clientName: data.clientName || undefined,
         answerCount: data.answerCount || 0,
       });
-      tasks.push(sendEmail(ADMIN_EMAIL, fa.subject, fa.html));
+      tasks.push({
+        promise: sendEmail(ADMIN_EMAIL, fa.subject, fa.html),
+        channel: 'email',
+        recipientType: 'admin',
+        recipient: ADMIN_EMAIL,
+        subject: fa.subject,
+        messagePreview: `Follow-up answers received for "${data.solutionName}" — ${data.answerCount || 0} questions answered`,
+      });
       // WhatsApp admin
       if (ADMIN_PHONE) {
-        tasks.push(sendWhatsAppMessage(ADMIN_PHONE, `Follow-up answers received for "${data.solutionName}" — ${data.answerCount || 0} questions answered (Cycle ${data.cycleNumber || '?'}).`));
+        const msg = `Follow-up answers received for "${data.solutionName}" — ${data.answerCount || 0} questions answered (Cycle ${data.cycleNumber || '?'}).`;
+        tasks.push({
+          promise: sendWhatsAppMessage(ADMIN_PHONE, msg),
+          channel: 'whatsapp',
+          recipientType: 'admin',
+          recipient: ADMIN_PHONE,
+          messagePreview: msg.slice(0, 200),
+        });
       }
       // WhatsApp client: thank you
       if (data.clientPhone) {
-        tasks.push(sendWhatsAppMessage(data.clientPhone, `Thank you for answering the follow-up questions for "${data.solutionName}"! Our team will review and get back to you.`));
+        const msg = `Thank you for answering the follow-up questions for "${data.solutionName}"! Our team will review and get back to you.`;
+        tasks.push({
+          promise: sendWhatsAppMessage(data.clientPhone, msg),
+          channel: 'whatsapp',
+          recipientType: 'client',
+          recipient: data.clientPhone,
+          messagePreview: msg.slice(0, 200),
+        });
       }
       break;
     }
   }
 
   if (tasks.length > 0) {
-    const results = await Promise.allSettled(tasks);
+    const results = await Promise.allSettled(tasks.map(t => t.promise));
     const failures = results.filter(r => r.status === 'rejected');
     if (failures.length > 0) {
       console.error(`[notify] ${failures.length}/${results.length} notification(s) failed for ${event}`);
+    }
+
+    // Build log entries from results + metadata
+    if (data.solutionId) {
+      const logEntries: NotificationLogEntry[] = results.map((result, i) => {
+        const task = tasks[i];
+        let status: 'sent' | 'failed' | 'skipped' = 'failed';
+        let errorMessage: string | undefined;
+        let externalId: string | undefined;
+
+        if (result.status === 'fulfilled') {
+          const val = result.value;
+          if (val.success) {
+            status = 'sent';
+            externalId = val.messageId;
+          } else if (val.error?.includes('not configured')) {
+            status = 'skipped';
+            errorMessage = val.error;
+          } else {
+            status = 'failed';
+            errorMessage = val.error;
+          }
+        } else {
+          errorMessage = result.reason?.message || 'Promise rejected';
+        }
+
+        return {
+          solution_id: data.solutionId!,
+          event,
+          channel: task.channel,
+          recipient_type: task.recipientType,
+          recipient: task.recipient,
+          status,
+          subject: task.subject || null,
+          message_preview: task.messagePreview || null,
+          external_id: externalId || null,
+          error_message: errorMessage || null,
+        };
+      });
+
+      // Fire-and-forget DB write
+      void logNotifications(logEntries).catch(err => {
+        console.error('[notify] Failed to log notifications:', err);
+      });
     }
   }
 }
