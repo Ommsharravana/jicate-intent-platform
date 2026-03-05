@@ -20,9 +20,7 @@ export async function GET(request: Request) {
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (!hasFullAccess(session)) {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
-    }
+
 
     if (!WHATSAPP_SERVICE_URL) {
       return NextResponse.json({
@@ -58,9 +56,7 @@ export async function POST(request: Request) {
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (!hasFullAccess(session)) {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
-    }
+
 
     if (!WHATSAPP_SERVICE_URL) {
       return NextResponse.json({ error: 'WHATSAPP_SERVICE_URL not configured' }, { status: 500 });
