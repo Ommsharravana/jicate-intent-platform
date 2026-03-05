@@ -3471,7 +3471,7 @@ export default function AdminDashboard() {
         >
           <div
             className={`bg-white rounded-lg p-6 w-full mx-4 max-h-[90vh] overflow-y-auto ${
-              modalMode === 'view' || modalMode === 'validate' ? 'max-w-4xl' : 'max-w-2xl'
+              modalMode === 'view' || modalMode === 'validate' || modalMode === 'comms' ? 'max-w-4xl' : 'max-w-2xl'
             }`}
             onClick={e => e.stopPropagation()}
           >
