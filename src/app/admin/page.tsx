@@ -1643,6 +1643,9 @@ export default function AdminDashboard() {
         setAgencies(data.agencies);
         setPlatformUsers(data.platformUsers || []);
         setUserRole(data.role || 'builder');
+        if (data.notificationCounts) {
+          setNotificationCounts(data.notificationCounts);
+        }
       } else {
         setError(data.error || 'Failed to fetch solutions');
       }
