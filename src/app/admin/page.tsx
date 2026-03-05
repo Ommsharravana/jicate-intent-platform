@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL } from '@/types/database';
+import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL, type NotificationLog, type NotificationCounts } from '@/types/database';
 import { detectProjectDomain, getDomainPromptFragment, detectOperationalNeeds, buildOperationalDefaultsSection } from '@/lib/build-prompt-utils';
 
 // Compose template string from picker parts
@@ -205,7 +205,7 @@ interface Solution {
   } | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | 'learnings' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | 'learnings' | 'comms' | null;
 
 interface BuildPromptGap {
   id: string;
@@ -1589,6 +1589,11 @@ export default function AdminDashboard() {
     features: { name: string; key: string; territories: Record<string, boolean> }[];
   } | null>(null);
 
+  // Notification / comms state
+  const [notificationLogs, setNotificationLogs] = useState<NotificationLog[]>([]);
+  const [notificationCounts, setNotificationCounts] = useState<Record<string, NotificationCounts>>({});
+  const [commsLoading, setCommsLoading] = useState(false);
+
   // Validation state (iterative validation with follow-up questions)
   const [validationStateData, setValidationStateData] = useState<{
     currentScore: number;
@@ -1638,6 +1643,9 @@ export default function AdminDashboard() {
         setAgencies(data.agencies);
         setPlatformUsers(data.platformUsers || []);
         setUserRole(data.role || 'builder');
+        if (data.notificationCounts) {
+          setNotificationCounts(data.notificationCounts);
+        }
       } else {
         setError(data.error || 'Failed to fetch solutions');
       }
@@ -2049,6 +2057,23 @@ export default function AdminDashboard() {
     }
 
     setModalMode('validation');
+  };
+
+  const handleOpenComms = async (solution: Solution) => {
+    setSelectedSolution(solution);
+    setModalMode('comms');
+    setCommsLoading(true);
+    try {
+      const response = await fetch(`/api/admin/solutions/${solution.id}/notifications`);
+      const data = await response.json();
+      if (data.success) {
+        setNotificationLogs(data.logs);
+      }
+    } catch (error) {
+      console.error('Failed to fetch notification logs:', error);
+    } finally {
+      setCommsLoading(false);
+    }
   };
 
   const handleSaveAmendments = async () => {
@@ -2584,6 +2609,30 @@ export default function AdminDashboard() {
                     <td className="py-3 px-4">
                       <div>{solution.client_name || '-'}</div>
                       <div className="text-sm text-gray-500">{solution.client_email || ''}</div>
+                      {notificationCounts[solution.id] && notificationCounts[solution.id].total > 0 && (
+                        <div className="flex gap-1 mt-1">
+                          {notificationCounts[solution.id].email_sent > 0 && (
+                            <span className="text-xs px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                              E {notificationCounts[solution.id].email_sent}
+                            </span>
+                          )}
+                          {notificationCounts[solution.id].email_failed > 0 && (
+                            <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">
+                              E! {notificationCounts[solution.id].email_failed}
+                            </span>
+                          )}
+                          {notificationCounts[solution.id].whatsapp_sent > 0 && (
+                            <span className="text-xs px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">
+                              WA {notificationCounts[solution.id].whatsapp_sent}
+                            </span>
+                          )}
+                          {notificationCounts[solution.id].whatsapp_failed > 0 && (
+                            <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">
+                              WA! {notificationCounts[solution.id].whatsapp_failed}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     {seesAllSolutions(userRole) && (
                       <td className="py-3 px-4">
@@ -2840,6 +2889,16 @@ export default function AdminDashboard() {
                                 )}
                               </>
                             )}
+                            <button
+                              onClick={() => handleOpenComms(solution)}
+                              className={`text-xs px-2 py-1 rounded ${
+                                notificationCounts[solution.id]?.total
+                                  ? 'bg-purple-50 text-purple-700 hover:bg-purple-100'
+                                  : 'bg-gray-50 text-gray-400 hover:bg-gray-100'
+                              }`}
+                            >
+                              Comms{notificationCounts[solution.id]?.total ? ` (${notificationCounts[solution.id].total})` : ''}
+                            </button>
                             <button
                               onClick={() => openEditModal(solution)}
                               className="text-sm text-gray-600 hover:underline"
@@ -3412,7 +3471,7 @@ export default function AdminDashboard() {
         >
           <div
             className={`bg-white rounded-lg p-6 w-full mx-4 max-h-[90vh] overflow-y-auto ${
-              modalMode === 'view' || modalMode === 'validate' ? 'max-w-4xl' : 'max-w-2xl'
+              modalMode === 'view' || modalMode === 'validate' || modalMode === 'comms' ? 'max-w-4xl' : 'max-w-2xl'
             }`}
             onClick={e => e.stopPropagation()}
           >
@@ -4967,6 +5026,98 @@ export default function AdminDashboard() {
                   }}>
                     Done
                   </Button>
+                </div>
+              </>
+            )}
+
+            {/* Comms Modal */}
+            {modalMode === 'comms' && selectedSolution && (
+              <>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-900">Communications Log</h2>
+                    <p className="text-sm text-gray-500 mt-1">{selectedSolution.name}</p>
+                  </div>
+                  <button
+                    onClick={() => setModalMode(null)}
+                    className="text-gray-400 hover:text-gray-600 text-2xl leading-none"
+                  >
+                    &times;
+                  </button>
+                </div>
+                <div className="max-h-[calc(85vh-120px)] overflow-y-auto">
+                  {commsLoading ? (
+                    <div className="text-center py-12 text-gray-500">Loading communications...</div>
+                  ) : notificationLogs.length === 0 ? (
+                    <div className="text-center py-12 text-gray-400">
+                      <p className="text-lg mb-2">No communications yet</p>
+                      <p className="text-sm">Notifications will appear here when emails or WhatsApp messages are sent for this solution.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {notificationLogs.map((log) => (
+                        <div key={log.id} className="border rounded-lg p-4 hover:bg-gray-50">
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                {/* Channel badge */}
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                                  log.channel === 'email'
+                                    ? 'bg-blue-100 text-blue-700'
+                                    : 'bg-green-100 text-green-700'
+                                }`}>
+                                  {log.channel === 'email' ? 'Email' : 'WA'}
+                                </span>
+                                {/* Status badge */}
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                                  log.status === 'sent' || log.status === 'delivered'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : log.status === 'failed' || log.status === 'bounced' || log.status === 'complained'
+                                    ? 'bg-red-100 text-red-700'
+                                    : log.status === 'skipped'
+                                    ? 'bg-gray-100 text-gray-500'
+                                    : 'bg-yellow-100 text-yellow-700'
+                                }`}>
+                                  {log.status}
+                                </span>
+                                {/* Recipient type */}
+                                <span className="text-xs text-gray-400">
+                                  {log.recipient_type}
+                                </span>
+                                {/* Event */}
+                                <span className="text-xs text-gray-400">
+                                  ({log.event.replace(/_/g, ' ')})
+                                </span>
+                              </div>
+                              {/* Recipient */}
+                              <p className="text-sm text-gray-700 font-medium">{log.recipient}</p>
+                              {/* Subject */}
+                              {log.subject && (
+                                <p className="text-sm text-gray-600 mt-0.5">{log.subject}</p>
+                              )}
+                              {/* Message preview */}
+                              {log.message_preview && (
+                                <p className="text-xs text-gray-400 mt-1 truncate">{log.message_preview}</p>
+                              )}
+                              {/* Error message */}
+                              {log.error_message && (
+                                <p className="text-xs text-red-500 mt-1">Error: {log.error_message}</p>
+                              )}
+                            </div>
+                            <div className="text-right text-xs text-gray-400 whitespace-nowrap">
+                              <p>{new Date(log.created_at).toLocaleDateString()}</p>
+                              <p>{new Date(log.created_at).toLocaleTimeString()}</p>
+                              {log.delivered_at && (
+                                <p className="text-green-600 mt-1">
+                                  Delivered {new Date(log.delivered_at).toLocaleTimeString()}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </>
             )}
