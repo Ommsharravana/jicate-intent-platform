@@ -28,6 +28,10 @@ export async function GET(request: Request) {
     // Super Admin and JICATE Admin can see platform users (for builder assignment)
     const platformUsers = (role === 'superadmin' || role === 'jicate_admin') ? await getAllPlatformUsers() : [];
 
+    // Get notification counts for all solutions
+    const solutionIds = solutions.map((s: { id: string }) => s.id);
+    const notificationCounts = await getNotificationCountsBySolution(solutionIds);
+
     return NextResponse.json({
       success: true,
       solutions,
@@ -35,6 +39,7 @@ export async function GET(request: Request) {
       platformUsers,
       role,
       count: solutions.length,
+      notificationCounts,
     });
   } catch (error) {
     console.error('Failed to fetch solutions:', error);
