@@ -2,7 +2,7 @@
 
 import { createServerClient } from './supabase';
 import { calculateApiCost } from './ai-costs';
-import type { Solution, Session, Capability, Question, PRD, QuestionOption, Agency, SolutionTemplate, BuildReport, PlatformRole, InstitutionConfig } from '@/types/database';
+import type { Solution, Session, Capability, Question, PRD, QuestionOption, Agency, SolutionTemplate, BuildReport, PlatformRole, InstitutionConfig, NotificationLog, NotificationCounts } from '@/types/database';
 
 // Create client per-request to ensure fresh connection in serverless environment
 function getSupabase() {
