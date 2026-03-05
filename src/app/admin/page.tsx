@@ -2866,6 +2866,16 @@ export default function AdminDashboard() {
                               </>
                             )}
                             <button
+                              onClick={() => handleOpenComms(solution)}
+                              className={`text-xs px-2 py-1 rounded ${
+                                notificationCounts[solution.id]?.total
+                                  ? 'bg-purple-50 text-purple-700 hover:bg-purple-100'
+                                  : 'bg-gray-50 text-gray-400 hover:bg-gray-100'
+                              }`}
+                            >
+                              Comms{notificationCounts[solution.id]?.total ? ` (${notificationCounts[solution.id].total})` : ''}
+                            </button>
+                            <button
                               onClick={() => openEditModal(solution)}
                               className="text-sm text-gray-600 hover:underline"
                             >
