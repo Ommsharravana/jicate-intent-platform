@@ -52,7 +52,7 @@ async function _dispatch(event: NotificationEvent, data: NotificationData): Prom
       // WhatsApp client: welcome message
       if (data.clientPhone && data.loginUrl) {
         const name = data.clientName ? `Vanakkam ${data.clientName}` : 'Vanakkam';
-        const msg = `${name}! Your intent interview for "${data.solutionName}" is ready.\n\nLogin: ${data.loginUrl}\nEmail: ${data.credentials?.email || ''}\n\nPlease save your login credentials and start the interview when ready.`;
+        const msg = `${name}! Your intent interview for "${data.solutionName}" is ready.\n\nLogin: ${data.loginUrl}\nEmail: ${data.credentials?.email || ''}\nPassword: ${data.credentials?.password || ''}\n\nPlease save your login credentials and start the interview when ready.`;
         tasks.push(sendWhatsAppMessage(data.clientPhone, msg));
       }
       // WhatsApp admin: alert
