@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { getSolutionById, updateSolution, deleteSolution, resetSolutionSession } from '@/lib/db';
 import { specsToMarkdown, specsToClientSummary, AgentState } from '@/lib/interview-agent';
-import { deleteClientUser } from '@/lib/client-auth';
+import { deleteClientUser, updateClientEmail } from '@/lib/client-auth';
 import { getAdminAuth, hasFullAccess, canAccessSolution } from '@/lib/auth';
 
 // GET /api/admin/solutions/[id] - Get solution details
