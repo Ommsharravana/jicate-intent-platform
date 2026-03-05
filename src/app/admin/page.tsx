@@ -2059,6 +2059,23 @@ export default function AdminDashboard() {
     setModalMode('validation');
   };
 
+  const handleOpenComms = async (solution: Solution) => {
+    setSelectedSolution(solution);
+    setModalMode('comms');
+    setCommsLoading(true);
+    try {
+      const response = await fetch(`/api/admin/solutions/${solution.id}/notifications`);
+      const data = await response.json();
+      if (data.success) {
+        setNotificationLogs(data.logs);
+      }
+    } catch (error) {
+      console.error('Failed to fetch notification logs:', error);
+    } finally {
+      setCommsLoading(false);
+    }
+  };
+
   const handleSaveAmendments = async () => {
     if (!selectedSolution) return;
 
