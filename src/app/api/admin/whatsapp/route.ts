@@ -1,7 +1,7 @@
 // Admin API - WhatsApp Service Proxy
 // Proxies requests to the Railway-hosted BYOW WhatsApp service
 import { NextResponse } from 'next/server';
-import { getAdminAuth, hasFullAccess } from '@/lib/auth';
+import { getAdminAuth } from '@/lib/auth';
 
 const WHATSAPP_SERVICE_URL = process.env.WHATSAPP_SERVICE_URL;
 const WHATSAPP_API_KEY = process.env.WHATSAPP_API_KEY;
