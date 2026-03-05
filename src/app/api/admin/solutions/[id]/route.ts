@@ -139,6 +139,20 @@ export async function PATCH(
       );
     }
 
+    // If email is changing, sync to Supabase Auth so client can login with new email
+    if (client_email !== undefined) {
+      const existingSolution = await getSolutionById(id);
+      if (existingSolution?.client_user_id && client_email !== existingSolution.client_email) {
+        const emailUpdated = await updateClientEmail(existingSolution.client_user_id, client_email);
+        if (!emailUpdated) {
+          return NextResponse.json(
+            { error: 'Failed to update client login email. The email may already be in use.' },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const solution = await updateSolution(id, updates);
 
     if (!solution) {
