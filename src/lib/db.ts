@@ -1630,3 +1630,109 @@ export async function revokeApiKey(keyId: string, userId: string): Promise<boole
 
   return true;
 }
+
+// =====================================================
+// NOTIFICATION LOG FUNCTIONS
+// =====================================================
+
+/** Shape for inserting notification log entries (no id/created_at — DB generates those) */
+export interface NotificationLogEntry {
+  solution_id: string;
+  event: string;
+  channel: 'email' | 'whatsapp';
+  recipient_type: 'client' | 'admin';
+  recipient: string;
+  status: 'pending' | 'sent' | 'delivered' | 'failed' | 'bounced' | 'complained' | 'skipped';
+  subject: string | null;
+  message_preview: string | null;
+  external_id: string | null;
+  error_message: string | null;
+}
+
+/** Bulk-insert notification log entries. Fire-and-forget — errors are logged, not thrown. */
+export async function logNotifications(entries: NotificationLogEntry[]): Promise<void> {
+  if (entries.length === 0) return;
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('notification_logs')
+    .insert(entries);
+
+  if (error) {
+    console.error('Failed to insert notification logs:', error);
+  }
+}
+
+/** Get notification logs for a specific solution, most recent first. */
+export async function getNotificationLogs(solutionId: string, limit = 100): Promise<NotificationLog[]> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('notification_logs')
+    .select('*')
+    .eq('solution_id', solutionId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    console.error('Failed to fetch notification logs:', error);
+    return [];
+  }
+
+  return (data || []) as NotificationLog[];
+}
+
+/** Get notification counts grouped by solution_id for a list of solution IDs. */
+export async function getNotificationCountsBySolution(solutionIds: string[]): Promise<Record<string, NotificationCounts>> {
+  if (solutionIds.length === 0) return {};
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('notification_logs')
+    .select('solution_id, status')
+    .in('solution_id', solutionIds);
+
+  if (error) {
+    console.error('Failed to fetch notification counts:', error);
+    return {};
+  }
+
+  // Aggregate counts in-memory
+  const counts: Record<string, NotificationCounts> = {};
+  for (const row of (data || [])) {
+    const sid = row.solution_id as string;
+    if (!counts[sid]) {
+      counts[sid] = { solution_id: sid, total: 0, sent: 0, delivered: 0, failed: 0, skipped: 0 };
+    }
+    counts[sid].total++;
+    const status = row.status as string;
+    if (status === 'sent') counts[sid].sent++;
+    else if (status === 'delivered') counts[sid].delivered++;
+    else if (status === 'failed' || status === 'bounced' || status === 'complained') counts[sid].failed++;
+    else if (status === 'skipped') counts[sid].skipped++;
+  }
+
+  return counts;
+}
+
+/** Update a notification log entry by external_id (e.g., Resend email ID for delivery tracking). */
+export async function updateNotificationByExternalId(
+  externalId: string,
+  updates: { status?: string; delivered_at?: string; error_message?: string }
+): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('notification_logs')
+    .update(updates)
+    .eq('external_id', externalId)
+    .select('id')
+    .limit(1);
+
+  if (error) {
+    console.error('Failed to update notification by external_id:', error);
+    return false;
+  }
+
+  return (data && data.length > 0) || false;
+}
