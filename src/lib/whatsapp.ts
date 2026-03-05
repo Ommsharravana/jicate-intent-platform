@@ -17,18 +17,18 @@ export function normalizeIndianPhone(phone: string): string | null {
   return null;
 }
 
-export async function sendWhatsAppMessage(to: string, message: string): Promise<boolean> {
+export async function sendWhatsAppMessage(to: string, message: string): Promise<{ success: boolean; error?: string }> {
   if (!WHATSAPP_SERVICE_URL) {
     if (!warnedNoUrl) { console.warn('[whatsapp] WHATSAPP_SERVICE_URL not set — skipping WhatsApp'); warnedNoUrl = true; }
-    return false;
+    return { success: false, error: 'WHATSAPP_SERVICE_URL not configured' };
   }
   if (!WHATSAPP_API_KEY) {
     console.warn('[whatsapp] WHATSAPP_API_KEY not set — skipping WhatsApp');
-    return false;
+    return { success: false, error: 'WHATSAPP_API_KEY not configured' };
   }
 
   const normalized = normalizeIndianPhone(to);
-  if (!normalized) return false;
+  if (!normalized) return { success: false, error: `Invalid phone number: ${to}` };
 
   try {
     const controller = new AbortController();
@@ -46,15 +46,15 @@ export async function sendWhatsAppMessage(to: string, message: string): Promise<
     if (!response.ok) {
       const err = await response.json().catch(() => ({ error: 'Unknown error' }));
       console.error('[whatsapp] Send failed:', err);
-      return false;
+      return { success: false, error: err?.error || `HTTP ${response.status}` };
     }
-    return true;
+    return { success: true };
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
       console.error('[whatsapp] Request timed out (10s)');
-    } else {
-      console.error('[whatsapp] Send error:', err);
+      return { success: false, error: 'Request timed out (10s)' };
     }
-    return false;
+    console.error('[whatsapp] Send error:', err);
+    return { success: false, error: err instanceof Error ? err.message : 'Unknown send error' };
   }
 }
