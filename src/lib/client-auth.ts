@@ -98,6 +98,26 @@ export async function createClientUser(
   }
 }
 
+// Update a client user's email in Supabase Auth
+export async function updateClientEmail(userId: string, newEmail: string): Promise<boolean> {
+  const adminClient = getAdminClient();
+
+  try {
+    const { error } = await adminClient.auth.admin.updateUserById(userId, {
+      email: newEmail,
+      email_confirm: true,
+    });
+    if (error) {
+      console.error('Failed to update client email:', error);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error('Error updating client email:', error);
+    return false;
+  }
+}
+
 // Delete a client user account
 export async function deleteClientUser(userId: string): Promise<boolean> {
   const adminClient = getAdminClient();
