@@ -570,3 +570,34 @@ export interface AnswerResponse {
   };
   interview_complete: boolean;
 }
+
+// Notification logging types
+export type NotificationChannel = 'email' | 'whatsapp';
+export type NotificationRecipientType = 'client' | 'admin';
+export type NotificationStatus = 'pending' | 'sent' | 'delivered' | 'bounced' | 'failed' | 'complained' | 'skipped';
+
+export interface NotificationLog {
+  id: string;
+  solution_id: string;
+  event: string;
+  channel: NotificationChannel;
+  recipient_type: NotificationRecipientType;
+  recipient: string;
+  status: NotificationStatus;
+  subject: string | null;
+  message_preview: string | null;
+  external_id: string | null;
+  error_message: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  delivered_at: string | null;
+  updated_at: string;
+}
+
+export interface NotificationCounts {
+  email_sent: number;
+  email_failed: number;
+  whatsapp_sent: number;
+  whatsapp_failed: number;
+  total: number;
+}
