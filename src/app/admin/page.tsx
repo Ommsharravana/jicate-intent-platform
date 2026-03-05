@@ -5029,6 +5029,98 @@ export default function AdminDashboard() {
                 </div>
               </>
             )}
+
+            {/* Comms Modal */}
+            {modalMode === 'comms' && selectedSolution && (
+              <>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-900">Communications Log</h2>
+                    <p className="text-sm text-gray-500 mt-1">{selectedSolution.name}</p>
+                  </div>
+                  <button
+                    onClick={() => setModalMode(null)}
+                    className="text-gray-400 hover:text-gray-600 text-2xl leading-none"
+                  >
+                    &times;
+                  </button>
+                </div>
+                <div className="max-h-[calc(85vh-120px)] overflow-y-auto">
+                  {commsLoading ? (
+                    <div className="text-center py-12 text-gray-500">Loading communications...</div>
+                  ) : notificationLogs.length === 0 ? (
+                    <div className="text-center py-12 text-gray-400">
+                      <p className="text-lg mb-2">No communications yet</p>
+                      <p className="text-sm">Notifications will appear here when emails or WhatsApp messages are sent for this solution.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {notificationLogs.map((log) => (
+                        <div key={log.id} className="border rounded-lg p-4 hover:bg-gray-50">
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                {/* Channel badge */}
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                                  log.channel === 'email'
+                                    ? 'bg-blue-100 text-blue-700'
+                                    : 'bg-green-100 text-green-700'
+                                }`}>
+                                  {log.channel === 'email' ? 'Email' : 'WA'}
+                                </span>
+                                {/* Status badge */}
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                                  log.status === 'sent' || log.status === 'delivered'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : log.status === 'failed' || log.status === 'bounced' || log.status === 'complained'
+                                    ? 'bg-red-100 text-red-700'
+                                    : log.status === 'skipped'
+                                    ? 'bg-gray-100 text-gray-500'
+                                    : 'bg-yellow-100 text-yellow-700'
+                                }`}>
+                                  {log.status}
+                                </span>
+                                {/* Recipient type */}
+                                <span className="text-xs text-gray-400">
+                                  {log.recipient_type}
+                                </span>
+                                {/* Event */}
+                                <span className="text-xs text-gray-400">
+                                  ({log.event.replace(/_/g, ' ')})
+                                </span>
+                              </div>
+                              {/* Recipient */}
+                              <p className="text-sm text-gray-700 font-medium">{log.recipient}</p>
+                              {/* Subject */}
+                              {log.subject && (
+                                <p className="text-sm text-gray-600 mt-0.5">{log.subject}</p>
+                              )}
+                              {/* Message preview */}
+                              {log.message_preview && (
+                                <p className="text-xs text-gray-400 mt-1 truncate">{log.message_preview}</p>
+                              )}
+                              {/* Error message */}
+                              {log.error_message && (
+                                <p className="text-xs text-red-500 mt-1">Error: {log.error_message}</p>
+                              )}
+                            </div>
+                            <div className="text-right text-xs text-gray-400 whitespace-nowrap">
+                              <p>{new Date(log.created_at).toLocaleDateString()}</p>
+                              <p>{new Date(log.created_at).toLocaleTimeString()}</p>
+                              {log.delivered_at && (
+                                <p className="text-green-600 mt-1">
+                                  Delivered {new Date(log.delivered_at).toLocaleTimeString()}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
