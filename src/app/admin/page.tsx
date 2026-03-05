@@ -1589,6 +1589,11 @@ export default function AdminDashboard() {
     features: { name: string; key: string; territories: Record<string, boolean> }[];
   } | null>(null);
 
+  // Notification / comms state
+  const [notificationLogs, setNotificationLogs] = useState<NotificationLog[]>([]);
+  const [notificationCounts, setNotificationCounts] = useState<Record<string, NotificationCounts>>({});
+  const [commsLoading, setCommsLoading] = useState(false);
+
   // Validation state (iterative validation with follow-up questions)
   const [validationStateData, setValidationStateData] = useState<{
     currentScore: number;
