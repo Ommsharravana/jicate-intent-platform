@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL } from '@/types/database';
+import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL, type NotificationLog, type NotificationCounts } from '@/types/database';
 import { detectProjectDomain, getDomainPromptFragment, detectOperationalNeeds, buildOperationalDefaultsSection } from '@/lib/build-prompt-utils';
 
 // Compose template string from picker parts
