@@ -5,16 +5,19 @@ const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'JICATE <noreply@jicate.com>
 
 let warnedNoKey = false;
 
-export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
+export async function sendEmail(to: string, subject: string, html: string): Promise<{ success: boolean; messageId?: string; error?: string }> {
   if (!resend) {
     if (!warnedNoKey) { console.warn('[email] RESEND_API_KEY not set — skipping emails'); warnedNoKey = true; }
-    return false;
+    return { success: false, error: 'RESEND_API_KEY not configured' };
   }
   try {
-    const { error } = await resend.emails.send({ from: FROM_EMAIL, to, subject, html });
-    if (error) { console.error('[email] Resend error:', error); return false; }
-    return true;
-  } catch (err) { console.error('[email] Send failed:', err); return false; }
+    const { data, error } = await resend.emails.send({ from: FROM_EMAIL, to, subject, html });
+    if (error) { console.error('[email] Resend error:', error); return { success: false, error: error.message }; }
+    return { success: true, messageId: data?.id };
+  } catch (err) {
+    console.error('[email] Send failed:', err);
+    return { success: false, error: err instanceof Error ? err.message : 'Unknown send error' };
+  }
 }
 
 // Email template helpers — inline HTML, no React Email dependency
