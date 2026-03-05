@@ -1630,3 +1630,109 @@ export async function revokeApiKey(keyId: string, userId: string): Promise<boole
 
   return true;
 }
+
+// ─── Notification Logging ────────────────────────────────
+
+export interface NotificationLogEntry {
+  solution_id: string;
+  event: string;
+  channel: 'email' | 'whatsapp';
+  recipient_type: 'client' | 'admin';
+  recipient: string;
+  status: 'sent' | 'failed' | 'skipped';
+  subject?: string | null;
+  message_preview?: string | null;
+  external_id?: string | null;
+  error_message?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+/** Batch insert notification log entries. Fire-and-forget — never throws. */
+export async function logNotifications(entries: NotificationLogEntry[]): Promise<void> {
+  if (entries.length === 0) return;
+  const supabase = getSupabase();
+
+  const { error } = await supabase
+    .from('notification_logs')
+    .insert(entries);
+
+  if (error) {
+    console.error('[notify-log] Failed to log notifications:', error);
+  }
+}
+
+/** Get notification logs for a solution, newest first. */
+export async function getNotificationLogs(solutionId: string): Promise<NotificationLog[]> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('notification_logs')
+    .select('*')
+    .eq('solution_id', solutionId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('[notify-log] Failed to get logs:', error);
+    return [];
+  }
+
+  return (data || []) as NotificationLog[];
+}
+
+/** Get notification counts grouped by solution ID. */
+export async function getNotificationCountsBySolution(
+  solutionIds: string[]
+): Promise<Record<string, NotificationCounts>> {
+  if (solutionIds.length === 0) return {};
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('notification_logs')
+    .select('solution_id, channel, status')
+    .in('solution_id', solutionIds);
+
+  if (error) {
+    console.error('[notify-log] Failed to get counts:', error);
+    return {};
+  }
+
+  const counts: Record<string, NotificationCounts> = {};
+  for (const row of data || []) {
+    if (!counts[row.solution_id]) {
+      counts[row.solution_id] = { email_sent: 0, email_failed: 0, whatsapp_sent: 0, whatsapp_failed: 0, total: 0 };
+    }
+    const c = counts[row.solution_id];
+    c.total++;
+    if (row.channel === 'email') {
+      if (row.status === 'sent' || row.status === 'delivered') c.email_sent++;
+      else if (row.status !== 'skipped') c.email_failed++;
+    } else if (row.channel === 'whatsapp') {
+      if (row.status === 'sent' || row.status === 'delivered') c.whatsapp_sent++;
+      else if (row.status !== 'skipped') c.whatsapp_failed++;
+    }
+  }
+
+  return counts;
+}
+
+/** Update a notification log entry by Resend external ID (for webhook delivery tracking). */
+export async function updateNotificationByExternalId(
+  externalId: string,
+  updates: { status: string; delivered_at?: string; error_message?: string }
+): Promise<boolean> {
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase
+    .from('notification_logs')
+    .update(updates)
+    .eq('external_id', externalId)
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    console.error('[notify-log] Failed to update by external ID:', error);
+    return false;
+  }
+
+  return !!data;
+}
