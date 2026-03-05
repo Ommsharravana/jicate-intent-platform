@@ -2609,6 +2609,30 @@ export default function AdminDashboard() {
                     <td className="py-3 px-4">
                       <div>{solution.client_name || '-'}</div>
                       <div className="text-sm text-gray-500">{solution.client_email || ''}</div>
+                      {notificationCounts[solution.id] && notificationCounts[solution.id].total > 0 && (
+                        <div className="flex gap-1 mt-1">
+                          {notificationCounts[solution.id].email_sent > 0 && (
+                            <span className="text-xs px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                              E {notificationCounts[solution.id].email_sent}
+                            </span>
+                          )}
+                          {notificationCounts[solution.id].email_failed > 0 && (
+                            <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">
+                              E! {notificationCounts[solution.id].email_failed}
+                            </span>
+                          )}
+                          {notificationCounts[solution.id].whatsapp_sent > 0 && (
+                            <span className="text-xs px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">
+                              WA {notificationCounts[solution.id].whatsapp_sent}
+                            </span>
+                          )}
+                          {notificationCounts[solution.id].whatsapp_failed > 0 && (
+                            <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">
+                              WA! {notificationCounts[solution.id].whatsapp_failed}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     {seesAllSolutions(userRole) && (
                       <td className="py-3 px-4">
