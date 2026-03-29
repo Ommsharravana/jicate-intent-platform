@@ -81,7 +81,7 @@ export async function PATCH(
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { name, client_name, client_email, client_phone, status, template, institution_config, force_agentic, repository_url } = body;
+    const { name, client_name, client_email, client_phone, client_website, client_company_context, status, template, institution_config, force_agentic, repository_url } = body;
 
     // Validate template if provided
     const validTemplates = [
@@ -121,6 +121,17 @@ export async function PATCH(
     }
     if (institution_config !== undefined) updates.institution_config = institution_config;
     if (force_agentic !== undefined) updates.force_agentic = force_agentic;
+    if (client_website !== undefined) {
+      // Validate URL format if provided
+      if (client_website && !/^https?:\/\/.+/.test(client_website)) {
+        return NextResponse.json(
+          { error: 'Invalid website URL. Must start with http:// or https://' },
+          { status: 400 }
+        );
+      }
+      updates.client_website = client_website || null;
+    }
+    if (client_company_context !== undefined) updates.client_company_context = client_company_context || null;
     if (repository_url !== undefined) {
       // Allow null/empty to clear, otherwise validate GitHub URL format
       if (repository_url && !/^https?:\/\/github\.com\/[\w.-]+\/[\w.-]+(\/.*)?$/.test(repository_url)) {

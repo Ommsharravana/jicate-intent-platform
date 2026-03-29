@@ -130,6 +130,8 @@ export async function getSolutionBySlug(slug: string): Promise<Solution | null> 
     institution_config: validateInstitutionConfig(data.institution_config),
     force_agentic: data.force_agentic ?? false,
     repository_url: data.repository_url || null,
+    client_website: data.client_website || null,
+    client_company_context: data.client_company_context || null,
     build_analysis: data.build_analysis || null,
     pricing_estimate: data.pricing_estimate || null,
     created_at: data.created_at,
@@ -952,6 +954,8 @@ export async function createSolution(data: {
   template?: SolutionTemplate;
   institution_config?: InstitutionConfig | null;
   force_agentic?: boolean;
+  client_website?: string;
+  client_company_context?: string;
 }): Promise<{ solution: Solution } | { error: string }> {
   const supabase = getSupabase();
 
@@ -968,6 +972,8 @@ export async function createSolution(data: {
       template: data.template || 'generic',
       institution_config: data.institution_config || null,
       force_agentic: data.force_agentic ?? false,
+      client_website: data.client_website || null,
+      client_company_context: data.client_company_context || null,
       status: 'active',
     })
     .select(`
@@ -986,7 +992,7 @@ export async function createSolution(data: {
 
 export async function updateSolution(
   solutionId: string,
-  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'client_phone' | 'status' | 'template' | 'institution_config' | 'force_agentic' | 'repository_url'>>
+  updates: Partial<Pick<Solution, 'name' | 'client_name' | 'client_email' | 'client_phone' | 'status' | 'template' | 'institution_config' | 'force_agentic' | 'repository_url' | 'client_website' | 'client_company_context'>>
 ): Promise<Solution | null> {
   const supabase = getSupabase();
 

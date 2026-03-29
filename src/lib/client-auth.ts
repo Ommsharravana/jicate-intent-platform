@@ -70,6 +70,13 @@ export async function createClientUser(
       }
 
       if (existingUser) {
+        // Never overwrite admin accounts — refuse to reuse admin emails as client logins
+        const existingRole = existingUser.user_metadata?.role;
+        if (existingRole && existingRole !== 'client') {
+          console.error(`Refusing to overwrite ${existingRole} account: ${email}`);
+          return null;
+        }
+
         const { error: updateError } = await adminClient.auth.admin.updateUserById(
           existingUser.id,
           {

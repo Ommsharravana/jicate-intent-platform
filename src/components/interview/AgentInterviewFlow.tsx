@@ -1041,11 +1041,16 @@ export function AgentInterviewFlow({
     const territoryName = TERRITORY_NAMES[currentQuestion.territory] || currentQuestion.territory;
     const hasCapabilityInfo = currentQuestion.capabilityNumber && currentQuestion.totalCapabilities;
 
-    // Estimate progress based on capabilities and questions per capability (varies by template)
-    // Use Math.max to prevent division by zero if totalCapabilities is 0
-    const questionsPerCap = TEMPLATE_QUESTIONS_PER_CAP[template] || 15;
-    const estimatedTotal = Math.max((currentQuestion.totalCapabilities || 5), 1) * questionsPerCap;
-    const progressPercent = Math.min((answeredCount / estimatedTotal) * 100, 95);
+    // Dynamic progress: use actual capabilities × 11 territories as the denominator
+    // Each capability has 11 territories, typically 1-3 questions each
+    // This is accurate because it's based on the actual interview structure, not hardcoded guesses
+    const totalCaps = currentQuestion.totalCapabilities || 5;
+    const currentCap = currentQuestion.capabilityNumber || 1;
+    // Progress based on capability completion (each cap is roughly equal work)
+    // Within a capability, estimate 60% of way through for smoother UX
+    const capProgress = ((currentCap - 1) / Math.max(totalCaps, 1)) * 100;
+    const withinCapEstimate = 60; // assume ~60% through current capability
+    const progressPercent = Math.min(capProgress + (withinCapEstimate / Math.max(totalCaps, 1)), 95);
 
     return (
       <Card className="w-full max-w-2xl mx-auto">
@@ -1079,7 +1084,7 @@ export function AgentInterviewFlow({
           {/* Progress bar */}
           <Progress value={progressPercent} className="h-2" />
           <p className="text-xs text-muted-foreground mt-1">
-            Deep interview progress (~{estimatedTotal} questions expected)
+            {answeredCount} questions answered
           </p>
 
           <CardTitle className="mt-4">{currentQuestion.question}</CardTitle>

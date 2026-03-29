@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { name, slug, client_name, client_email, client_phone, agency_id, template, institution_config, force_agentic } = body;
+    const { name, slug, client_name, client_email, client_phone, client_website, client_company_context, agency_id, template, institution_config, force_agentic } = body;
 
     if (!name || !slug || !agency_id) {
       return NextResponse.json(
@@ -267,6 +267,8 @@ export async function POST(request: Request) {
       client_name,
       client_email,
       client_phone,
+      client_website: client_website || null,
+      client_company_context: client_company_context || null,
       agency_id,
       client_user_id: clientAccount.userId,
       template: template || 'generic',

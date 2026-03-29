@@ -1,0 +1,121 @@
+{
+  "skill_name": "intentspec",
+  "product": "Intent Interview Platform",
+  "created": "2026-03-13",
+  "purpose": "Verify core user flows work correctly end-to-end",
+  "evals": [
+    {
+      "id": 1,
+      "name": "new-client-interview-start",
+      "prompt": "A new client named 'Sunrise Bakery' wants to build a POS system for their 3 retail outlets in Chennai. Create a new solution and start the interview. The client's contact is raj@sunrisebakery.in, phone +91-9876543210.",
+      "expected_output": "Solution created with slug, client details saved, interview session started, first question from territory 'true_goal' presented with multiple choice options",
+      "flow": "Admin creates solution → Client receives link → Interview starts",
+      "assertions": [
+        {
+          "text": "Solution appears in admin dashboard with client name 'Sunrise Bakery'",
+          "type": "ui_check"
+        },
+        {
+          "text": "Interview link (/s/[slug]) is accessible and shows first question",
+          "type": "navigation"
+        },
+        {
+          "text": "First question covers true_goal territory (what the client actually wants)",
+          "type": "content_check"
+        },
+        {
+          "text": "Multiple choice options are presented (not free text)",
+          "type": "format_check"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "mid-interview-territory-coverage",
+      "prompt": "Continue an interview that's at question 15. Check that the AI is covering multiple territories and not stuck on one. Answer 3 questions and verify the coverage badges update in the admin panel.",
+      "expected_output": "Questions span at least 3 different territories by question 15. Coverage percentage updates in real-time on admin dashboard. Coverage heatmap shows green/yellow/red for covered/partial/missing territories.",
+      "flow": "Client answers questions → Territory tracking updates → Admin sees coverage",
+      "assertions": [
+        {
+          "text": "At least 3 of 11 territories have been asked about by question 15",
+          "type": "data_check"
+        },
+        {
+          "text": "Admin dashboard shows coverage percentage that matches actual answered territories",
+          "type": "consistency_check"
+        },
+        {
+          "text": "Coverage heatmap renders with color-coded territory cells",
+          "type": "ui_check"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "validation-cycle-gaps",
+      "prompt": "Run FST validation on a completed interview for 'JKKNDCH Dental College Website'. Check that the validation identifies specific territory gaps and generates follow-up questions targeting those gaps.",
+      "expected_output": "Validation report shows territory-by-territory scoring. Gaps identified with specific missing information. Follow-up questions are multiple choice, target the weakest territories, and don't repeat already-answered questions.",
+      "flow": "Admin triggers validation → FST analysis runs → Follow-up questions generated → Client answers → Score improves",
+      "assertions": [
+        {
+          "text": "Validation produces a coverage score (0-100%) per territory",
+          "type": "data_check"
+        },
+        {
+          "text": "Follow-up questions target territories scoring below 80%",
+          "type": "logic_check"
+        },
+        {
+          "text": "Follow-up questions are in multiple choice format with options",
+          "type": "format_check"
+        },
+        {
+          "text": "No follow-up question asks something already answered in cycle 1",
+          "type": "deduplication_check"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "spec-synthesis-output",
+      "prompt": "Synthesize a complete spec document for a solution that has 100% territory coverage. Verify the spec contains all 11 territory sections with substantive content from the interview answers.",
+      "expected_output": "Spec document generated with sections for all 11 territories. Each section references actual client answers. Document is structured and exportable. No placeholder or generic content.",
+      "flow": "Admin clicks Synthesize → AI generates spec → Spec saved to database → Viewable in admin",
+      "assertions": [
+        {
+          "text": "Synthesized spec contains all 11 territory headers",
+          "type": "content_check"
+        },
+        {
+          "text": "Spec content references specific details from interview (not generic templates)",
+          "type": "quality_check"
+        },
+        {
+          "text": "Spec is saved to database and viewable in admin panel",
+          "type": "persistence_check"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "repair-broken-coverage",
+      "prompt": "Find a solution with coverage below 90%. Use the admin Repair Specs button to run programmatic repair. Verify coverage improves and the territory heatmap updates.",
+      "expected_output": "Repair endpoint normalizes territory names (fixing misrouted data). Coverage percentage increases after repair. Heatmap shows improvement. No data is lost during repair.",
+      "flow": "Admin identifies low coverage → Clicks Repair → API normalizes territories → Coverage recalculated → UI updates",
+      "assertions": [
+        {
+          "text": "Repair API returns success with count of fixed entries",
+          "type": "api_check"
+        },
+        {
+          "text": "Coverage percentage is equal or higher after repair (never lower)",
+          "type": "regression_check"
+        },
+        {
+          "text": "Total number of spec entries unchanged (repair normalizes, doesn't delete)",
+          "type": "data_integrity_check"
+        }
+      ]
+    }
+  ]
+}

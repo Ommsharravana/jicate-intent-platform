@@ -408,6 +408,8 @@ export interface Solution {
   build_report: BuildReport | null;
   validation_report: string | null;
   repository_url: string | null;
+  client_website: string | null;
+  client_company_context: string | null;
   build_analysis: BuildAnalysis | null;
   validation_cost?: ValidationCost | null; // Cost from FST validation analysis
   spec_amendments: string | null; // Changes/additions after initial interview
@@ -537,37 +539,6 @@ export interface PRD {
   generated_at: string;
   submitted_at: string | null;
 }
-
-// Notification logging types
-export type NotificationChannel = 'email' | 'whatsapp';
-export type NotificationRecipientType = 'client' | 'admin';
-export type NotificationStatus = 'pending' | 'sent' | 'delivered' | 'failed' | 'bounced' | 'complained' | 'skipped';
-
-export interface NotificationLog {
-  id: string;
-  solution_id: string;
-  event: string;
-  channel: NotificationChannel;
-  recipient_type: NotificationRecipientType;
-  recipient: string;
-  status: NotificationStatus;
-  subject: string | null;
-  message_preview: string | null;
-  external_id: string | null;
-  error_message: string | null;
-  delivered_at: string | null;
-  created_at: string;
-}
-
-export interface NotificationCounts {
-  solution_id: string;
-  total: number;
-  sent: number;
-  delivered: number;
-  failed: number;
-  skipped: number;
-}
-
 // API Response types
 export interface SolutionResponse {
   solution: Solution;

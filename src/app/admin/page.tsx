@@ -152,6 +152,8 @@ interface Solution {
   } | null;
   force_agentic?: boolean;
   repository_url?: string | null;
+  client_website?: string | null;
+  client_company_context?: string | null;
   pricing_estimate?: {
     aiDevCost: number;
     aiDevCostSource: 'build_analysis' | 'specs_estimate';
@@ -1473,12 +1475,17 @@ export default function AdminDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [selectedBuilderIds, setSelectedBuilderIds] = useState<string[]>([]);
   const [assigningBuilderId, setAssigningBuilderId] = useState<string | null>(null);
+  const [fetchingCompanyContext, setFetchingCompanyContext] = useState(false);
 
   // Tabs and Builders state
   const [activeTab, setActiveTab] = useState<AdminTab>('solutions');
   const [builders, setBuilders] = useState<Builder[]>([]);
   const [buildersLoading, setBuildersLoading] = useState(false);
   const [buildersFetched, setBuildersFetched] = useState(false);
+  // Pagination state for solutions list
+  const SOLUTIONS_PER_PAGE = 20;
+  const [currentPage, setCurrentPage] = useState(1);
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedBuilder, setSelectedBuilder] = useState<Builder | null>(null);
   const [newBuilderData, setNewBuilderData] = useState({ email: '', role: 'builder' as UserRole });
   const [newBuilderCredentials, setNewBuilderCredentials] = useState<{ email: string; password: string } | null>(null);
@@ -1629,6 +1636,8 @@ export default function AdminDashboard() {
     institution_config: null as typeof defaultInstitutionConfig | null,
     force_agentic: false,
     repository_url: '',
+    client_website: '',
+    client_company_context: '',
   });
   const [showAdvancedTemplate, setShowAdvancedTemplate] = useState(false);
 
@@ -1720,7 +1729,7 @@ export default function AdminDashboard() {
         } else {
           setModalMode(null);
         }
-        setFormData({ name: '', slug: '', client_name: '', client_email: '', client_phone: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null, force_agentic: false, repository_url: '' });
+        setFormData({ name: '', slug: '', client_name: '', client_email: '', client_phone: '', client_website: '', client_company_context: '', agency_id: '', platform: 'generic', architecture: 'module', aiLevel: 'agentic', institution_config: null, force_agentic: false, repository_url: '' });
         fetchSolutions();
       } else {
         alert(data.error || 'Failed to create solution');
@@ -1749,6 +1758,8 @@ export default function AdminDashboard() {
           client_name: formData.client_name,
           client_email: formData.client_email,
           client_phone: formData.client_phone,
+          client_website: formData.client_website || null,
+          client_company_context: formData.client_company_context || null,
           force_agentic: formData.force_agentic,
           repository_url: formData.repository_url || null,
         }),
@@ -1859,6 +1870,8 @@ export default function AdminDashboard() {
       institution_config: (solution.institution_config as typeof defaultInstitutionConfig) || null,
       force_agentic: solution.force_agentic ?? false,
       repository_url: solution.repository_url || '',
+      client_website: solution.client_website || '',
+      client_company_context: solution.client_company_context || '',
     });
     setShowAdvancedTemplate(aiLevel !== 'agentic' || architecture !== 'module');
     setModalMode('edit');
@@ -1879,6 +1892,8 @@ export default function AdminDashboard() {
       institution_config: null,
       force_agentic: false,
       repository_url: '',
+      client_website: '',
+      client_company_context: '',
     });
     setShowAdvancedTemplate(false);
     setModalMode('create');
@@ -2549,7 +2564,16 @@ export default function AdminDashboard() {
       {/* Solutions Table */}
       <Card>
         <CardHeader>
-          <CardTitle>All Clients</CardTitle>
+          <div className="flex justify-between items-center">
+            <CardTitle>All Clients</CardTitle>
+            <input
+              type="text"
+              placeholder="Search clients..."
+              value={searchQuery}
+              onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+              className="px-3 py-1.5 text-sm border rounded-md w-64"
+            />
+          </div>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
@@ -2569,16 +2593,32 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {solutions.length === 0 && (
-                  <tr>
-                    <td colSpan={seesAllSolutions(userRole) ? 8 : 7} className="py-8 text-center text-gray-500">
-                      {isJicateAdminOrAbove(userRole)
-                        ? 'No clients yet. Click "+ New Client" to add your first client.'
-                        : 'No clients assigned to you yet.'}
-                    </td>
-                  </tr>
-                )}
-                {solutions.map(solution => (
+                {(() => {
+                  // Filter solutions by search query
+                  const filtered = searchQuery.trim()
+                    ? solutions.filter(s =>
+                        s.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                        s.slug?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                        s.client_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                        s.client_email?.toLowerCase().includes(searchQuery.toLowerCase())
+                      )
+                    : solutions;
+                  const totalPages = Math.ceil(filtered.length / SOLUTIONS_PER_PAGE);
+                  const paginated = filtered.slice((currentPage - 1) * SOLUTIONS_PER_PAGE, currentPage * SOLUTIONS_PER_PAGE);
+
+                  if (filtered.length === 0) return (
+                    <tr>
+                      <td colSpan={seesAllSolutions(userRole) ? 8 : 7} className="py-8 text-center text-gray-500">
+                        {searchQuery ? `No clients matching "${searchQuery}"` :
+                          isJicateAdminOrAbove(userRole)
+                            ? 'No clients yet. Click "+ New Client" to add your first client.'
+                            : 'No clients assigned to you yet.'}
+                      </td>
+                    </tr>
+                  );
+
+                  return (<>
+                    {paginated.map(solution => (
                   <tr key={solution.id} className="border-b hover:bg-gray-50">
                     <td className="py-3 px-4">
                       <div className="font-medium">{solution.name}</div>
@@ -2928,6 +2968,39 @@ export default function AdminDashboard() {
                     </td>
                   </tr>
                 ))}
+                    {/* Pagination controls */}
+                    {totalPages > 1 && (
+                      <tr>
+                        <td colSpan={seesAllSolutions(userRole) ? 8 : 7} className="py-3 px-4">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm text-gray-500">
+                              Showing {(currentPage - 1) * SOLUTIONS_PER_PAGE + 1}-{Math.min(currentPage * SOLUTIONS_PER_PAGE, filtered.length)} of {filtered.length}
+                            </span>
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                disabled={currentPage === 1}
+                                className="px-3 py-1 text-sm border rounded disabled:opacity-40"
+                              >
+                                Previous
+                              </button>
+                              <span className="px-3 py-1 text-sm">
+                                Page {currentPage} of {totalPages}
+                              </span>
+                              <button
+                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                disabled={currentPage === totalPages}
+                                className="px-3 py-1 text-sm border rounded disabled:opacity-40"
+                              >
+                                Next
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </>);
+                })()}
               </tbody>
             </table>
           </div>
@@ -3646,6 +3719,68 @@ export default function AdminDashboard() {
                     />
                     <p className="text-xs text-gray-500 mt-1">Indian mobile number for WhatsApp notifications</p>
                   </div>
+
+                  {/* Company Context Section */}
+                  <div className="border-t pt-4 mt-2">
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Company Context <span className="text-gray-400 font-normal normal-case">(enriches interview questions)</span></p>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Client Website <span className="text-gray-400 font-normal">(optional)</span>
+                      </label>
+                      <div className="flex gap-2">
+                        <Input
+                          value={formData.client_website}
+                          onChange={e => setFormData({ ...formData, client_website: e.target.value })}
+                          placeholder="https://example.com"
+                          className="flex-1"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={!formData.client_website.trim() || fetchingCompanyContext}
+                          onClick={async () => {
+                            setFetchingCompanyContext(true);
+                            try {
+                              const res = await fetch('/api/admin/fetch-company-context', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ url: formData.client_website }),
+                              });
+                              const data = await res.json();
+                              if (data.success) {
+                                setFormData(prev => ({ ...prev, client_company_context: data.companyContext }));
+                              } else {
+                                alert(data.error || 'Failed to fetch company context');
+                              }
+                            } catch {
+                              alert('Failed to fetch website');
+                            } finally {
+                              setFetchingCompanyContext(false);
+                            }
+                          }}
+                        >
+                          {fetchingCompanyContext ? 'Fetching...' : 'Fetch'}
+                        </Button>
+                      </div>
+                      <p className="text-xs text-gray-500 mt-1">We&apos;ll extract company info to customize interview questions</p>
+                    </div>
+                    <div className="mt-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Company Context <span className="text-gray-400 font-normal">(auto-filled from website, or type manually)</span>
+                      </label>
+                      <textarea
+                        value={formData.client_company_context}
+                        onChange={e => setFormData({ ...formData, client_company_context: e.target.value })}
+                        placeholder="Industry, products, team size, domain expertise... This context helps the AI interviewer ask smarter, more relevant questions."
+                        className="w-full min-h-[100px] rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        rows={4}
+                      />
+                      {formData.client_company_context && (
+                        <p className="text-xs text-green-600 mt-1">Context ready — interview questions will be customized for this client</p>
+                      )}
+                    </div>
+                  </div>
+
                   {modalMode === 'edit' && (
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">

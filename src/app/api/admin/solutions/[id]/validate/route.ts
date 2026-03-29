@@ -306,7 +306,8 @@ Format your response as JSON:
 
     const response = await anthropic.messages.create({
       model: 'claude-sonnet-4-6',
-      max_tokens: 4000,
+      max_tokens: 8000,
+      thinking: { type: 'adaptive' },
       messages: [
         { role: 'user', content: validationPrompt }
       ]
@@ -324,8 +325,11 @@ Format your response as JSON:
       validatedAt: new Date().toISOString(),
     });
 
-    // Parse the response
-    const responseText = response.content[0]?.type === 'text' ? response.content[0].text : '';
+    // Parse the response — skip thinking blocks, extract text
+    const responseText = response.content
+      .filter((block): block is Anthropic.TextBlock => block.type === 'text')
+      .map(block => block.text)
+      .join('\n');
 
     // Extract JSON from response
     let validation;
@@ -469,7 +473,8 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Non-s
 
       const questionResponse = await anthropic.messages.create({
         model: 'claude-sonnet-4-6',
-        max_tokens: 3000,
+        max_tokens: 4000,
+        thinking: { type: 'adaptive' },
         messages: [{ role: 'user', content: questionPrompt }]
       });
 
@@ -485,8 +490,11 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Non-s
         validatedAt: new Date().toISOString(),
       });
 
-      // Parse questions
-      const qResponseText = questionResponse.content[0]?.type === 'text' ? questionResponse.content[0].text : '';
+      // Parse questions — skip thinking blocks, extract text
+      const qResponseText = questionResponse.content
+        .filter((block): block is Anthropic.TextBlock => block.type === 'text')
+        .map(block => block.text)
+        .join('\n');
       try {
         const jsonMatch = qResponseText.match(/\[[\s\S]*\]/);
         if (jsonMatch) {
@@ -615,6 +623,35 @@ REMEMBER: No options = invalid response. No featureKey = invalid response. Non-s
       }
     });
   } catch (error) {
+    // Typed Anthropic SDK exceptions for actionable error responses
+    if (error instanceof Anthropic.RateLimitError) {
+      console.error('AI Validation rate limited:', error.message);
+      return NextResponse.json(
+        { error: 'AI service is busy. Please try again in a few seconds.' },
+        { status: 429 }
+      );
+    }
+    if (error instanceof Anthropic.AuthenticationError) {
+      console.error('AI Validation auth error:', error.message);
+      return NextResponse.json(
+        { error: 'AI service authentication failed. Check API key configuration.' },
+        { status: 503 }
+      );
+    }
+    if (error instanceof Anthropic.BadRequestError) {
+      console.error('AI Validation bad request:', error.message);
+      return NextResponse.json(
+        { error: 'Validation request was malformed. Please try again.' },
+        { status: 400 }
+      );
+    }
+    if (error instanceof Anthropic.APIError) {
+      console.error('AI Validation API error:', error.status, error.message);
+      return NextResponse.json(
+        { error: `AI service error (${error.status}). Please retry.` },
+        { status: 502 }
+      );
+    }
     console.error('AI Validation error:', error);
     return NextResponse.json({ error: 'Failed to run AI validation' }, { status: 500 });
   }
