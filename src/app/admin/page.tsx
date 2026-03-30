@@ -2100,6 +2100,35 @@ export default function AdminDashboard() {
     }
   };
 
+  // Phase 9 handlers
+  const handleOpenBuildValidate = (solution: Solution) => {
+    setSelectedSolution(solution);
+    setActiveBuildJobId(null);
+    setModalMode('build-validate');
+  };
+
+  const handleOpenBuildProgress = (solution: Solution, jobId?: string) => {
+    setSelectedSolution(solution);
+    if (jobId) setActiveBuildJobId(jobId);
+    setModalMode('build-progress');
+  };
+
+  const handleOpenCompliance = (solution: Solution) => {
+    setSelectedSolution(solution);
+    setModalMode('compliance');
+  };
+
+  const handleOpenAmendmentEditor = (solution: Solution, items: ComplianceItem[]) => {
+    setSelectedSolution(solution);
+    setComplianceItems(items);
+    setModalMode('amendment-editor');
+  };
+
+  const handleOpenReviewStatus = (solution: Solution) => {
+    setSelectedSolution(solution);
+    setModalMode('review-status');
+  };
+
   const handleSaveAmendments = async () => {
     if (!selectedSolution) return;
 
