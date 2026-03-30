@@ -65,37 +65,6 @@ export interface StructuredSpec {
   [key: string]: unknown;
 }
 
-// --- Retry helper ---
-
-async function retryWithBackoff<T>(
-  fn: () => Promise<T>,
-  maxRetries: number = 3,
-  baseDelay: number = 1000,
-): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (error: unknown) {
-      lastError = error;
-      const isRateLimit =
-        error instanceof Error &&
-        ('status' in error && (error as { status: number }).status === 429);
-      const isOverloaded =
-        error instanceof Error &&
-        ('status' in error && (error as { status: number }).status === 529);
-      if ((isRateLimit || isOverloaded) && attempt < maxRetries) {
-        const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 500;
-        console.log(`Rate limited, retrying in ${Math.round(delay)}ms (attempt ${attempt + 1}/${maxRetries})`);
-        await new Promise(resolve => setTimeout(resolve, delay));
-        continue;
-      }
-      throw error;
-    }
-  }
-  throw lastError;
-}
-
 // --- GitHub repo reading ---
 
 const SOURCE_EXTENSIONS = new Set([
