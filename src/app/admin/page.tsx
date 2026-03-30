@@ -2822,6 +2822,16 @@ export default function AdminDashboard() {
                                 Needs repair
                               </span>
                             )}
+                            {solution.build_analysis && (
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-medium" title={`Repo analyzed: ${solution.build_analysis.repositoryName || solution.build_analysis.repositoryUrl || ''}`}>
+                                Analyzed
+                              </span>
+                            )}
+                            {solution.validation_report && (
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-medium" title="Compliance report available">
+                                Complied
+                              </span>
+                            )}
                           </div>
                         </div>
                       ) : (
