@@ -62,7 +62,8 @@ const baseHandler = createMcpHandler(
     },
   },
   {
-    basePath: '/api/mcp',
+    basePath: '/api',
+    streamableHttpEndpoint: '/mcp',
     maxDuration: 60,
   }
 );
