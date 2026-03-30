@@ -6,42 +6,12 @@ import Anthropic from '@anthropic-ai/sdk';
 import crypto from 'crypto';
 import type { FollowUpQuestion, FollowUpQuestionOption } from '@/types/database';
 import type { ComplianceItemResult } from './code-validator';
+import { retryWithBackoff } from './retry-utils';
 
 const anthropic = new Anthropic();
 
 // Model for amendment generation — Sonnet for cost efficiency
 const AMENDMENT_MODEL = 'claude-sonnet-4-5-20250514';
-
-// --- Retry helper (shared pattern) ---
-
-async function retryWithBackoff<T>(
-  fn: () => Promise<T>,
-  maxRetries: number = 3,
-  baseDelay: number = 1000,
-): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (error: unknown) {
-      lastError = error;
-      const isRateLimit =
-        error instanceof Error &&
-        ('status' in error && (error as { status: number }).status === 429);
-      const isOverloaded =
-        error instanceof Error &&
-        ('status' in error && (error as { status: number }).status === 529);
-      if ((isRateLimit || isOverloaded) && attempt < maxRetries) {
-        const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 500;
-        console.log(`Rate limited, retrying in ${Math.round(delay)}ms (attempt ${attempt + 1}/${maxRetries})`);
-        await new Promise(resolve => setTimeout(resolve, delay));
-        continue;
-      }
-      throw error;
-    }
-  }
-  throw lastError;
-}
 
 // --- Types ---
 
