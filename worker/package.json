@@ -1,0 +1,20 @@
+{
+  "name": "intent-build-worker",
+  "version": "1.0.0",
+  "description": "Standalone build worker for Intent Interview Platform — picks up build jobs and executes them via Claude Code CLI",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node build-worker.js",
+    "dev": "tsx build-worker.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
