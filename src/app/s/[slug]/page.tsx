@@ -1,10 +1,11 @@
 import { notFound, redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
-import { getSolutionBySlug, getOrCreateSession, getSessionByRound, isUserAssignedToSolution } from '@/lib/db';
+import { getSolutionBySlug, getOrCreateSession, getSessionByRound, isUserAssignedToSolution, getClientReview } from '@/lib/db';
 import { AgentInterviewFlow } from '@/components/interview/AgentInterviewFlow';
 import { FollowUpFlow } from '@/components/interview/FollowUpFlow';
 import { LogoutButton } from '@/components/interview/LogoutButton';
+import { ReviewWalkthrough } from '@/components/review/ReviewWalkthrough';
 import Link from 'next/link';
 import type { ValidationState, PlatformRole } from '@/types/database';
 import { ROLE_DISPLAY_NAMES, getEffectiveRole } from '@/types/database';
