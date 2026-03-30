@@ -1,0 +1,11 @@
+export declare function bold(text: string): string;
+export declare function green(text: string): string;
+export declare function red(text: string): string;
+export declare function yellow(text: string): string;
+export declare function blue(text: string): string;
+export declare function cyan(text: string): string;
+export declare function dim(text: string): string;
+export declare function magenta(text: string): string;
+export declare function table(rows: string[][], headers?: string[]): string;
+export declare function statusBadge(status: string): string;
+export declare function scoreBar(score: number): string;

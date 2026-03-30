@@ -449,7 +449,7 @@ async function validateApiKeyAuth(rawKey: string): Promise<ServerSession | null>
 
     const { data: keyRecord, error } = await supabase
       .from('admin_api_keys')
-      .select('id, key_hash, key_prefix, user_id, role, name, is_active, revoked_at, last_used_at, expires_at, created_at')
+      .select('id, key_hash, key_prefix, user_id, role, name, is_active, last_used_at, expires_at, created_at')
       .eq('key_hash', keyHash)
       .eq('is_active', true)
       .single();
