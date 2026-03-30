@@ -11,6 +11,7 @@ import BuildProgress from '@/components/admin/BuildProgress';
 import ComplianceReport from '@/components/admin/ComplianceReport';
 import AmendmentEditor from '@/components/admin/AmendmentEditor';
 import ClientReviewStatus from '@/components/admin/ClientReviewStatus';
+import LearningDashboard from '@/components/admin/LearningDashboard';
 
 // Compose template string from picker parts
 function composeTemplate(platform: string, architecture: string, aiLevel: string): string {
@@ -71,7 +72,7 @@ interface Builder {
 // - admin: Admin - can edit/manage assigned solutions
 // - builder: Assigned Only - can only view assigned solutions
 type UserRole = 'superadmin' | 'jicate_admin' | 'admin' | 'builder';
-type AdminTab = 'solutions' | 'builders' | 'dashboard';
+type AdminTab = 'solutions' | 'builders' | 'dashboard' | 'learning';
 
 // Helper to check if user is Super Admin
 const isSuperAdmin = (role: UserRole) => role === 'superadmin';
@@ -2525,6 +2526,13 @@ export default function AdminDashboard() {
                   >
                     Dashboard
                   </button>
+                  <span className="text-gray-300">|</span>
+                  <button
+                    onClick={() => setActiveTab('learning')}
+                    className={`text-2xl font-bold ${activeTab === 'learning' ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
+                  >
+                    Learning
+                  </button>
                 </>
               )}
             </div>
@@ -3598,6 +3606,11 @@ export default function AdminDashboard() {
         </>
         );
       })()}
+
+      {/* Learning Tab */}
+      {activeTab === 'learning' && isSuperAdmin(userRole) && (
+        <LearningDashboard />
+      )}
 
       {/* Modal */}
       {modalMode && (
