@@ -2132,7 +2132,7 @@ You are interviewing for a module/app that will be built on the **MyJKKN platfor
 - **Resource Management** — Venue booking, equipment, resource reservations
 
 ### Tech Stack
-- **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui
+- **Frontend:** Next.js 16.2, React 19, TypeScript, Tailwind CSS, shadcn/ui
 - **Backend:** Supabase (PostgreSQL + Auth + RLS + Edge Functions)
 - **Deployment:** Vercel
 - **Auth:** Supabase Auth with RBAC (15 system roles)
