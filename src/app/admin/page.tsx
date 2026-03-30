@@ -5319,6 +5319,56 @@ export default function AdminDashboard() {
                 </div>
               </>
             )}
+
+            {/* Phase 9 — Build & Validate Panel */}
+            {modalMode === 'build-validate' && selectedSolution && (
+              <BuildValidatePanel
+                solution={selectedSolution}
+                onClose={() => setModalMode(null)}
+                onShowProgress={(jobId) => handleOpenBuildProgress(selectedSolution, jobId)}
+                onShowCompliance={() => handleOpenCompliance(selectedSolution)}
+              />
+            )}
+
+            {/* Phase 9 — Build Progress */}
+            {modalMode === 'build-progress' && selectedSolution && (
+              <BuildProgress
+                solution={selectedSolution}
+                buildJobId={activeBuildJobId ?? undefined}
+                onClose={() => setModalMode(null)}
+                onBuildComplete={() => {
+                  // After build completes, optionally navigate to compliance
+                }}
+              />
+            )}
+
+            {/* Phase 9 — Compliance Report */}
+            {modalMode === 'compliance' && selectedSolution && (
+              <ComplianceReport
+                solution={selectedSolution}
+                onClose={() => setModalMode(null)}
+                onSendAmendments={() => setModalMode(null)}
+                onEditAmendments={(items) => handleOpenAmendmentEditor(selectedSolution, items)}
+              />
+            )}
+
+            {/* Phase 9 — Amendment Editor */}
+            {modalMode === 'amendment-editor' && selectedSolution && (
+              <AmendmentEditor
+                solution={selectedSolution}
+                items={complianceItems}
+                onClose={() => setModalMode('compliance')}
+                onSent={() => setModalMode(null)}
+              />
+            )}
+
+            {/* Phase 9 — Client Review Status */}
+            {modalMode === 'review-status' && selectedSolution && (
+              <ClientReviewStatus
+                solution={selectedSolution}
+                onClose={() => setModalMode(null)}
+              />
+            )}
           </div>
         </div>
       )}
