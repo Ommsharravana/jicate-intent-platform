@@ -8,7 +8,7 @@
  *   <BuildProgress solution={selectedSolution} buildJobId={jobId} onClose={() => ...} />
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import type { BuildJob, BuildJobStatus } from '@/types/database';
 
