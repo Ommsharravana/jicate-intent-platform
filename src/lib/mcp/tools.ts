@@ -1,17 +1,23 @@
 // MCP Tool implementations — thin wrappers over existing db.ts + API functions
 // Each tool validates inputs via Zod, calls existing CRUD, and returns structured data.
+// Role filtering: builder role only sees assigned solutions; superadmin/jicate_admin/admin get full access.
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
   getAllSolutions,
   getSolutionById,
+  getSolutionsForUser,
+  isUserAssignedToSolution,
   createSolution as dbCreateSolution,
   getAllAgencies,
   getBuildJobs,
   getLatestBuild,
   createBuildJob,
   getLatestCompliance,
+  createComplianceReport,
+  addComplianceItems,
+  updateComplianceItem,
   createClientReview,
   getLearnings,
   updateLearningStatus,
@@ -21,8 +27,56 @@ import {
   specsToStructuredJSON,
   specsToMarkdown,
 } from '@/lib/interview-agent';
+import { validateSpecAgainstCode } from '@/lib/code-validator';
+import { generateAmendmentQuestions } from '@/lib/amendment-generator';
 import type { SolutionSpecs } from '@/lib/interview-agent';
-import type { ValidationState, SpecVersion } from '@/types/database';
+import type { ValidationState, SpecVersion, PlatformRole } from '@/types/database';
+
+// Roles that get full (unfiltered) access to all solutions
+const FULL_ACCESS_ROLES: PlatformRole[] = ['superadmin', 'jicate_admin', 'admin'];
+
+/**
+ * Extract role and userId from the MCP extra.authInfo.
+ * Returns null role/userId if auth info is missing (unauthenticated).
+ */
+function extractAuth(extra: { authInfo?: { clientId: string; scopes: string[] } }): {
+  role: PlatformRole | null;
+  userId: string | null;
+} {
+  const role = (extra.authInfo?.scopes?.[0] as PlatformRole) || null;
+  const userId = extra.authInfo?.clientId || null;
+  return { role, userId };
+}
+
+/**
+ * Check if user has full access (superadmin, jicate_admin, admin) or is unauthenticated (no filtering).
+ */
+function hasFullAccess(role: PlatformRole | null): boolean {
+  if (!role) return true; // No auth info = no filtering (backwards compat)
+  return FULL_ACCESS_ROLES.includes(role);
+}
+
+/**
+ * For single-solution tools: verify builder has access to the solution.
+ * Returns an error response if access denied, or null if access granted.
+ */
+async function checkSolutionAccess(
+  role: PlatformRole | null,
+  userId: string | null,
+  solutionId: string,
+): Promise<ReturnType<typeof toolError> | null> {
+  if (hasFullAccess(role)) return null;
+
+  // Builder must be assigned to this solution
+  if (!userId) {
+    return toolError('Authentication required');
+  }
+  const isAssigned = await isUserAssignedToSolution(userId, solutionId);
+  if (!isAssigned) {
+    return toolError('Access denied: you are not assigned to this solution');
+  }
+  return null;
+}
 
 /**
  * Registers all 12 MCP tools on the given McpServer instance.
@@ -37,9 +91,20 @@ export function registerTools(server: McpServer): void {
     {
       status_filter: z.string().optional().describe('Filter by status: active, completed, expired, archived'),
     },
-    async ({ status_filter }) => {
+    async ({ status_filter }, extra) => {
       try {
-        const solutions = await getAllSolutions();
+        const { role, userId } = extractAuth(extra);
+
+        // Builder: only assigned solutions; others: all solutions
+        let solutions;
+        if (role === 'builder' && userId) {
+          solutions = await getSolutionsForUser(userId, 'builder');
+        } else if (role === 'builder' && !userId) {
+          return toolError('Authentication required for builder role');
+        } else {
+          solutions = await getAllSolutions();
+        }
+
         let filtered = solutions;
         if (status_filter) {
           filtered = solutions.filter(s => s.status === status_filter);
@@ -85,8 +150,12 @@ export function registerTools(server: McpServer): void {
     {
       solution_id: z.string().uuid().describe('The UUID of the solution to retrieve'),
     },
-    async ({ solution_id }) => {
+    async ({ solution_id }, extra) => {
       try {
+        const { role, userId } = extractAuth(extra);
+        const accessError = await checkSolutionAccess(role, userId, solution_id);
+        if (accessError) return accessError;
+
         const solution = await getSolutionById(solution_id);
         if (!solution) {
           return toolError('Solution not found');
@@ -161,8 +230,14 @@ export function registerTools(server: McpServer): void {
       client_name: z.string().optional().describe('Client contact name'),
       client_email: z.string().email().optional().describe('Client email address'),
     },
-    async ({ name, slug, template, client_name, client_email }) => {
+    async ({ name, slug, template, client_name, client_email }, extra) => {
       try {
+        // Builders cannot create solutions — only admins and above
+        const { role } = extractAuth(extra);
+        if (role === 'builder') {
+          return toolError('Access denied: builders cannot create solutions');
+        }
+
         // Get default agency (first one)
         const agencies = await getAllAgencies();
         if (agencies.length === 0) {
@@ -214,8 +289,12 @@ export function registerTools(server: McpServer): void {
       solution_id: z.string().uuid().describe('The UUID of the solution'),
       format: z.enum(['structured', 'markdown', 'summary']).optional().describe('Output format: structured (default), markdown, or summary'),
     },
-    async ({ solution_id, format }) => {
+    async ({ solution_id, format }, extra) => {
       try {
+        const { role, userId } = extractAuth(extra);
+        const accessError = await checkSolutionAccess(role, userId, solution_id);
+        if (accessError) return accessError;
+
         const solution = await getSolutionById(solution_id);
         if (!solution) {
           return toolError('Solution not found');
@@ -266,8 +345,12 @@ export function registerTools(server: McpServer): void {
     {
       solution_id: z.string().uuid().describe('The UUID of the solution'),
     },
-    async ({ solution_id }) => {
+    async ({ solution_id }, extra) => {
       try {
+        const { role, userId } = extractAuth(extra);
+        const accessError = await checkSolutionAccess(role, userId, solution_id);
+        if (accessError) return accessError;
+
         const solution = await getSolutionById(solution_id);
         if (!solution) {
           return toolError('Solution not found');
@@ -314,8 +397,12 @@ export function registerTools(server: McpServer): void {
       solution_id: z.string().uuid().describe('The UUID of the solution to build'),
       repo_url: z.string().url().optional().describe('Existing GitHub repo URL. If not provided, a new repo will be created.'),
     },
-    async ({ solution_id, repo_url }) => {
+    async ({ solution_id, repo_url }, extra) => {
       try {
+        const { role, userId } = extractAuth(extra);
+        const accessError = await checkSolutionAccess(role, userId, solution_id);
+        if (accessError) return accessError;
+
         const solution = await getSolutionById(solution_id);
         if (!solution) {
           return toolError('Solution not found');
@@ -386,8 +473,12 @@ export function registerTools(server: McpServer): void {
     {
       solution_id: z.string().uuid().describe('The UUID of the solution'),
     },
-    async ({ solution_id }) => {
+    async ({ solution_id }, extra) => {
       try {
+        const { role, userId } = extractAuth(extra);
+        const accessError = await checkSolutionAccess(role, userId, solution_id);
+        if (accessError) return accessError;
+
         const builds = await getBuildJobs(solution_id);
         const workers = await getActiveWorkers();
         const latestBuild = builds.length > 0 ? builds[0] : null;
@@ -429,13 +520,17 @@ export function registerTools(server: McpServer): void {
   // ──────────────────────────────────────────────────────────────
   server.tool(
     'run_validation',
-    'Trigger spec-to-code validation for a solution. Compares the built code against the structured spec.',
+    'Trigger spec-to-code validation for a solution. Compares the built code against the structured spec and stores a compliance report.',
     {
       solution_id: z.string().uuid().describe('The UUID of the solution to validate'),
       repo_url: z.string().url().optional().describe('GitHub repo URL to validate. Defaults to solution repository_url.'),
     },
-    async ({ solution_id, repo_url }) => {
+    async ({ solution_id, repo_url }, extra) => {
       try {
+        const { role, userId } = extractAuth(extra);
+        const accessError = await checkSolutionAccess(role, userId, solution_id);
+        if (accessError) return accessError;
+
         const solution = await getSolutionById(solution_id);
         if (!solution) {
           return toolError('Solution not found');
@@ -446,15 +541,90 @@ export function registerTools(server: McpServer): void {
           return toolError('No repository URL set. Provide a repo_url or set one on the solution.');
         }
 
-        // Placeholder: validator not yet connected (Phase 4)
+        // Get structured spec from session
+        const agentState = solution.session?.agent_state as { specs?: Record<string, unknown> } | null;
+        const specs = agentState?.specs;
+        if (!specs || !specs.features || typeof specs.features !== 'object') {
+          return toolError('No completed spec found. Complete the interview first.');
+        }
+
+        // Run validation (same pattern as POST /api/admin/solutions/[id]/validate-code)
+        const result = await validateSpecAgainstCode(
+          specs as Parameters<typeof validateSpecAgainstCode>[0],
+          targetRepo,
+        );
+
+        // Store compliance report
+        const report = await createComplianceReport({
+          solution_id,
+          repo_url: targetRepo,
+          repo_commit_sha: result.repo_commit_sha || undefined,
+          score: result.score,
+          total_items: result.total_items,
+          matched_items: result.matched_items,
+          partial_items: result.partial_items,
+          missing_items: result.missing_items,
+          extra_items: result.extra_items,
+        });
+
+        if (!report) {
+          return toolError('Failed to save compliance report');
+        }
+
+        // Store individual compliance items
+        const itemsToStore = result.items.map(item => ({
+          report_id: report.id,
+          feature_key: item.feature_key,
+          feature_name: item.feature_name,
+          territory: item.territory || undefined,
+          spec_summary: item.spec_summary,
+          code_summary: item.code_summary || undefined,
+          status: item.status,
+          severity: item.severity || undefined,
+          details: item.details || undefined,
+        }));
+
+        const storedItems = await addComplianceItems(itemsToStore);
+
+        // Generate amendment questions for gaps
+        const gapItems = result.items.filter(i => i.status === 'partial' || i.status === 'missing');
+        let amendmentCount = 0;
+        if (gapItems.length > 0) {
+          const amendmentQuestions = await generateAmendmentQuestions(gapItems);
+          amendmentCount = amendmentQuestions.length;
+          // Store amendment questions on matching compliance items
+          for (const q of amendmentQuestions) {
+            const matchingItem = storedItems.find(i =>
+              i.feature_key === q.featureKey && (!q.territory || i.territory === q.territory)
+            );
+            if (matchingItem) {
+              await updateComplianceItem(matchingItem.id, {
+                amendment_question: q.question,
+                amendment_options: { options: q.options } as Record<string, unknown>,
+              });
+            }
+          }
+        }
+
         return {
           content: [{
             type: 'text' as const,
             text: JSON.stringify({
-              status: 'pending',
-              message: 'Spec-to-code validator is not yet connected. This will be available after Phase 4 (Validator) is complete.',
-              solution_id,
+              success: true,
+              report: {
+                id: report.id,
+                score: result.score,
+                total: result.total_items,
+                matched: result.matched_items,
+                partial: result.partial_items,
+                missing: result.missing_items,
+                extra: result.extra_items,
+              },
+              items_count: storedItems.length,
+              amendment_questions: amendmentCount,
               repo_url: targetRepo,
+              repo_commit_sha: result.repo_commit_sha,
+              message: `Validation complete. Score: ${result.score}%. ${result.matched_items} matched, ${result.partial_items} partial, ${result.missing_items} missing, ${result.extra_items} extra. ${amendmentCount} amendment questions generated.`,
             }, null, 2),
           }],
         };
@@ -473,8 +643,12 @@ export function registerTools(server: McpServer): void {
     {
       solution_id: z.string().uuid().describe('The UUID of the solution'),
     },
-    async ({ solution_id }) => {
+    async ({ solution_id }, extra) => {
       try {
+        const { role, userId } = extractAuth(extra);
+        const accessError = await checkSolutionAccess(role, userId, solution_id);
+        if (accessError) return accessError;
+
         const compliance = await getLatestCompliance(solution_id);
 
         if (!compliance) {
@@ -534,8 +708,12 @@ export function registerTools(server: McpServer): void {
       solution_id: z.string().uuid().describe('The UUID of the solution'),
       preview_url: z.string().url().describe('The preview URL to send to the client'),
     },
-    async ({ solution_id, preview_url }) => {
+    async ({ solution_id, preview_url }, extra) => {
       try {
+        const { role, userId } = extractAuth(extra);
+        const accessError = await checkSolutionAccess(role, userId, solution_id);
+        if (accessError) return accessError;
+
         const solution = await getSolutionById(solution_id);
         if (!solution) {
           return toolError('Solution not found');
