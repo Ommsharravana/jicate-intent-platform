@@ -17,7 +17,11 @@ import { cookies } from 'next/headers';
 import { getEffectiveRole } from '@/types/database';
 import { updateReviewItem, completeClientReview } from '@/lib/db';
 import { notify } from '@/lib/notifications';
-import type { ReviewVerdict } from '@/types/database';
+import Anthropic from '@anthropic-ai/sdk';
+import type { ReviewVerdict, FeedbackType } from '@/types/database';
+import type { User } from '@supabase/supabase-js';
+
+const anthropic = new Anthropic();
 
 // ─── Auth helper ────────────────────────────────────────────────────────────
 
@@ -44,28 +48,31 @@ async function getAuthenticatedUser() {
 }
 
 // Verify the user has access to this solution (client or admin)
-async function verifyAccess(userId: string, userEmail: string | undefined | null, userRole: string, solutionId: string, solutionSlug: string) {
-  const userSolutionSlug = (await (async () => {
-    // We've already fetched the user; we need their solution_slug from metadata
-    const cookieStore = await cookies();
-    const supabaseAuth = createSupabaseServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() { return cookieStore.getAll(); },
-          setAll() {},
-        },
-      }
-    );
-    const { data: { user } } = await supabaseAuth.auth.getUser();
-    return user?.user_metadata?.solution_slug;
-  })());
-
+// Accepts the already-fetched user object to avoid a redundant getUser() call
+function verifyAccess(user: User, userRole: string, solutionSlug: string): boolean {
+  const userSolutionSlug = user.user_metadata?.solution_slug;
   const isAdmin = ['superadmin', 'jicate_admin', 'admin'].includes(userRole);
   const isClientForSolution = userSolutionSlug === solutionSlug;
-
   return isAdmin || isClientForSolution;
+}
+
+// Classify feedback as 'fix' or 'new_requirement' using Claude
+async function classifyFeedback(featureName: string, specSummary: string, comment: string): Promise<FeedbackType> {
+  try {
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-4-5-20250514',
+      max_tokens: 50,
+      messages: [{
+        role: 'user',
+        content: `A client reviewed a feature called "${featureName}". The original requirement was: "${specSummary}". Their feedback is: "${comment}". Is this feedback asking to FIX something that doesn't match the original requirement, or requesting a NEW REQUIREMENT that wasn't in the original spec? Reply with exactly one word: "fix" or "new_requirement"`,
+      }],
+    });
+    const text = (response.content[0].type === 'text' ? response.content[0].text : '').trim().toLowerCase();
+    return text === 'new_requirement' ? 'new_requirement' : 'fix';
+  } catch (err) {
+    console.error('classifyFeedback failed:', err);
+    return 'fix'; // Default to fix on error
+  }
 }
 
 // ─── PATCH — save individual feature verdict ─────────────────────────────────
@@ -96,8 +103,7 @@ export async function PATCH(
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
     }
 
-    const hasAccess = await verifyAccess(user.id, user.email, role, id, solution.slug);
-    if (!hasAccess) {
+    if (!verifyAccess(user, role, solution.slug)) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
@@ -116,10 +122,26 @@ export async function PATCH(
       return NextResponse.json({ error: 'verdict must be approved or needs_changes' }, { status: 400 });
     }
 
-    // Detect feedback type: if there's a comment and it's "needs_changes" → always a fix for now
-    // (The spec says the server can distinguish new requirements from fixes,
-    //  but that classification happens at submit time via a secondary AI call, not on each PATCH)
-    const feedbackType = verdict === 'needs_changes' ? 'fix' : null;
+    // Classify feedback using AI when client says needs_changes with a comment
+    let feedbackType: FeedbackType | null = null;
+    if (verdict === 'needs_changes') {
+      if (comment?.trim()) {
+        // Fetch the review item to get feature_name and spec_summary for classification
+        const { data: existingItem } = await supabase
+          .from('client_review_items')
+          .select('feature_name, spec_summary')
+          .eq('id', itemId)
+          .single();
+
+        feedbackType = await classifyFeedback(
+          existingItem?.feature_name || 'Unknown feature',
+          existingItem?.spec_summary || '',
+          comment.trim()
+        );
+      } else {
+        feedbackType = 'fix'; // No comment = default to fix
+      }
+    }
 
     const updated = await updateReviewItem(itemId, {
       verdict,
@@ -166,8 +188,7 @@ export async function POST(
       return NextResponse.json({ error: 'Solution not found' }, { status: 404 });
     }
 
-    const hasAccess = await verifyAccess(user.id, user.email, role, id, solution.slug);
-    if (!hasAccess) {
+    if (!verifyAccess(user, role, solution.slug)) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
