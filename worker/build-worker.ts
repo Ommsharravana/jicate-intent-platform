@@ -16,7 +16,7 @@ import { createClient, RealtimeChannel } from '@supabase/supabase-js';
 import os from 'os';
 import path from 'path';
 import { mkdirSync, existsSync } from 'fs';
-import { cloneOrCreateRepo, pushChanges } from './repo-manager';
+import { cloneOrCreateRepo, pushChanges, deployToVercel } from './repo-manager';
 import { executeBuild, cancelBuild, BuildProgress } from './build-executor';
 
 // ---------------------------------------------------------------------------
@@ -252,18 +252,52 @@ Solution: ${job.solution_id}
 Worker: ${WORKER_ID}
 Attempts: ${buildResult.attempts}`);
 
-    // Step 4: Update job status to completed
+    // Step 4: Auto-deploy to Vercel preview
+    let previewUrl: string | null = null;
+    try {
+      const url = deployToVercel(localPath, repoName);
+      if (url) {
+        previewUrl = url;
+        pendingLogBuffer += `[deploy] Deployed to preview: ${url}\n`;
+        console.log(`[worker] Job ${job.id}: Deployed to preview: ${url}`);
+      }
+    } catch (deployError) {
+      const deployMsg = (deployError as Error).message;
+      pendingLogBuffer += `[deploy] Warning: Preview deploy failed: ${deployMsg}. Build succeeded but preview not available.\n`;
+      console.warn(`[worker] Job ${job.id}: Preview deploy failed (non-fatal): ${deployMsg}`);
+      // Non-fatal — build still succeeded
+    }
+
+    // Flush deploy log
+    await flushLog(job.id);
+
+    // Step 5: Update job status to completed
     await supabase
       .from('build_jobs')
       .update({
         status: 'completed',
         commit_sha: commitSha,
         repo_url: repoUrl,
+        ...(previewUrl ? { preview_url: previewUrl } : {}),
         retry_count: buildResult.attempts - 1,
         completed_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
       .eq('id', job.id);
+
+    // Step 6: Sync repository_url back to the solution record
+    if (repoUrl && job.solution_id) {
+      try {
+        await supabase
+          .from('intent_solutions')
+          .update({ repository_url: repoUrl })
+          .eq('id', job.solution_id);
+        console.log(`[worker] Job ${job.id}: Synced repository_url to solution ${job.solution_id}`);
+      } catch (syncErr) {
+        console.warn(`[worker] Job ${job.id}: Failed to sync repository_url: ${(syncErr as Error).message}`);
+        // Non-fatal — build job itself is already marked completed
+      }
+    }
 
     console.log(`[worker] Job ${job.id}: Build completed successfully! Commit: ${commitSha}`);
   } catch (err) {

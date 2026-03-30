@@ -117,6 +117,29 @@ export function pushChanges(workDir: string, commitMessage: string): string | nu
 }
 
 /**
+ * Deploy a project to Vercel preview using the Vercel CLI.
+ *
+ * The CLI must already be authenticated on the machine.
+ * Returns the preview URL, or empty string if extraction fails.
+ */
+export function deployToVercel(workDir: string, projectName: string): string {
+  console.log(`[repo-manager] Deploying ${projectName} to Vercel preview...`);
+  const result = execSync(
+    `vercel deploy --yes --cwd "${workDir}" 2>&1`,
+    { encoding: 'utf-8', timeout: 300_000 } // 5 minute timeout for deploy
+  );
+  // Extract preview URL from output (vercel CLI prints the URL on its own line)
+  const urlMatch = result.match(/https:\/\/[^\s]+\.vercel\.app/);
+  const url = urlMatch ? urlMatch[0] : '';
+  if (url) {
+    console.log(`[repo-manager] Deployed to: ${url}`);
+  } else {
+    console.warn(`[repo-manager] Could not extract preview URL from Vercel output:\n${result}`);
+  }
+  return url;
+}
+
+/**
  * Get the current HEAD commit SHA of the local repo.
  */
 export function getCurrentSha(workDir: string): string | null {
