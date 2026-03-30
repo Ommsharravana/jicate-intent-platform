@@ -212,7 +212,7 @@ interface Solution {
   } | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | 'learnings' | 'comms' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | 'learnings' | 'comms' | 'build-validate' | 'build-progress' | 'compliance' | 'amendment-editor' | 'review-status' | null;
 
 interface BuildPromptGap {
   id: string;
