@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * BuildProgress — Real-time build progress via Supabase real-time.
+ * BuildProgress — Polling-based build progress (replaces Supabase Realtime
+ * which was blocked by RLS on build_jobs).
  *
  * Usage:
  *   <BuildProgress solution={selectedSolution} buildJobId={jobId} onClose={() => ...} />
@@ -9,7 +10,6 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
-import { createClient } from '@supabase/supabase-js';
 import type { BuildJob, BuildJobStatus } from '@/types/database';
 
 interface Solution {
