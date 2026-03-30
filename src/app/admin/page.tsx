@@ -4,8 +4,13 @@ import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL, type NotificationLog, type NotificationCounts } from '@/types/database';
+import { ROLE_DISPLAY_NAMES, SUPER_ADMIN_EMAIL, type NotificationLog, type NotificationCounts, type ComplianceItem } from '@/types/database';
 import { detectProjectDomain, getDomainPromptFragment, detectOperationalNeeds, buildOperationalDefaultsSection } from '@/lib/build-prompt-utils';
+import BuildValidatePanel from '@/components/admin/BuildValidatePanel';
+import BuildProgress from '@/components/admin/BuildProgress';
+import ComplianceReport from '@/components/admin/ComplianceReport';
+import AmendmentEditor from '@/components/admin/AmendmentEditor';
+import ClientReviewStatus from '@/components/admin/ClientReviewStatus';
 
 // Compose template string from picker parts
 function composeTemplate(platform: string, architecture: string, aiLevel: string): string {
@@ -207,7 +212,7 @@ interface Solution {
   } | null;
 }
 
-type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | 'learnings' | 'comms' | null;
+type ModalMode = 'create' | 'edit' | 'view' | 'delete' | 'credentials' | 'validate' | 'build' | 'validation' | 'assign_builder' | 'create_builder' | 'delete_builder' | 'builder_credentials' | 'manage_builder_clients' | 'learnings' | 'comms' | 'build-validate' | 'build-progress' | 'compliance' | 'amendment-editor' | 'review-status' | null;
 
 interface BuildPromptGap {
   id: string;
@@ -1513,6 +1518,10 @@ export default function AdminDashboard() {
   const [specAmendments, setSpecAmendments] = useState<string>('');
   const [amendmentsSaving, setAmendmentsSaving] = useState(false);
 
+  // Phase 9 — Build & Validate Panel state
+  const [activeBuildJobId, setActiveBuildJobId] = useState<string | null>(null);
+  const [complianceItems, setComplianceItems] = useState<ComplianceItem[]>([]);
+
   // Repair state
   const [repairLoading, setRepairLoading] = useState(false);
   const [repairResult, setRepairResult] = useState<{
@@ -2089,6 +2098,35 @@ export default function AdminDashboard() {
     } finally {
       setCommsLoading(false);
     }
+  };
+
+  // Phase 9 handlers
+  const handleOpenBuildValidate = (solution: Solution) => {
+    setSelectedSolution(solution);
+    setActiveBuildJobId(null);
+    setModalMode('build-validate');
+  };
+
+  const handleOpenBuildProgress = (solution: Solution, jobId?: string) => {
+    setSelectedSolution(solution);
+    if (jobId) setActiveBuildJobId(jobId);
+    setModalMode('build-progress');
+  };
+
+  const handleOpenCompliance = (solution: Solution) => {
+    setSelectedSolution(solution);
+    setModalMode('compliance');
+  };
+
+  const handleOpenAmendmentEditor = (solution: Solution, items: ComplianceItem[]) => {
+    setSelectedSolution(solution);
+    setComplianceItems(items);
+    setModalMode('amendment-editor');
+  };
+
+  const handleOpenReviewStatus = (solution: Solution) => {
+    setSelectedSolution(solution);
+    setModalMode('review-status');
   };
 
   const handleSaveAmendments = async () => {
@@ -2927,6 +2965,31 @@ export default function AdminDashboard() {
                                     Learnings
                                   </button>
                                 )}
+                                {/* Phase 9 — Build & Validate */}
+                                {solution.specs?.status === 'complete' && (
+                                  <button
+                                    onClick={() => handleOpenBuildValidate(solution)}
+                                    className="text-xs px-2 py-1 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                                  >
+                                    Build &amp; Validate
+                                  </button>
+                                )}
+                                {solution.specs?.status === 'complete' && (
+                                  <button
+                                    onClick={() => handleOpenCompliance(solution)}
+                                    className="text-xs px-2 py-1 rounded bg-violet-50 text-violet-700 hover:bg-violet-100"
+                                  >
+                                    Compliance
+                                  </button>
+                                )}
+                                {solution.specs?.status === 'complete' && (
+                                  <button
+                                    onClick={() => handleOpenReviewStatus(solution)}
+                                    className="text-xs px-2 py-1 rounded bg-teal-50 text-teal-700 hover:bg-teal-100"
+                                  >
+                                    Review
+                                  </button>
+                                )}
                               </>
                             )}
                             <button
@@ -3544,7 +3607,7 @@ export default function AdminDashboard() {
         >
           <div
             className={`bg-white rounded-lg p-6 w-full mx-4 max-h-[90vh] overflow-y-auto ${
-              modalMode === 'view' || modalMode === 'validate' || modalMode === 'comms' ? 'max-w-4xl' : 'max-w-2xl'
+              modalMode === 'view' || modalMode === 'validate' || modalMode === 'comms' || modalMode === 'build-validate' || modalMode === 'build-progress' || modalMode === 'compliance' || modalMode === 'amendment-editor' || modalMode === 'review-status' ? 'max-w-4xl' : 'max-w-2xl'
             }`}
             onClick={e => e.stopPropagation()}
           >
@@ -5255,6 +5318,56 @@ export default function AdminDashboard() {
                   )}
                 </div>
               </>
+            )}
+
+            {/* Phase 9 — Build & Validate Panel */}
+            {modalMode === 'build-validate' && selectedSolution && (
+              <BuildValidatePanel
+                solution={selectedSolution}
+                onClose={() => setModalMode(null)}
+                onShowProgress={(jobId) => handleOpenBuildProgress(selectedSolution, jobId)}
+                onShowCompliance={() => handleOpenCompliance(selectedSolution)}
+              />
+            )}
+
+            {/* Phase 9 — Build Progress */}
+            {modalMode === 'build-progress' && selectedSolution && (
+              <BuildProgress
+                solution={selectedSolution}
+                buildJobId={activeBuildJobId ?? undefined}
+                onClose={() => setModalMode(null)}
+                onBuildComplete={() => {
+                  // After build completes, optionally navigate to compliance
+                }}
+              />
+            )}
+
+            {/* Phase 9 — Compliance Report */}
+            {modalMode === 'compliance' && selectedSolution && (
+              <ComplianceReport
+                solution={selectedSolution}
+                onClose={() => setModalMode(null)}
+                onSendAmendments={() => setModalMode(null)}
+                onEditAmendments={(items) => handleOpenAmendmentEditor(selectedSolution, items)}
+              />
+            )}
+
+            {/* Phase 9 — Amendment Editor */}
+            {modalMode === 'amendment-editor' && selectedSolution && (
+              <AmendmentEditor
+                solution={selectedSolution}
+                items={complianceItems}
+                onClose={() => setModalMode('compliance')}
+                onSent={() => setModalMode(null)}
+              />
+            )}
+
+            {/* Phase 9 — Client Review Status */}
+            {modalMode === 'review-status' && selectedSolution && (
+              <ClientReviewStatus
+                solution={selectedSolution}
+                onClose={() => setModalMode(null)}
+              />
             )}
           </div>
         </div>
