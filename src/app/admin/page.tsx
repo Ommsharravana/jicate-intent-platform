@@ -2965,6 +2965,31 @@ export default function AdminDashboard() {
                                     Learnings
                                   </button>
                                 )}
+                                {/* Phase 9 — Build & Validate */}
+                                {solution.specs?.status === 'complete' && (
+                                  <button
+                                    onClick={() => handleOpenBuildValidate(solution)}
+                                    className="text-xs px-2 py-1 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                                  >
+                                    Build &amp; Validate
+                                  </button>
+                                )}
+                                {solution.specs?.status === 'complete' && (
+                                  <button
+                                    onClick={() => handleOpenCompliance(solution)}
+                                    className="text-xs px-2 py-1 rounded bg-violet-50 text-violet-700 hover:bg-violet-100"
+                                  >
+                                    Compliance
+                                  </button>
+                                )}
+                                {solution.specs?.status === 'complete' && (
+                                  <button
+                                    onClick={() => handleOpenReviewStatus(solution)}
+                                    className="text-xs px-2 py-1 rounded bg-teal-50 text-teal-700 hover:bg-teal-100"
+                                  >
+                                    Review
+                                  </button>
+                                )}
                               </>
                             )}
                             <button
