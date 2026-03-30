@@ -73,28 +73,6 @@ export default function BuildProgress({
     }
   }, [build?.build_log]);
 
-  // Initial fetch
-  const fetchLatest = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/admin/solutions/${solution.id}/build`, {
-        credentials: 'include',
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      const builds: BuildJob[] = data.builds || [];
-      const target = buildJobId
-        ? builds.find(b => b.id === buildJobId) ?? builds[0]
-        : builds[0];
-      if (target) setBuild(target);
-    } catch {
-      // ignore
-    }
-  }, [solution.id, buildJobId]);
-
-  useEffect(() => {
-    fetchLatest();
-  }, [fetchLatest]);
-
   // Poll the build status API every 3 seconds while building
   useEffect(() => {
     if (!solution.id) return;
