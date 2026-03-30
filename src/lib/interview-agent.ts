@@ -3283,7 +3283,7 @@ ${ctx.timeline === 'asap' ? '- Time is critical - focus on essentials and quick 
 }
 
 // Build the full system prompt based on template and user context
-function buildSystemPrompt(template: string, userContext?: UserContext | null, brief?: string, institutionConfig?: InstitutionConfig | null, forceAgentic?: boolean, companyContext?: string | null): string {
+function buildSystemPrompt(template: string, userContext?: UserContext | null, brief?: string, institutionConfig?: InstitutionConfig | null, forceAgentic?: boolean, companyContext?: string | null, activeLearningsPrompt?: string): string {
   // Defensive null check - default to 'generic' if template is null/undefined
   if (!template) {
     template = 'generic';
@@ -3401,6 +3401,11 @@ Do NOT repeat back the company context to the client. Use it silently to make yo
     prompt += '\n\n' + B2A_SOLUTION_CONTEXT;
   }
 
+  // Inject active learnings from cross-project learning engine
+  if (activeLearningsPrompt) {
+    prompt += activeLearningsPrompt;
+  }
+
   return prompt;
 }
 
@@ -3511,11 +3516,24 @@ export async function* runInterviewAgent(
   };
 
   try {
+    // Fetch active learnings for this template (cross-project learning engine)
+    let activeLearningsPrompt: string | undefined;
+    try {
+      const { getActiveLearnings } = await import('./db');
+      const { formatLearningsForPrompt } = await import('./learning-engine');
+      const learnings = await getActiveLearnings(template);
+      if (learnings.length > 0) {
+        activeLearningsPrompt = formatLearningsForPrompt(learnings);
+      }
+    } catch {
+      // Learning engine not available — continue without learnings
+    }
+
     // Build system prompt — base + template-specific additions, or validation prompt
     // Pass brief for agentic solution detection
     const systemPrompt = validationContext
       ? buildValidationSystemPrompt(validationContext.originalSpecs, validationContext.buildReport, validationContext.buildAnalysis, template, validationContext.specAmendments, institutionConfig, forceAgentic)
-      : buildSystemPrompt(template, userContext, brief, institutionConfig, forceAgentic, state.specs.companyContext);
+      : buildSystemPrompt(template, userContext, brief, institutionConfig, forceAgentic, state.specs.companyContext, activeLearningsPrompt);
 
     // Call Claude with the conversation
     const response = await anthropic.messages.create({
