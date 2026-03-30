@@ -4,31 +4,50 @@
 
 ## Overview
 
-Transform the Intent Interview Platform from a one-time spec handoff tool into a **closed-loop system** where the structured spec stays connected to the built application throughout its lifecycle. Four new capabilities: (1) Spec-to-Code Validator that compares built code against the structured spec, (2) Build Dispatch that uses Claude Code CLI (via Max subscription, zero API cost) to build/update apps from specs, (3) Amendment Re-Interview that auto-generates follow-up questions from validator gaps, (4) Cross-Project Learning that makes the interview agent smarter over time from real build failures.
+Transform the Intent Interview Platform from a one-time spec handoff tool into a **closed-loop system** where the structured spec stays connected to the built application throughout its lifecycle. Five new capabilities: (1) Spec-to-Code Validator that compares built code against the structured spec, (2) Build Dispatch that uses Claude Code CLI (via Max subscription, zero API cost) to build/update apps from specs, (3) Amendment Re-Interview that auto-generates follow-up questions from validator gaps, (4) Cross-Project Learning that makes the interview agent smarter over time from real build failures, (5) **Remote MCP Server** that lets JICATE staff manage everything from Claude.ai or Claude Code via custom connector.
 
-### Architecture: Platform + Build Worker
+### Architecture: Platform + MCP Server + Build Worker
 
-The platform (Vercel) orchestrates. A **Build Worker** (any machine with Claude Code CLI installed) executes. Communication happens through Supabase real-time.
+Three layers: (1) Claude.ai/Claude Code as JICATE's interface via MCP connector, (2) Platform on Vercel as the brain, (3) Build Worker for code generation.
 
 ```
-Platform (Vercel)                Supabase (Real-time)         Build Worker (Claude Code CLI)
-      │                              │                              │
-      │── creates build_job ────→   │                              │
-      │                              │── real-time subscription ──→│
-      │                              │                              │── git clone/pull repo
-      │                              │                              │── claude -p "spec..."
-      │                              │                              │   (Max subscription, $0)
-      │                              │←── streams progress ────────│
-      │←── real-time updates ───────│                              │── git push
-      │                              │←── marks complete ──────────│
+┌─────────────────────────────────────────────────────────────────┐
+│                    JICATE STAFF (Max subscription)               │
+│                                                                  │
+│  Claude.ai (browser)                Claude Code (terminal)       │
+│  "Show me all clients"              "Build the app for Raagam"   │
+│  "What's the compliance score?"     "Fix the auth bug"           │
+│       │                                   │                      │
+│       │── MCP connector ──┐               │── B2A API ──┐       │
+└───────┼───────────────────┼───────────────┼─────────────┼────────┘
+        │                   │               │             │
+        ▼                   ▼               ▼             ▼
+┌─────────────────────────────────────────────────────────────────┐
+│              INTENT INTERVIEW PLATFORM (Vercel)                  │
+│                                                                  │
+│  /api/mcp ──→ Remote MCP Server (tools + OAuth)                 │
+│  /api/admin/* ──→ Admin APIs (B2A bearer token auth)            │
+│  /api/interview/* ──→ Interview Agent (Claude API)              │
+│  /s/[slug] ──→ Client pages (interview + review)                │
+│                                                                  │
+└──────────────────────────┬───────────────────────────────────────┘
+                           │ Supabase real-time
+                           ▼
+┌─────────────────────────────────────────────────────────────────┐
+│              BUILD WORKER (any machine with Claude Code)         │
+│                                                                  │
+│  Picks up build_jobs ──→ Claude Code CLI ($0) ──→ git push      │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-**Why Claude Code CLI instead of Agent SDK API:**
-- **Zero cost**: Max subscription covers all builds (vs $5-25 per build via API)
-- **Private repos**: Claude Code has `gh` auth, full GitHub ownership
-- **Update existing repos**: Clone, modify, push — not create-from-scratch
-- **Full toolset**: Read, Write, Edit, Bash, Glob, Grep + all Claude Code capabilities
-- **No API key management**: Worker uses the authenticated Claude Code session
+**Two access paths, same platform:**
+- **Claude.ai** → MCP connector → `/api/mcp` → tools (conversational, any device)
+- **Claude Code CLI** → B2A API → `/api/admin/*` → same data (terminal, file access)
+
+**Why Claude Code CLI for builds (not MCP):**
+- Builds need filesystem, bash, git — MCP tools can't provide that
+- MCP tools trigger builds; Claude Code CLI executes them
+- Zero cost via Max subscription
 
 ---
 
@@ -157,7 +176,64 @@ Platform (Vercel)                Supabase (Real-time)         Build Worker (Clau
   - All features approved → immediate "Thank you!" + move to delivered status
   - All features rejected → treat as major amendment cycle
 
-#### Screen 5: Learning Dashboard (Super Admin only)
+#### Screen 5: Remote MCP Server (No UI — API endpoint)
+
+- **URL:** `/api/mcp` (Streamable HTTP transport, MCP 2025-03-26 spec)
+- **Who uses it:** JICATE staff via Claude.ai custom connector or Claude Code MCP config
+- **Authentication:** OAuth 2.0 (Supabase auth — same credentials as admin panel login)
+- **What it exposes:** 12 MCP tools that map to existing admin API functionality
+
+**MCP Tools:**
+
+| Tool Name | Description | Maps To |
+|-----------|------------|---------|
+| `list_solutions` | List all client solutions with status, coverage %, build state, question count | `GET /api/admin/solutions` |
+| `get_solution` | Get full detail for one solution: specs, compliance, build history | `GET /api/admin/solutions/[id]` |
+| `create_solution` | Create a new client solution (name, slug, template, email) | `POST /api/admin/solutions` |
+| `get_specs` | Get structured JSON spec for a solution | `GET /api/admin/solutions/[id]/specs` |
+| `get_build_prompt` | Get the generated build prompt for a solution | `POST /api/admin/solutions/[id]/synthesize` |
+| `trigger_build` | Create a build job (worker picks it up) | `POST /api/admin/solutions/[id]/build` |
+| `get_build_status` | Get current build status + history | `GET /api/admin/solutions/[id]/build` |
+| `run_validation` | Trigger spec-to-code validation | `POST /api/admin/solutions/[id]/validate-code` |
+| `get_compliance` | Get latest compliance report with items | `GET /api/admin/solutions/[id]/compliance` |
+| `send_preview` | Send preview link to client (triggers notification) | `POST /api/admin/solutions/[id]/review/create` |
+| `get_learnings` | List cross-project learning patterns | `GET /api/admin/learnings` |
+| `activate_learning` | Inject a learning pattern into future interviews | `POST /api/admin/learnings/[id]/activate` |
+
+**Setup for JICATE staff (one-time):**
+1. Claude.ai → Settings → Custom Connectors → Add
+2. Name: `Intent Interview Platform`
+3. URL: `https://intent-interview-platform.vercel.app/api/mcp`
+4. OAuth: signs in with their admin credentials (Supabase auth)
+
+**OR for Claude Code CLI:**
+```json
+// .mcp.json
+{
+  "mcpServers": {
+    "intent-platform": {
+      "url": "https://intent-interview-platform.vercel.app/api/mcp",
+      "headers": { "Authorization": "Bearer iip_..." }
+    }
+  }
+}
+```
+
+**Example conversations on Claude.ai:**
+- "Show me all active client solutions" → calls `list_solutions`
+- "What's the coverage score for Raagam?" → calls `get_solution`
+- "Build the app for Papama" → calls `trigger_build`
+- "How did the Raagam build do?" → calls `get_compliance`
+- "Send the preview to the Raagam client" → calls `send_preview`
+
+**Edge cases:**
+- User not authenticated → OAuth redirect to login page
+- User lacks permission for a tool → 403 with "Insufficient permissions" message
+- Tool call fails → MCP error response with details
+- Rate limiting → standard 429 response
+- Worker offline when build triggered → job queued, tool response says "Build queued, worker offline"
+
+#### Screen 6: Learning Dashboard (Super Admin only)
 
 - **URL:** `/admin` (existing page, new tab: `learning`)
 - **Who sees it:** Super Admin only
@@ -340,6 +416,11 @@ ALTER TABLE interview_learnings ENABLE ROW LEVEL SECURITY;
 
 ```
 src/
+├── app/api/mcp/route.ts           # Remote MCP Server endpoint (Streamable HTTP)
+├── lib/mcp/
+│   ├── server.ts                  # MCP server definition, tool registry
+│   ├── tools.ts                   # 12 MCP tool implementations (thin wrappers over existing APIs)
+│   └── oauth.ts                   # OAuth 2.0 flow for Claude.ai connector auth
 ├── app/api/admin/solutions/[id]/
 │   ├── build/
 │   │   ├── route.ts              # POST: dispatch build (creates job), GET: status + history
@@ -380,6 +461,8 @@ worker/                            # NOT deployed to Vercel — runs locally/on 
 | GitHub (`gh` CLI) | Create/clone/push repos | `gh` auth (already configured on user's Mac) |
 | Claude Sonnet 4.5 (API) | Spec-to-code validation only | ANTHROPIC_API_KEY (existing) |
 | Supabase Real-time | Worker ↔ Platform communication | Existing Supabase project (no new config) |
+| `mcp-handler` npm package | Remote MCP server protocol handling (Streamable HTTP transport) | npm install (no external config) |
+| Claude.ai Custom Connector | JICATE staff access via MCP | Staff adds connector URL in Claude.ai settings |
 
 ### Build Worker Setup
 
@@ -414,6 +497,10 @@ The worker is NOT deployed to Vercel. It runs wherever Claude Code is installed.
 | Learning extraction | Claude analysis of compliance reports | Rule-based pattern matching | Gaps are nuanced (e.g., "no refund policy" ≠ "no payment handling"). AI categorizes better. |
 | Build concurrency | One at a time per solution | Queue system | Simplicity. Queue is premature for current scale. |
 | Compliance persistence | Dedicated tables (not JSONB blob) | JSONB on intent_solutions | Queryable items enable cross-project learning aggregation |
+| MCP transport | Streamable HTTP (2025-03-26 spec) | SSE-only, WebSocket | Standard for remote MCP servers. Works with Claude.ai connectors. |
+| MCP auth | OAuth 2.0 (Supabase auth) | API key only | OAuth required for Claude.ai custom connectors. Staff uses existing credentials. |
+| MCP tool design | Thin wrappers over existing admin APIs | Separate logic | Zero duplication. MCP tools call the same functions as admin API routes. |
+| Admin interface | Claude.ai MCP (primary) + web panel (backup) | Web panel only | MCP is conversational, works from any device. Web panel stays as visual dashboard. |
 
 ### How Claude Code Connects to the Platform (B2A API)
 
@@ -473,96 +560,109 @@ This means the platform stays the **single source of truth**. Claude Code is jus
 | T09 | Add learnings CRUD to `src/lib/db.ts`: createLearning, getLearnings, getActiveLearnings, updateLearningStatus, incrementLearningOccurrence | Functions exported, types match |
 | T10 | Add new notification events to `src/lib/notifications.ts`: build_started, build_completed, build_failed, preview_ready, review_submitted, amendments_ready | Events dispatch without error |
 
-### Phase 3: Spec-to-Code Validator (T11-T15) — THE CORE
+### Phase 3: Remote MCP Server (T11-T17)
 
 | Task | Description | Done When |
 |------|------------|-----------|
-| T11 | Create `src/lib/code-validator.ts` — core validation function: takes structured spec + repo URL, clones repo via GitHub API, reads file tree | Function returns file tree array from repo |
-| T12 | Add spec-to-code comparison logic: for each feature in spec, ask Claude Sonnet to find corresponding code, classify as match/partial/missing | Returns ComplianceItem[] with accurate classifications |
-| T13 | Add role implementation check: extract roles from spec, check if code implements auth/permissions for each | Returns role compliance items |
-| T14 | Add integration check: take detected integrations from spec, verify implementation in code (env vars, service files, API calls) | Returns integration compliance items |
-| T15 | Create `src/lib/amendment-generator.ts` — generate follow-up questions from partial/missing compliance items | Returns FollowUpQuestion[] compatible with existing follow-up cycle |
+| T11 | Install `mcp-handler` package, create `src/app/api/mcp/route.ts` with Streamable HTTP transport handler | MCP endpoint responds to protocol handshake |
+| T12 | Create `src/lib/mcp/server.ts` — MCP server definition with tool registry, error handling, request validation | Server initializes with tool list |
+| T13 | Create `src/lib/mcp/tools.ts` — implement 12 MCP tools as thin wrappers: `list_solutions`, `get_solution`, `create_solution`, `get_specs`, `get_build_prompt`, `trigger_build`, `get_build_status`, `run_validation`, `get_compliance`, `send_preview`, `get_learnings`, `activate_learning` | Each tool calls existing admin API functions, returns structured data |
+| T14 | Create `src/lib/mcp/oauth.ts` — OAuth 2.0 authorization flow using Supabase auth: authorize endpoint, token exchange, session validation | OAuth flow completes, user gets authenticated session |
+| T15 | Add OAuth callback route `src/app/api/mcp/oauth/route.ts` — handles OAuth redirect from Claude.ai | Callback processes auth code, issues token |
+| T16 | Add role-based tool filtering: builders see only their assigned solutions, super admins see all | Tools return role-filtered data |
+| T17 | Test MCP server locally: configure Claude Code `.mcp.json` to connect to `localhost:3000/api/mcp`, verify all 12 tools work | All tools callable from Claude Code |
 
-### Phase 4: Build Worker + Dispatch (T16-T22)
-
-| Task | Description | Done When |
-|------|------------|-----------|
-| T16 | Create `worker/repo-manager.ts` — clone existing repo or create new via `gh` CLI, push after build | Can clone/create/push repos, tested locally |
-| T17 | Create `worker/build-executor.ts` — spawn `claude -p "..." --cwd /repo --output-format stream-json`, parse streaming output, handle errors. Auto-retry up to 3 times (full → simplified → feature-by-feature) | Claude Code runs headlessly, retries work |
-| T18 | Create `worker/build-worker.ts` — main loop: connect to Supabase, subscribe to build_jobs with status='pending', optimistic locking (first worker wins), orchestrate (repo → build → push → update) | Worker starts, picks up test job, builds, pushes |
-| T19 | Add progress streaming: worker writes to `build_jobs.build_log` every N seconds during build, updates status field as phases complete | Platform sees real-time progress via Supabase subscription |
-| T20 | Create build API routes `src/app/api/admin/solutions/[id]/build/route.ts`: POST creates build_job with status='pending' + build spec snapshot, GET returns build history | Routes work, auth enforced |
-| T21 | Create cancel route `src/app/api/admin/solutions/[id]/build/cancel/route.ts`: sets status='cancelled', worker detects and kills claude process | Cancel works mid-build |
-| T22 | Add worker health check: worker updates a `worker_heartbeat` row in Supabase every 30s, platform shows "Worker: Connected/Disconnected" | Admin sees worker status |
-
-### Phase 5: Auto-Deploy + Validator API Routes (T23-T28)
+### Phase 4: Spec-to-Code Validator (T18-T22) — THE CORE
 
 | Task | Description | Done When |
 |------|------------|-----------|
-| T23 | Add auto-deploy logic: after successful build, deploy to Vercel preview via `vercel --prebuilt` or Vercel API, store preview_url on build_job | Preview URL generated after build |
-| T24 | Create `POST /api/admin/solutions/[id]/validate-code` — triggers validation, stores report | Returns compliance report with score |
-| T25 | Create `GET /api/admin/solutions/[id]/compliance` — returns latest report with items | Returns structured report data |
-| T26 | Create `POST /api/admin/solutions/[id]/compliance/send-amendments` — creates follow-up cycle from amendment questions | Follow-up questions created, client notified |
-| T27 | Create `PATCH /api/admin/solutions/[id]/compliance/items/[itemId]` — update item status (won't_fix) or edit question | Item updated in DB |
-| T28 | Create `POST /api/admin/solutions/[id]/review/create` — admin approves build for client preview, creates client_review record, notifies client | Client review created, notification sent |
+| T18 | Create `src/lib/code-validator.ts` — core validation function: takes structured spec + repo URL, clones repo via GitHub API, reads file tree | Function returns file tree array from repo |
+| T19 | Add spec-to-code comparison logic: for each feature in spec, ask Claude Sonnet to find corresponding code, classify as match/partial/missing (spec is literal) | Returns ComplianceItem[] with accurate classifications |
+| T20 | Add role implementation check: extract roles from spec, check if code implements auth/permissions for each | Returns role compliance items |
+| T21 | Add integration check: take detected integrations from spec, verify implementation in code (env vars, service files, API calls) | Returns integration compliance items |
+| T22 | Create `src/lib/amendment-generator.ts` — generate follow-up questions from partial/missing compliance items | Returns FollowUpQuestion[] compatible with existing follow-up cycle |
 
-### Phase 6: Learning Engine (T29-T33)
-
-| Task | Description | Done When |
-|------|------------|-----------|
-| T29 | Create `src/lib/learning-engine.ts` — extract patterns from compliance reports: group similar gaps across solutions | Returns InterviewLearning[] candidates |
-| T30 | Create learning API routes: GET list, POST activate, POST dismiss | Routes work with auth |
-| T31 | Create `POST /api/admin/learnings/extract` — admin triggers extraction from a specific compliance report | New learnings created from report gaps |
-| T32 | Integrate active learnings into interview agent: modify `buildSystemPrompt()` to inject active learnings as additional questions | System prompt includes relevant learnings for template |
-| T33 | Migrate existing `build_learnings` JSONB data to `interview_learnings` table | Existing data preserved in new structure |
-
-### Phase 7: Client Review Walkthrough UI (T34-T39) — CLIENT-FACING
+### Phase 5: Build Worker + Dispatch (T23-T29)
 
 | Task | Description | Done When |
 |------|------------|-----------|
-| T34 | Extend `src/app/s/[slug]/page.tsx` — add "review" phase detection: when client_review exists and status != 'completed', show review UI instead of interview | Page shows review when review is active |
-| T35 | Create `src/components/review/ReviewWalkthrough.tsx` — guided feature-by-feature walkthrough with product demo tone: welcome message, progress bar, feature cards | Walkthrough renders with correct tone (no AI language) |
-| T36 | Create `src/components/review/FeatureReviewCard.tsx` — side-by-side: spec summary (left) + live preview iframe (right) + "Looks good" / "Needs changes" buttons + comment box | Cards display, ratings save |
-| T37 | Create `src/components/review/ReviewSummary.tsx` — final summary: "You approved X/Y features. We'll follow up on the ones that need changes." | Summary shows after all features reviewed |
-| T38 | Create review API routes: `POST /api/client/solutions/[id]/review/submit` — saves review, creates follow-up questions from "Needs changes" items | Review saved, follow-up questions created for changed items |
-| T39 | Add review status to client page: if review completed + all approved → show "Your app is live!" with link. If review has changes → show "We're working on your feedback." | Correct status messages displayed |
+| T23 | Create `worker/repo-manager.ts` — clone existing repo or create new via `gh` CLI, push after build | Can clone/create/push repos, tested locally |
+| T24 | Create `worker/build-executor.ts` — spawn `claude -p "..." --cwd /repo --output-format stream-json`, parse streaming output, handle errors. Auto-retry up to 3 times (change instructions, not spec) | Claude Code runs headlessly, retries work |
+| T25 | Create `worker/build-worker.ts` — main loop: connect to Supabase, subscribe to build_jobs with status='pending', optimistic locking (first worker wins), orchestrate (repo → build → push → update) | Worker starts, picks up test job, builds, pushes |
+| T26 | Add progress streaming: worker writes to `build_jobs.build_log` every N seconds during build, updates status field as phases complete | Platform sees real-time progress via Supabase subscription |
+| T27 | Create build API routes `src/app/api/admin/solutions/[id]/build/route.ts`: POST creates build_job with status='pending' + build spec snapshot, GET returns build history | Routes work, auth enforced |
+| T28 | Create cancel route `src/app/api/admin/solutions/[id]/build/cancel/route.ts`: sets status='cancelled', worker detects and kills claude process | Cancel works mid-build |
+| T29 | Add worker health check: worker updates a `worker_heartbeat` row in Supabase every 30s, platform shows "Worker: Connected/Disconnected" | Admin sees worker status |
 
-### Phase 8: Admin UI — Build & Validate Panel (T40-T45)
-
-| Task | Description | Done When |
-|------|------------|-----------|
-| T40 | Create `BuildValidatePanel.tsx` — main panel with Build/Validate buttons, status card, repo URL, worker status, preview URL | Panel renders in admin modal |
-| T41 | Create `BuildProgress.tsx` — Supabase real-time subscriber showing build progress, log output, time elapsed, retry count | Live updates visible during build |
-| T42 | Create `ComplianceReport.tsx` — feature grid, role check, integration check, score | Report displays all compliance items correctly |
-| T43 | Create `AmendmentEditor.tsx` — review/edit amendment questions before sending to client | Questions editable, "Send" triggers follow-up cycle |
-| T44 | Create `ClientReviewStatus.tsx` — shows client's review progress: which features approved, which need changes, comments | Admin sees client feedback in real-time |
-| T45 | Wire new modal modes into `src/app/admin/page.tsx` — add build-validate, compliance, review-status modes | New buttons appear on solution cards, modals open |
-
-### Phase 9: Admin UI — Learning Dashboard (T46-T48)
+### Phase 6: Auto-Deploy + Validator API Routes (T30-T35)
 
 | Task | Description | Done When |
 |------|------------|-----------|
-| T46 | Create `LearningDashboard.tsx` — stats, top patterns table, active improvements list | Dashboard renders with real data |
-| T47 | Add "Learning" tab to admin page (Super Admin only) | Tab visible only for Super Admin |
-| T48 | Add activate/dismiss buttons with confirmation | Activating a learning adds question to interview agent |
+| T30 | Add auto-deploy logic: after successful build, deploy to Vercel preview via `vercel --prebuilt` or Vercel API, store preview_url on build_job | Preview URL generated after build |
+| T31 | Create `POST /api/admin/solutions/[id]/validate-code` — triggers validation, stores report | Returns compliance report with score |
+| T32 | Create `GET /api/admin/solutions/[id]/compliance` — returns latest report with items | Returns structured report data |
+| T33 | Create `POST /api/admin/solutions/[id]/compliance/send-amendments` — creates follow-up cycle from amendment questions | Follow-up questions created, client notified |
+| T34 | Create `PATCH /api/admin/solutions/[id]/compliance/items/[itemId]` — update item status (won't_fix) or edit question | Item updated in DB |
+| T35 | Create `POST /api/admin/solutions/[id]/review/create` — admin approves build for client preview, creates client_review record, notifies client | Client review created, notification sent |
 
-### Phase 10: Integration & Polish (T49-T54)
-
-| Task | Description | Done When |
-|------|------------|-----------|
-| T49 | Add `repository_url` + `preview_url` auto-population after build completes | Fields updated automatically |
-| T50 | Add compliance score + build status badges to solution cards in admin list | Badges show (green/yellow/red) |
-| T51 | Update existing "Build Prompt" modal to show both: "Copy Prompt" (existing) + "Build App" (new) | Both buttons visible, both work |
-| T52 | Remove ALL AI language from client-facing pages: audit every string in `/s/[slug]` and review components | Zero mentions of AI, automated, generated |
-| T53 | Add worker setup docs: README section with install/run instructions for Build Worker | Clear instructions for any machine |
-| T54 | End-to-end test: interview → build → validate → admin review → client preview → feedback → amendments → rebuild → approve | Full loop works |
-
-### Phase 11: Verification (T55-T56)
+### Phase 7: Learning Engine (T36-T40)
 
 | Task | Description | Done When |
 |------|------------|-----------|
-| T55 | Run `npx next build` — verify no build errors | Build passes |
-| T56 | Run `npx vitest run` — verify existing tests still pass + add tests for new routes | All tests pass |
+| T36 | Create `src/lib/learning-engine.ts` — extract patterns from compliance reports: group similar gaps across solutions | Returns InterviewLearning[] candidates |
+| T37 | Create learning API routes: GET list, POST activate, POST dismiss | Routes work with auth |
+| T38 | Create `POST /api/admin/learnings/extract` — admin triggers extraction from a specific compliance report | New learnings created from report gaps |
+| T39 | Integrate active learnings into interview agent: modify `buildSystemPrompt()` to inject active learnings as additional questions | System prompt includes relevant learnings for template |
+| T40 | Migrate existing `build_learnings` JSONB data to `interview_learnings` table | Existing data preserved in new structure |
+
+### Phase 8: Client Review Walkthrough UI (T41-T46) — CLIENT-FACING
+
+| Task | Description | Done When |
+|------|------------|-----------|
+| T41 | Extend `src/app/s/[slug]/page.tsx` — add "review" phase detection: when client_review exists and status != 'completed', show review UI instead of interview | Page shows review when review is active |
+| T42 | Create `src/components/review/ReviewWalkthrough.tsx` — guided feature-by-feature walkthrough with product demo tone: welcome message, progress bar, feature cards | Walkthrough renders with correct tone (no AI language) |
+| T43 | Create `src/components/review/FeatureReviewCard.tsx` — side-by-side: spec summary (left) + live preview iframe (right) + "Looks good" / "Needs changes" buttons + comment box | Cards display, ratings save |
+| T44 | Create `src/components/review/ReviewSummary.tsx` — final summary: "You approved X/Y features. We'll follow up on the ones that need changes." | Summary shows after all features reviewed |
+| T45 | Create review API routes: `POST /api/client/solutions/[id]/review/submit` — saves review, creates follow-up questions from "Needs changes" items, separates new requirements from fixes | Review saved, follow-up questions created |
+| T46 | Add review status to client page: if review completed + all approved → show "Your app is live!" with link + "Request changes" button (permanent). If review has changes → show "We're working on your feedback." | Correct status messages displayed |
+
+### Phase 9: Admin UI — Build & Validate Panel (T47-T52)
+
+| Task | Description | Done When |
+|------|------------|-----------|
+| T47 | Create `BuildValidatePanel.tsx` — main panel with Build/Validate buttons, status card, repo URL, worker status, preview URL | Panel renders in admin modal |
+| T48 | Create `BuildProgress.tsx` — Supabase real-time subscriber showing build progress, log output, time elapsed, retry count | Live updates visible during build |
+| T49 | Create `ComplianceReport.tsx` — feature grid, role check, integration check, score | Report displays all compliance items correctly |
+| T50 | Create `AmendmentEditor.tsx` — review/edit amendment questions before sending to client | Questions editable, "Send" triggers follow-up cycle |
+| T51 | Create `ClientReviewStatus.tsx` — shows client's review progress: which features approved, which need changes, comments | Admin sees client feedback in real-time |
+| T52 | Wire new modal modes into `src/app/admin/page.tsx` — add build-validate, compliance, review-status modes | New buttons appear on solution cards, modals open |
+
+### Phase 10: Admin UI — Learning Dashboard (T53-T55)
+
+| Task | Description | Done When |
+|------|------------|-----------|
+| T53 | Create `LearningDashboard.tsx` — stats, top patterns table, active improvements list | Dashboard renders with real data |
+| T54 | Add "Learning" tab to admin page (Super Admin only) | Tab visible only for Super Admin |
+| T55 | Add activate/dismiss buttons with confirmation | Activating a learning adds question to interview agent |
+
+### Phase 11: Integration & Polish (T56-T62)
+
+| Task | Description | Done When |
+|------|------------|-----------|
+| T56 | Add `repository_url` + `preview_url` auto-population after build completes | Fields updated automatically |
+| T57 | Add compliance score + build status badges to solution cards in admin list | Badges show (green/yellow/red) |
+| T58 | Update existing "Build Prompt" modal to show both: "Copy Prompt" (existing) + "Build App" (new) | Both buttons visible, both work |
+| T59 | Remove ALL AI language from client-facing pages: audit every string in `/s/[slug]` and review components | Zero mentions of AI, automated, generated |
+| T60 | Add worker setup docs: README section with install/run instructions for Build Worker | Clear instructions for any machine |
+| T61 | Add MCP connector setup docs: README section with Claude.ai + Claude Code connection instructions | Clear instructions for JICATE staff |
+| T62 | End-to-end test: interview → build → validate → admin review (via MCP or web) → client preview → feedback → amendments → rebuild → approve | Full loop works via both MCP and web |
+
+### Phase 12: Verification (T63-T64)
+
+| Task | Description | Done When |
+|------|------------|-----------|
+| T63 | Run `npx next build` — verify no build errors | Build passes |
+| T64 | Run `npx vitest run` — verify existing tests still pass + add tests for MCP tools and new routes | All tests pass |
 
 ---
 
@@ -573,26 +673,31 @@ Phase 1 (DB Schema)
     ↓
 Phase 2 (DB Helpers)
     ↓
-Phase 3 (Validator) ←── parallel with ──→ Phase 4 (Build Worker)
-    ↓                                          ↓
-Phase 5 (Deploy + Validator APIs)              │
-    ↓                                          │
-Phase 6 (Learning Engine)                      │
-    ↓                                          │
-Phase 7 (Client Review UI) ←── depends on Phase 5 (needs preview_url)
-    ↓
-Phase 8 (Admin UI: Build & Validate) ←── depends on Phases 4, 5, 7
-    ↓
-Phase 9 (Admin UI: Learning) ←── depends on Phase 6
-    ↓
-Phase 10 (Integration & Polish)
-    ↓
-Phase 11 (Verification)
+Phase 3 (MCP Server) ←── parallel with ──→ Phase 4 (Validator) ←── parallel with ──→ Phase 5 (Build Worker)
+    │                                          ↓                                          │
+    │                                    Phase 6 (Deploy + Validator APIs)                 │
+    │                                          ↓                                          │
+    │                                    Phase 7 (Learning Engine)                        │
+    │                                          ↓                                          │
+    │                                    Phase 8 (Client Review UI) ←── needs preview_url ┘
+    │                                          ↓
+    └──→ Phase 9 (Admin UI: Build & Validate) ←── depends on Phases 5, 6, 8
+              ↓
+         Phase 10 (Admin UI: Learning) ←── depends on Phase 7
+              ↓
+         Phase 11 (Integration & Polish) ←── depends on MCP (Phase 3)
+              ↓
+         Phase 12 (Verification)
 ```
 
-**Parallelizable:**
-- Phase 3 (validator — `src/lib/code-validator.ts`) and Phase 4 (worker — `worker/`) have non-overlapping files
-- Phase 7 (client review — `src/components/review/`) and Phase 8 (admin UI — `src/components/admin/`) have non-overlapping files
+**Parallelizable (3-way):**
+- Phase 3 (MCP — `src/lib/mcp/`, `src/app/api/mcp/`)
+- Phase 4 (validator — `src/lib/code-validator.ts`)
+- Phase 5 (worker — `worker/`)
+All have completely non-overlapping files.
+
+**Also parallelizable:**
+- Phase 8 (client review — `src/components/review/`) and Phase 9 (admin UI — `src/components/admin/`)
 
 ---
 

@@ -151,6 +151,10 @@ The Intent Interview Platform captures client requirements with exceptional dept
 | M23 | Auth bypass in preview mode | Preview deployments disable auth so client sees all pages without login |
 | M24 | Separate new requirements from fixes | AI detects new features vs spec-compliance fixes. New features flagged for admin scope decision |
 | M25 | Permanent client link | /s/slug stays accessible forever. Post-delivery: shows "live" + "request changes" |
+| M26 | Remote MCP Server endpoint | Platform exposes `/api/mcp` with 12 tools, accessible from Claude.ai custom connector and Claude Code |
+| M27 | OAuth authentication for MCP | Staff authenticates via Supabase OAuth when connecting from Claude.ai |
+| M28 | Dual access: Claude.ai MCP + Claude Code CLI | Both access paths work simultaneously, same data, same auth, same tools |
+| M29 | Role-filtered MCP tools | Builders see only assigned solutions, admins see all — same RBAC as web panel |
 
 ### Nice-to-Have (v2)
 
