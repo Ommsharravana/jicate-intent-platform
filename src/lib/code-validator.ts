@@ -8,6 +8,7 @@ import type {
   ComplianceSeverity,
 } from '@/types/database';
 import { FUNCTIONAL_TERRITORIES, TERRITORY_DISPLAY_NAMES } from './territory-utils';
+import { retryWithBackoff } from './retry-utils';
 
 const anthropic = new Anthropic();
 
