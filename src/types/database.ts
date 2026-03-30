@@ -602,3 +602,118 @@ export interface NotificationCounts {
   whatsapp_failed: number;
   total: number;
 }
+
+// === Closed-Loop Lifecycle Types ===
+
+export type BuildJobStatus = 'pending' | 'building' | 'completed' | 'failed' | 'cancelled';
+
+export interface BuildJob {
+  id: string;
+  solution_id: string;
+  status: BuildJobStatus;
+  worker_id: string | null;
+  repo_url: string | null;
+  repo_owner: string;
+  repo_name: string | null;
+  build_log: string | null;
+  build_spec: string | null;
+  commit_sha: string | null;
+  retry_count: number;
+  error: string | null;
+  preview_url: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ComplianceStatus = 'match' | 'partial' | 'missing' | 'extra' | 'wont_fix';
+export type ComplianceSeverity = 'critical' | 'major' | 'minor';
+
+export interface ComplianceReport {
+  id: string;
+  solution_id: string;
+  build_job_id: string | null;
+  repo_url: string;
+  repo_commit_sha: string | null;
+  score: number | null;
+  total_items: number;
+  matched_items: number;
+  partial_items: number;
+  missing_items: number;
+  extra_items: number;
+  report_data: Record<string, unknown>;
+  amendments_sent: boolean;
+  created_at: string;
+}
+
+export interface ComplianceItem {
+  id: string;
+  report_id: string;
+  feature_key: string;
+  feature_name: string;
+  territory: string | null;
+  spec_summary: string;
+  code_summary: string | null;
+  status: ComplianceStatus;
+  severity: ComplianceSeverity | null;
+  amendment_question: string | null;
+  amendment_options: Record<string, unknown> | null;
+  details: string | null;
+  created_at: string;
+}
+
+export type ReviewStatus = 'pending' | 'in_progress' | 'completed';
+export type ReviewVerdict = 'approved' | 'needs_changes';
+export type FeedbackType = 'fix' | 'new_requirement';
+
+export interface ClientReview {
+  id: string;
+  solution_id: string;
+  status: ReviewStatus;
+  preview_url: string | null;
+  review_data: Record<string, unknown>;
+  approved_count: number;
+  needs_changes_count: number;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface ClientReviewItem {
+  id: string;
+  review_id: string;
+  feature_key: string;
+  feature_name: string;
+  spec_summary: string;
+  verdict: ReviewVerdict | null;
+  feedback_type: FeedbackType | null;
+  comment: string | null;
+  created_at: string;
+}
+
+export type LearningCategory = 'interview_gap' | 'inference_gap' | 'pattern';
+export type LearningStatus = 'pending' | 'active' | 'dismissed';
+
+export interface InterviewLearning {
+  id: string;
+  source_solution_id: string | null;
+  source_report_id: string | null;
+  category: LearningCategory;
+  pattern: string;
+  template: string | null;
+  territory: string | null;
+  suggested_question: string | null;
+  suggested_options: Record<string, unknown> | null;
+  occurrences: number;
+  affected_solutions: string[];
+  status: LearningStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkerHeartbeat {
+  id: string;
+  last_seen: string;
+  hostname: string | null;
+  status: 'idle' | 'building' | 'offline';
+}
