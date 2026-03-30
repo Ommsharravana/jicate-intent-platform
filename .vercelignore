@@ -1,0 +1,5 @@
+worker/
+.claude/
+docs/
+specs/
+.mcp.json
