@@ -1518,6 +1518,10 @@ export default function AdminDashboard() {
   const [specAmendments, setSpecAmendments] = useState<string>('');
   const [amendmentsSaving, setAmendmentsSaving] = useState(false);
 
+  // Phase 9 — Build & Validate Panel state
+  const [activeBuildJobId, setActiveBuildJobId] = useState<string | null>(null);
+  const [complianceItems, setComplianceItems] = useState<ComplianceItem[]>([]);
+
   // Repair state
   const [repairLoading, setRepairLoading] = useState(false);
   const [repairResult, setRepairResult] = useState<{
