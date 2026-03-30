@@ -6,6 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import crypto from 'crypto';
 import type { FollowUpQuestion, FollowUpQuestionOption } from '@/types/database';
 import type { ComplianceItemResult } from './code-validator';
+import { retryWithBackoff } from './retry-utils';
 
 const anthropic = new Anthropic();
 
