@@ -2,7 +2,7 @@
 
 import { createServerClient } from './supabase';
 import { calculateApiCost } from './ai-costs';
-import type { Solution, Session, Capability, Question, PRD, QuestionOption, Agency, SolutionTemplate, BuildReport, PlatformRole, InstitutionConfig, NotificationLog, NotificationCounts } from '@/types/database';
+import type { Solution, Session, Capability, Question, PRD, QuestionOption, Agency, SolutionTemplate, BuildReport, PlatformRole, InstitutionConfig, NotificationLog, NotificationCounts, BuildJob, BuildJobStatus, ComplianceReport, ComplianceItem, ClientReview, ClientReviewItem, InterviewLearning, WorkerHeartbeat } from '@/types/database';
 
 // Create client per-request to ensure fresh connection in serverless environment
 function getSupabase() {
@@ -1741,4 +1741,371 @@ export async function updateNotificationByExternalId(
   }
 
   return !!data;
+}
+
+// =============================================================================
+// BUILD JOBS
+// =============================================================================
+
+export async function createBuildJob(data: {
+  solution_id: string;
+  build_spec: string;
+  repo_url?: string;
+  repo_owner?: string;
+  repo_name?: string;
+}): Promise<BuildJob | null> {
+  const supabase = getSupabase();
+  const { data: job, error } = await supabase
+    .from('build_jobs')
+    .insert(data)
+    .select()
+    .single();
+  if (error) { console.error('createBuildJob error:', error); return null; }
+  return job as BuildJob;
+}
+
+export async function updateBuildJob(id: string, updates: Partial<BuildJob>): Promise<BuildJob | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('build_jobs')
+    .update({ ...updates, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select()
+    .single();
+  if (error) { console.error('updateBuildJob error:', error); return null; }
+  return data as BuildJob;
+}
+
+export async function getBuildJobs(solutionId: string): Promise<BuildJob[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('build_jobs')
+    .select('*')
+    .eq('solution_id', solutionId)
+    .order('created_at', { ascending: false });
+  if (error) { console.error('getBuildJobs error:', error); return []; }
+  return (data || []) as BuildJob[];
+}
+
+export async function getLatestBuild(solutionId: string): Promise<BuildJob | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('build_jobs')
+    .select('*')
+    .eq('solution_id', solutionId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) { console.error('getLatestBuild error:', error); return null; }
+  return data as BuildJob | null;
+}
+
+export async function claimBuildJob(jobId: string, workerId: string): Promise<boolean> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('build_jobs')
+    .update({
+      status: 'building' as BuildJobStatus,
+      worker_id: workerId,
+      started_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', jobId)
+    .eq('status', 'pending')
+    .select()
+    .single();
+  if (error || !data) return false;
+  return true;
+}
+
+// =============================================================================
+// COMPLIANCE REPORTS
+// =============================================================================
+
+export async function createComplianceReport(data: {
+  solution_id: string;
+  build_job_id?: string;
+  repo_url: string;
+  repo_commit_sha?: string;
+  score?: number;
+  total_items?: number;
+  matched_items?: number;
+  partial_items?: number;
+  missing_items?: number;
+  extra_items?: number;
+  report_data?: Record<string, unknown>;
+}): Promise<ComplianceReport | null> {
+  const supabase = getSupabase();
+  const { data: report, error } = await supabase
+    .from('compliance_reports')
+    .insert(data)
+    .select()
+    .single();
+  if (error) { console.error('createComplianceReport error:', error); return null; }
+  return report as ComplianceReport;
+}
+
+export async function addComplianceItems(items: Array<{
+  report_id: string;
+  feature_key: string;
+  feature_name: string;
+  territory?: string;
+  spec_summary: string;
+  code_summary?: string;
+  status: string;
+  severity?: string;
+  amendment_question?: string;
+  amendment_options?: Record<string, unknown>;
+  details?: string;
+}>): Promise<ComplianceItem[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('compliance_items')
+    .insert(items)
+    .select();
+  if (error) { console.error('addComplianceItems error:', error); return []; }
+  return (data || []) as ComplianceItem[];
+}
+
+export async function getLatestCompliance(solutionId: string): Promise<{
+  report: ComplianceReport;
+  items: ComplianceItem[];
+} | null> {
+  const supabase = getSupabase();
+  const { data: report, error } = await supabase
+    .from('compliance_reports')
+    .select('*')
+    .eq('solution_id', solutionId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error || !report) return null;
+
+  const { data: items } = await supabase
+    .from('compliance_items')
+    .select('*')
+    .eq('report_id', report.id)
+    .order('created_at', { ascending: true });
+
+  return {
+    report: report as ComplianceReport,
+    items: (items || []) as ComplianceItem[],
+  };
+}
+
+export async function updateComplianceItem(
+  itemId: string,
+  updates: Partial<Pick<ComplianceItem, 'status' | 'amendment_question' | 'amendment_options'>>
+): Promise<ComplianceItem | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('compliance_items')
+    .update(updates)
+    .eq('id', itemId)
+    .select()
+    .single();
+  if (error) { console.error('updateComplianceItem error:', error); return null; }
+  return data as ComplianceItem;
+}
+
+// =============================================================================
+// CLIENT REVIEWS
+// =============================================================================
+
+export async function createClientReview(data: {
+  solution_id: string;
+  preview_url?: string;
+  items: Array<{
+    feature_key: string;
+    feature_name: string;
+    spec_summary: string;
+  }>;
+}): Promise<ClientReview | null> {
+  const supabase = getSupabase();
+  const { data: review, error } = await supabase
+    .from('client_reviews')
+    .insert({
+      solution_id: data.solution_id,
+      preview_url: data.preview_url,
+    })
+    .select()
+    .single();
+  if (error || !review) { console.error('createClientReview error:', error); return null; }
+
+  if (data.items.length > 0) {
+    await supabase.from('client_review_items').insert(
+      data.items.map(item => ({ review_id: review.id, ...item }))
+    );
+  }
+
+  return review as ClientReview;
+}
+
+export async function getClientReview(solutionId: string): Promise<{
+  review: ClientReview;
+  items: ClientReviewItem[];
+} | null> {
+  const supabase = getSupabase();
+  const { data: review } = await supabase
+    .from('client_reviews')
+    .select('*')
+    .eq('solution_id', solutionId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!review) return null;
+
+  const { data: items } = await supabase
+    .from('client_review_items')
+    .select('*')
+    .eq('review_id', review.id)
+    .order('created_at', { ascending: true });
+
+  return {
+    review: review as ClientReview,
+    items: (items || []) as ClientReviewItem[],
+  };
+}
+
+export async function updateReviewItem(
+  itemId: string,
+  updates: Partial<Pick<ClientReviewItem, 'verdict' | 'feedback_type' | 'comment'>>
+): Promise<ClientReviewItem | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('client_review_items')
+    .update(updates)
+    .eq('id', itemId)
+    .select()
+    .single();
+  if (error) return null;
+  return data as ClientReviewItem;
+}
+
+export async function completeClientReview(reviewId: string): Promise<ClientReview | null> {
+  const supabase = getSupabase();
+  const { data: items } = await supabase
+    .from('client_review_items')
+    .select('verdict')
+    .eq('review_id', reviewId);
+
+  const approved = (items || []).filter(i => i.verdict === 'approved').length;
+  const needsChanges = (items || []).filter(i => i.verdict === 'needs_changes').length;
+
+  const { data, error } = await supabase
+    .from('client_reviews')
+    .update({
+      status: 'completed',
+      approved_count: approved,
+      needs_changes_count: needsChanges,
+      completed_at: new Date().toISOString(),
+    })
+    .eq('id', reviewId)
+    .select()
+    .single();
+  if (error) return null;
+  return data as ClientReview;
+}
+
+// =============================================================================
+// INTERVIEW LEARNINGS
+// =============================================================================
+
+export async function createLearning(data: {
+  source_solution_id?: string;
+  source_report_id?: string;
+  category: string;
+  pattern: string;
+  template?: string;
+  territory?: string;
+  suggested_question?: string;
+  suggested_options?: Record<string, unknown>;
+}): Promise<InterviewLearning | null> {
+  const supabase = getSupabase();
+  const { data: learning, error } = await supabase
+    .from('interview_learnings')
+    .insert(data)
+    .select()
+    .single();
+  if (error) { console.error('createLearning error:', error); return null; }
+  return learning as InterviewLearning;
+}
+
+export async function getLearnings(filters?: {
+  status?: string;
+  template?: string;
+}): Promise<InterviewLearning[]> {
+  const supabase = getSupabase();
+  let query = supabase.from('interview_learnings').select('*');
+  if (filters?.status) query = query.eq('status', filters.status);
+  if (filters?.template) query = query.eq('template', filters.template);
+  const { data, error } = await query.order('occurrences', { ascending: false });
+  if (error) return [];
+  return (data || []) as InterviewLearning[];
+}
+
+export async function getActiveLearnings(template?: string): Promise<InterviewLearning[]> {
+  return getLearnings({ status: 'active', template });
+}
+
+export async function updateLearningStatus(id: string, status: string): Promise<InterviewLearning | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('interview_learnings')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select()
+    .single();
+  if (error) return null;
+  return data as InterviewLearning;
+}
+
+export async function incrementLearningOccurrence(id: string, solutionId: string): Promise<InterviewLearning | null> {
+  const supabase = getSupabase();
+  const { data: current } = await supabase
+    .from('interview_learnings')
+    .select('occurrences, affected_solutions')
+    .eq('id', id)
+    .single();
+  if (!current) return null;
+
+  const affected = [...(current.affected_solutions || [])];
+  if (!affected.includes(solutionId)) affected.push(solutionId);
+
+  const { data, error } = await supabase
+    .from('interview_learnings')
+    .update({
+      occurrences: (current.occurrences || 0) + 1,
+      affected_solutions: affected,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .select()
+    .single();
+  if (error) return null;
+  return data as InterviewLearning;
+}
+
+// =============================================================================
+// WORKER HEARTBEATS
+// =============================================================================
+
+export async function updateWorkerHeartbeat(workerId: string, hostname: string, status: string): Promise<void> {
+  const supabase = getSupabase();
+  await supabase.from('worker_heartbeats').upsert({
+    id: workerId,
+    last_seen: new Date().toISOString(),
+    hostname,
+    status,
+  });
+}
+
+export async function getActiveWorkers(): Promise<WorkerHeartbeat[]> {
+  const supabase = getSupabase();
+  const cutoff = new Date(Date.now() - 60000).toISOString();
+  const { data } = await supabase
+    .from('worker_heartbeats')
+    .select('*')
+    .gt('last_seen', cutoff);
+  return (data || []) as WorkerHeartbeat[];
 }

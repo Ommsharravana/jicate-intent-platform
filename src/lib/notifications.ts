@@ -6,7 +6,17 @@ import { logNotifications, type NotificationLogEntry } from './db';
 const ADMIN_EMAIL = process.env.ADMIN_NOTIFICATION_EMAIL || 'director@jkkn.ac.in';
 const ADMIN_PHONE = process.env.ADMIN_NOTIFICATION_PHONE;
 
-export type NotificationEvent = 'solution_created' | 'interview_submitted' | 'followup_ready' | 'followup_answered';
+export type NotificationEvent =
+  | 'solution_created'
+  | 'interview_submitted'
+  | 'followup_ready'
+  | 'followup_answered'
+  | 'build_started'
+  | 'build_completed'
+  | 'build_failed'
+  | 'preview_ready'
+  | 'review_submitted'
+  | 'amendments_ready';
 
 export interface NotificationData {
   solutionName: string;
@@ -22,6 +32,11 @@ export interface NotificationData {
   answerCount?: number;
   cycleNumber?: number;
   currentScore?: number;
+  buildStatus?: string;
+  previewUrl?: string;
+  complianceScore?: number;
+  approvedCount?: number;
+  needsChangesCount?: number;
 }
 
 // Tagged task: carries metadata for logging
@@ -190,6 +205,71 @@ async function _dispatch(event: NotificationEvent, data: NotificationData): Prom
           recipient: data.clientPhone,
           messagePreview: msg.slice(0, 200),
         });
+      }
+      break;
+    }
+
+    // === Build lifecycle events (admin-only notifications) ===
+
+    case 'build_started': {
+      if (ADMIN_PHONE) {
+        const msg = `Build started for "${data.solutionName}". Worker is building the app...`;
+        tasks.push({ promise: sendWhatsAppMessage(ADMIN_PHONE, msg), channel: 'whatsapp', recipientType: 'admin', recipient: ADMIN_PHONE, messagePreview: msg });
+      }
+      break;
+    }
+
+    case 'build_completed': {
+      const buildMsg = `Build completed for "${data.solutionName}"! Preview: ${data.previewUrl || 'pending deploy'}`;
+      tasks.push({ promise: sendEmail(ADMIN_EMAIL, `Build Complete: ${data.solutionName}`, `<p>${buildMsg}</p>`), channel: 'email', recipientType: 'admin', recipient: ADMIN_EMAIL, subject: `Build Complete: ${data.solutionName}`, messagePreview: buildMsg });
+      if (ADMIN_PHONE) {
+        tasks.push({ promise: sendWhatsAppMessage(ADMIN_PHONE, buildMsg), channel: 'whatsapp', recipientType: 'admin', recipient: ADMIN_PHONE, messagePreview: buildMsg });
+      }
+      break;
+    }
+
+    case 'build_failed': {
+      const failMsg = `Build FAILED for "${data.solutionName}" after ${data.buildStatus || 'unknown'} retries. Check admin panel for details.`;
+      tasks.push({ promise: sendEmail(ADMIN_EMAIL, `Build Failed: ${data.solutionName}`, `<p>${failMsg}</p>`), channel: 'email', recipientType: 'admin', recipient: ADMIN_EMAIL, subject: `Build Failed: ${data.solutionName}`, messagePreview: failMsg });
+      if (ADMIN_PHONE) {
+        tasks.push({ promise: sendWhatsAppMessage(ADMIN_PHONE, failMsg), channel: 'whatsapp', recipientType: 'admin', recipient: ADMIN_PHONE, messagePreview: failMsg });
+      }
+      break;
+    }
+
+    case 'preview_ready': {
+      // Notify CLIENT that "our team has finished building" (no AI language)
+      if (data.clientEmail && data.slug) {
+        const reviewUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'https://intent-interview-platform.vercel.app'}/s/${data.slug}`;
+        const clientHtml = `<p>Hi${data.clientName ? ` ${data.clientName}` : ''},</p><p>Our team has completed the first build of your application "<strong>${data.solutionName}</strong>".</p><p>Please take a few minutes to review what we've built:</p><p><a href="${reviewUrl}">Review Your Application</a></p><p>Best regards,<br/>JICATE Solutions Team</p>`;
+        tasks.push({ promise: sendEmail(data.clientEmail, `Your application is ready for review: ${data.solutionName}`, clientHtml), channel: 'email', recipientType: 'client', recipient: data.clientEmail, subject: `Your application is ready for review`, messagePreview: `Preview ready for ${data.solutionName}` });
+      }
+      if (data.clientPhone) {
+        const msg = `Hi! Our team has completed the first build of "${data.solutionName}". Please review it at your interview link. We'd love your feedback!`;
+        tasks.push({ promise: sendWhatsAppMessage(data.clientPhone, msg), channel: 'whatsapp', recipientType: 'client', recipient: data.clientPhone, messagePreview: msg });
+      }
+      break;
+    }
+
+    case 'review_submitted': {
+      const reviewMsg = `Client review submitted for "${data.solutionName}": ${data.approvedCount || 0} approved, ${data.needsChangesCount || 0} need changes.`;
+      tasks.push({ promise: sendEmail(ADMIN_EMAIL, `Review Submitted: ${data.solutionName}`, `<p>${reviewMsg}</p>`), channel: 'email', recipientType: 'admin', recipient: ADMIN_EMAIL, subject: `Review Submitted: ${data.solutionName}`, messagePreview: reviewMsg });
+      if (ADMIN_PHONE) {
+        tasks.push({ promise: sendWhatsAppMessage(ADMIN_PHONE, reviewMsg), channel: 'whatsapp', recipientType: 'admin', recipient: ADMIN_PHONE, messagePreview: reviewMsg });
+      }
+      break;
+    }
+
+    case 'amendments_ready': {
+      // Notify client about follow-up questions from compliance gaps (no AI language)
+      if (data.clientEmail && data.slug) {
+        const amendUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'https://intent-interview-platform.vercel.app'}/s/${data.slug}`;
+        const amendHtml = `<p>Hi${data.clientName ? ` ${data.clientName}` : ''},</p><p>We have a few follow-up questions to refine the details of "<strong>${data.solutionName}</strong>".</p><p><a href="${amendUrl}">Answer Follow-up Questions</a></p><p>Best regards,<br/>JICATE Solutions Team</p>`;
+        tasks.push({ promise: sendEmail(data.clientEmail, `Follow-up questions for ${data.solutionName}`, amendHtml), channel: 'email', recipientType: 'client', recipient: data.clientEmail, subject: `Follow-up questions for ${data.solutionName}`, messagePreview: `Amendment questions for ${data.solutionName}` });
+      }
+      if (data.clientPhone) {
+        const msg = `Hi! We have a few follow-up questions to refine "${data.solutionName}". Please check your interview link when you get a chance.`;
+        tasks.push({ promise: sendWhatsAppMessage(data.clientPhone, msg), channel: 'whatsapp', recipientType: 'client', recipient: data.clientPhone, messagePreview: msg });
       }
       break;
     }
