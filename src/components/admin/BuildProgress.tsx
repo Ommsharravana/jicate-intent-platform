@@ -95,43 +95,73 @@ export default function BuildProgress({
     fetchLatest();
   }, [fetchLatest]);
 
-  // Supabase Realtime subscription
+  // Poll the build status API every 3 seconds while building
   useEffect(() => {
-    if (!supabaseUrl || !supabaseAnonKey) return;
+    if (!solution.id) return;
 
-    const client = createClient(supabaseUrl, supabaseAnonKey);
-    const channel = client
-      .channel(`build_jobs:${solution.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'build_jobs',
-          filter: `solution_id=eq.${solution.id}`,
-        },
-        payload => {
-          const updated = payload.new as BuildJob;
-          if (buildJobId && updated.id !== buildJobId) return;
-          setBuild(prev => {
-            // Only update if this is the job we're watching
-            if (prev && prev.id !== updated.id) return prev;
-            return updated;
-          });
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/admin/solutions/${solution.id}/build`, {
+          credentials: 'include',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const builds: BuildJob[] = data.builds || [];
+        const target = buildJobId
+          ? (builds.find((b: BuildJob) => b.id === buildJobId) ?? builds[0])
+          : builds[0];
+        if (!target) return;
+        setBuild(prev => {
+          // Only fire onBuildComplete when transitioning to terminal state
           if (
-            (updated.status === 'completed' || updated.status === 'failed') &&
+            prev?.status !== target.status &&
+            (target.status === 'completed' || target.status === 'failed') &&
             onBuildComplete
           ) {
-            onBuildComplete(updated);
+            onBuildComplete(target);
           }
-        },
-      )
-      .subscribe();
-
-    return () => {
-      client.removeChannel(channel);
+          return target;
+        });
+      } catch {
+        // ignore transient errors
+      }
     };
-  }, [solution.id, buildJobId, supabaseUrl, supabaseAnonKey, onBuildComplete]);
+
+    // Poll immediately, then every 3s while active
+    poll();
+    const interval = setInterval(async () => {
+      // Re-check isActive inside interval using a fresh fetch
+      const res = await fetch(`/api/admin/solutions/${solution.id}/build`, {
+        credentials: 'include',
+      }).catch(() => null);
+      if (!res?.ok) return;
+      const data = await res.json();
+      const builds: BuildJob[] = data.builds || [];
+      const target = buildJobId
+        ? (builds.find((b: BuildJob) => b.id === buildJobId) ?? builds[0])
+        : builds[0];
+      if (!target) return;
+      setBuild(prev => {
+        if (
+          prev?.status !== target.status &&
+          (target.status === 'completed' || target.status === 'failed') &&
+          onBuildComplete
+        ) {
+          onBuildComplete(target);
+        }
+        return target;
+      });
+      if (
+        target.status === 'completed' ||
+        target.status === 'failed' ||
+        target.status === 'cancelled'
+      ) {
+        clearInterval(interval);
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [solution.id, buildJobId, onBuildComplete]);
 
   async function handleCancel() {
     setError(null);
