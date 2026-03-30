@@ -8,7 +8,7 @@ AI-powered deep interview platform that captures 100% user intent through struct
 
 | Layer | Technology |
 |-------|------------|
-| Frontend | Next.js 16, React, TypeScript |
+| Frontend | Next.js 16.2, React, TypeScript |
 | Backend | Next.js API Routes |
 | Database | Supabase (PostgreSQL) |
 | Styling | Tailwind CSS, shadcn/ui |
