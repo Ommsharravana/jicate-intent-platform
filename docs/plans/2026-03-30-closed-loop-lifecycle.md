@@ -6,7 +6,7 @@
 
 **Architecture:** Platform on Vercel (brain) + Remote MCP Server (JICATE interface) + Build Worker (Claude Code CLI executor). Two access paths: Claude.ai MCP connector and Claude Code CLI B2A API. Communication via Supabase real-time.
 
-**Tech Stack:** Next.js 16, Supabase (PostgreSQL + Real-time), Claude API (Sonnet for validation), Claude Code CLI (builds), `mcp-handler` (MCP server), Vercel (hosting + preview deploys)
+**Tech Stack:** Next.js 16.2, Supabase (PostgreSQL + Real-time), Claude API (Sonnet for validation), Claude Code CLI (builds), `mcp-handler` (MCP server), Vercel (hosting + preview deploys)
 
 ---
 
