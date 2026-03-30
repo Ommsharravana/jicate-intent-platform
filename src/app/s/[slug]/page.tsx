@@ -212,6 +212,40 @@ export default async function InterviewPage({
     redirect(`/interview/login?solution=${slug}`);
   }
 
+  // ── Review phase detection ───────────────────────────────────────────────
+  // If an active client_review exists for this solution (and user is the client
+  // for this solution), show the review walkthrough instead of the interview.
+  // Staff/admin users bypass this and see the normal interview view.
+  if (!isStaff || isClientForThisSolution) {
+    const reviewData = await getClientReview(solution.id);
+    if (reviewData) {
+      return (
+        <main className="min-h-screen bg-gray-50 py-12 px-4">
+          <div className="max-w-4xl mx-auto">
+            <header className="mb-8">
+              <div className="flex justify-end mb-4">
+                <LogoutButton />
+              </div>
+              <div className="text-center">
+                <h1 className="text-2xl font-bold text-gray-900">{solution.name}</h1>
+                <p className="text-gray-500 text-sm mt-1">
+                  {solution.agency?.name || 'JICATE'} — Application Review
+                </p>
+              </div>
+            </header>
+
+            <ReviewWalkthrough
+              solutionId={solution.id}
+              solutionName={solution.name}
+              review={reviewData.review}
+              items={reviewData.items}
+            />
+          </div>
+        </main>
+      );
+    }
+  }
+
   // Create session for tracking (pass user ID for persistence)
   const session = await getOrCreateSession(solution.id, user.id, round);
 
