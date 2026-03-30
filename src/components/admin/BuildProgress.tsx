@@ -63,9 +63,6 @@ export default function BuildProgress({
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-
   const isActive = build?.status === 'pending' || build?.status === 'building';
   const elapsed = useElapsedTimer(build?.started_at ?? null, isActive);
 
