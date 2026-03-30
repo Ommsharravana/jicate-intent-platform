@@ -1,6 +1,6 @@
 # Closed-Loop Intent-to-Application Lifecycle — Requirements Spec
 
-> Interview conducted 2026-03-29 | 16 decisions captured across 4 rounds
+> Interview conducted 2026-03-29/30 | 28 decisions captured across 7 rounds
 
 ---
 
@@ -32,6 +32,35 @@ The Intent Interview Platform captures client requirements with exceptional dept
 | 14 | Demo format | Live preview URL | Auto-deploy, client clicks around the real app |
 | 15 | Delivery model | JICATE hosts and maintains | Ongoing relationship, recurring revenue |
 | 16 | Client transparency | No AI mentions | Client sees JICATE development team, never AI |
+
+### Round 5-7 Decisions (2026-03-30 Deep Dive)
+
+**Validator Decisions:**
+
+| # | Decision | Choice | Rationale |
+|---|----------|--------|-----------|
+| 17 | Match definition | Spec is literal | If spec says phone OTP and code has email+password, that's "missing". Spec is the contract. |
+| 18 | Validation depth | Territory-level | Check each feature AND each territory within it. Deep but catches real gaps. |
+| 19 | Code reading strategy | Read everything | Clone entire repo, read all source files. Most thorough. |
+| 20 | Amendment question authoring | AI generates from context | AI sees gap + original spec + what IS built. Generates targeted questions with structure. |
+
+**Build Worker Decisions:**
+
+| # | Decision | Choice | Rationale |
+|---|----------|--------|-----------|
+| 21 | New build starting point | Starter template per type | Pre-made templates (Next.js + Supabase for software, etc.). Claude Code customizes from there. |
+| 22 | Build strategy | Full prompt with checkpoints | Send complete build prompt. Instruct Claude Code to commit after each feature. |
+| 23 | Retry approach | Change instructions, not spec | Retry 1: "focus on working build, skip polish." Retry 2: "minimum viable version." Spec stays complete. |
+| 24 | Git push strategy | Push to main | Direct push. Admin already reviews in platform before client sees it. |
+
+**Client Review Decisions:**
+
+| # | Decision | Choice | Rationale |
+|---|----------|--------|-----------|
+| 25 | Spec-to-English translation | AI generates at review time | Fresh summary per feature from raw Q&A. Contextual. |
+| 26 | Auth-gated preview pages | Bypass auth in preview mode | Preview deployment disables auth. Client sees all pages without login. |
+| 27 | New requirements vs fixes | Separate new requirements | AI detects new features vs fixes. New features flagged for admin scope decision. |
+| 28 | Post-delivery link | Permanent, always accessible | /s/slug shows "Your app is live" + "Request changes". Ongoing relationship. |
 
 ---
 
@@ -112,6 +141,16 @@ The Intent Interview Platform captures client requirements with exceptional dept
 | M13 | Cross-project learning table | Store gap patterns, extract from compliance reports, inject into future interviews |
 | M14 | Admin human review gate | Build completes → admin reviews → admin sends to client. Never automatic to client. |
 | M15 | Build history per solution | Track all builds: status, duration, retry count, log |
+| M16 | Spec is literal (validation contract) | If spec says phone OTP and code has email+password, validator reports "missing" not "partial" |
+| M17 | Territory-level validation | Validator checks each territory within each feature, not just feature existence |
+| M18 | Full codebase reading | Validator reads ALL source files in repo, not just heuristic file selection |
+| M19 | Starter templates per type | New builds start from pre-made templates (Next.js+Supabase for software, etc.) |
+| M20 | Full prompt with checkpoints | Build sends complete spec, Claude Code commits after each feature for traceability |
+| M21 | Retry changes instructions not spec | Retries adjust build guidance ("skip polish", "minimum viable") while keeping spec intact |
+| M22 | AI-generated spec summaries for review | Each feature gets a fresh plain-English summary from raw Q&A at review time |
+| M23 | Auth bypass in preview mode | Preview deployments disable auth so client sees all pages without login |
+| M24 | Separate new requirements from fixes | AI detects new features vs spec-compliance fixes. New features flagged for admin scope decision |
+| M25 | Permanent client link | /s/slug stays accessible forever. Post-delivery: shows "live" + "request changes" |
 
 ### Nice-to-Have (v2)
 

@@ -187,7 +187,7 @@ Platform (Vercel)                Supabase (Real-time)         Build Worker (Clau
 | `compliance_reports` | id, solution_id, build_job_id, report_data (JSONB), score, created_at | belongs to intent_solutions, optionally to build_jobs |
 | `compliance_items` | id, report_id, feature_key, spec_item, status (match/partial/missing/extra), details, amendment_question | belongs to compliance_reports |
 | `client_reviews` | id, solution_id, status (pending/in_progress/completed), preview_url, review_data (JSONB), approved_count, needs_changes_count, created_at | belongs to intent_solutions |
-| `client_review_items` | id, review_id, feature_key, feature_name, spec_summary, verdict (approved/needs_changes), comment, created_at | belongs to client_reviews |
+| `client_review_items` | id, review_id, feature_key, feature_name, spec_summary, verdict (approved/needs_changes), feedback_type (fix/new_requirement), comment, created_at | belongs to client_reviews |
 | `interview_learnings` | id, source_solution_id, category (interview_gap/inference_gap), pattern, template, territory, suggested_question, occurrences, status (active/dismissed), created_at | references intent_solutions |
 
 ### Scope Boundaries
