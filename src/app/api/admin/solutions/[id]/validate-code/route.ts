@@ -35,6 +35,19 @@ export async function POST(
       return NextResponse.json({ error: 'No completed spec found. Complete the interview first.' }, { status: 400 });
     }
 
+    // Validate spec structure before passing to validator
+    if (Object.keys(specs.features).length === 0) {
+      return NextResponse.json({ error: 'Spec has no features. Complete the interview first.' }, { status: 400 });
+    }
+
+    // Verify at least one feature has territories
+    const hasValidFeature = Object.values(specs.features as Record<string, unknown>).some(
+      (f: unknown) => f && typeof f === 'object' && 'territories' in (f as Record<string, unknown>)
+    );
+    if (!hasValidFeature) {
+      return NextResponse.json({ error: 'Spec features are malformed. Try repairing the spec first.' }, { status: 400 });
+    }
+
     // Run validation
     const result = await validateSpecAgainstCode(specs as Parameters<typeof validateSpecAgainstCode>[0], repoUrl);
 
